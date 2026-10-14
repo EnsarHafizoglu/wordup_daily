@@ -109,7 +109,8 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: bgCardLight,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: border),
@@ -154,13 +155,14 @@ class AppTheme {
         backgroundColor: bgCardLight,
         elevation: 0,
         indicatorColor: primaryLight,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: states.contains(WidgetState.selected)
-                  ? primaryDark
-                  : textMutedLight,
-            )),
+        labelTextStyle:
+            WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: states.contains(WidgetState.selected)
+                      ? primaryDark
+                      : textMutedLight,
+                )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
                   ? primary

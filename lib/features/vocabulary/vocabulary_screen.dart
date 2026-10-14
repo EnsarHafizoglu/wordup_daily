@@ -87,17 +87,21 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(word.word, style: Theme.of(context).textTheme.headlineMedium),
+              Text(word.word,
+                  style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 4),
-              Text(word.meaningTr, style: Theme.of(context).textTheme.titleLarge),
+              Text(word.meaningTr,
+                  style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
-              Text('${word.partOfSpeech} · ${word.level} · ${word.categoryName}'),
+              Text(
+                  '${word.partOfSpeech} · ${word.level} · ${word.categoryName}'),
               if (word.pronunciation?.isNotEmpty ?? false) ...[
                 const SizedBox(height: 8),
                 Text(word.pronunciation!),
               ],
               const SizedBox(height: 20),
-              Text(word.exampleEn, style: Theme.of(context).textTheme.bodyLarge),
+              Text(word.exampleEn,
+                  style: Theme.of(context).textTheme.bodyLarge),
               const SizedBox(height: 6),
               Text(word.exampleTr),
               const SizedBox(height: 20),
@@ -130,7 +134,8 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
         title: const Text('Kelimeler'),
         actions: [
           IconButton(
-            tooltip: _favoritesOnly ? 'Tüm kelimeleri göster' : 'Favorileri göster',
+            tooltip:
+                _favoritesOnly ? 'Tüm kelimeleri göster' : 'Favorileri göster',
             onPressed: () {
               setState(() => _favoritesOnly = !_favoritesOnly);
               _loadWords();
@@ -185,9 +190,8 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                           ),
                         ],
                         onChanged: (value) {
-                          setState(() => _categoryId = value?.isEmpty ?? true
-                              ? null
-                              : value);
+                          setState(() => _categoryId =
+                              value?.isEmpty ?? true ? null : value);
                           _loadWords();
                         },
                       ),
@@ -244,7 +248,8 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
       itemBuilder: (context, index) {
         final word = _words[index];
         return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           title: Text(
             word.word,
             style: const TextStyle(fontWeight: FontWeight.w700),

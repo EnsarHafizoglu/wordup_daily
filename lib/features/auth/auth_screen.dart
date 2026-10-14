@@ -135,10 +135,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             color: Colors.white,
             size: 42,
           ),
-        )
-            .animate()
-            .fadeIn(duration: 600.ms)
-            .slideY(begin: -0.3, end: 0),
+        ).animate().fadeIn(duration: 600.ms).slideY(begin: -0.3, end: 0),
         const SizedBox(height: 20),
 
         Text(
@@ -148,9 +145,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               .displayLarge
               ?.copyWith(color: AppTheme.primary),
           textAlign: TextAlign.center,
-        )
-            .animate()
-            .fadeIn(delay: 200.ms, duration: 600.ms),
+        ).animate().fadeIn(delay: 200.ms, duration: 600.ms),
 
         const SizedBox(height: 8),
 
@@ -158,9 +153,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'İngilizce kelimelerini her gün büyüt',
           style: Theme.of(context).textTheme.bodyMedium,
           textAlign: TextAlign.center,
-        )
-            .animate()
-            .fadeIn(delay: 400.ms, duration: 600.ms),
+        ).animate().fadeIn(delay: 400.ms, duration: 600.ms),
       ],
     );
   }
@@ -239,8 +232,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               style: const TextStyle(color: AppTheme.textPrimary),
               decoration: InputDecoration(
                 labelText: 'Şifre',
-                prefixIcon:
-                    const Icon(Icons.lock_outline_rounded, color: AppTheme.textMuted),
+                prefixIcon: const Icon(Icons.lock_outline_rounded,
+                    color: AppTheme.textMuted),
                 suffixIcon: IconButton(
                   onPressed: () =>
                       setState(() => _obscurePassword = !_obscurePassword),
@@ -267,11 +260,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             if (_errorMessage != null) ...[
               const SizedBox(height: 16),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
                   color: AppTheme.error.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.error.withValues(alpha: 0.3)),
+                  border:
+                      Border.all(color: AppTheme.error.withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   children: [

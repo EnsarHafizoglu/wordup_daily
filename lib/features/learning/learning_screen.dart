@@ -34,7 +34,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       if (user == null) return;
 
       final wordRepo = ref.read(wordRepositoryProvider);
-      final words = await wordRepo.fetchNewWords(user.id, _selectedLevel, limit: 20);
+      final words =
+          await wordRepo.fetchNewWords(user.id, _selectedLevel, limit: 20);
       setState(() {
         _words = words;
         _currentIndex = 0;
@@ -96,7 +97,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: const Text(
           '🎉 Tebrikler!',
-          style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w800),
+          style: TextStyle(
+              color: AppTheme.textPrimary, fontWeight: FontWeight.w800),
           textAlign: TextAlign.center,
         ),
         content: Text(
@@ -110,7 +112,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
               Navigator.pop(context);
               _loadWords();
             },
-            child: const Text('Devam Et', style: TextStyle(color: AppTheme.primary)),
+            child: const Text('Devam Et',
+                style: TextStyle(color: AppTheme.primary)),
           ),
         ],
       ),
@@ -130,14 +133,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
               _loadWords();
             },
             color: AppTheme.bgCard,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Container(
               margin: const EdgeInsets.only(right: 12),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
                 color: AppTheme.primary.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
+                border:
+                    Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
               ),
               child: Text(
                 _selectedLevel,
@@ -175,7 +180,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 80),
+          const Icon(Icons.check_circle_rounded,
+              color: AppTheme.success, size: 80),
           const SizedBox(height: 24),
           const Text(
             'Harika!',
@@ -339,7 +345,9 @@ class _WordCard extends StatelessWidget {
         color: AppTheme.bgCard,
         borderRadius: BorderRadius.circular(28),
         border: Border.all(
-          color: showAnswer ? AppTheme.primary.withValues(alpha: 0.4) : AppTheme.border,
+          color: showAnswer
+              ? AppTheme.primary.withValues(alpha: 0.4)
+              : AppTheme.border,
           width: showAnswer ? 2 : 1,
         ),
         boxShadow: [
@@ -413,7 +421,10 @@ class _WordCard extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
               textAlign: TextAlign.center,
-            ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.9, 0.9)),
+            )
+                .animate()
+                .fadeIn(duration: 400.ms)
+                .scale(begin: const Offset(0.9, 0.9)),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),

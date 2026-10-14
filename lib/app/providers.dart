@@ -57,7 +57,8 @@ final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
 });
 
 // Due Words Provider — bugün tekrar edilecek kelimeler
-final dueWordsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+final dueWordsProvider =
+    FutureProvider<List<Map<String, dynamic>>>((ref) async {
   final user = ref.watch(currentUserProvider);
   if (user == null) return [];
 

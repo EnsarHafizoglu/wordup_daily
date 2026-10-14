@@ -176,16 +176,19 @@ class _LevelTestScreenState extends ConsumerState<LevelTestScreen> {
           ),
           child: Row(
             children: [
-              Expanded(child: _TestFact(value: '$questionCount', label: 'Soru')),
+              Expanded(
+                  child: _TestFact(value: '$questionCount', label: 'Soru')),
               Container(height: 36, width: 1, color: AppTheme.border),
               const Expanded(child: _TestFact(value: '3–5 dk', label: 'Süre')),
               Container(height: 36, width: 1, color: AppTheme.border),
-              const Expanded(child: _TestFact(value: '4 seçenek', label: 'Her soru')),
+              const Expanded(
+                  child: _TestFact(value: '4 seçenek', label: 'Her soru')),
             ],
           ),
         ),
         const SizedBox(height: 24),
-        Text('Testte neler var?', style: Theme.of(context).textTheme.headlineMedium),
+        Text('Testte neler var?',
+            style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 12),
         const _TestFeature(
           icon: Icons.translate_rounded,
@@ -211,7 +214,8 @@ class _LevelTestScreenState extends ConsumerState<LevelTestScreen> {
             onPressed: questionCount >= 4 ? _startTest : null,
             icon: const Icon(Icons.arrow_forward_rounded),
             iconAlignment: IconAlignment.end,
-            label: Text(questionCount >= 4 ? 'Teste başla' : 'Yeterli kelime yok'),
+            label:
+                Text(questionCount >= 4 ? 'Teste başla' : 'Yeterli kelime yok'),
           ),
         ),
       ],
@@ -230,7 +234,8 @@ class _LevelTestScreenState extends ConsumerState<LevelTestScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Soru ${_currentIndex + 1} / ${_questions.length}'),
-              Text('$_score doğru', style: const TextStyle(color: AppTheme.success)),
+              Text('$_score doğru',
+                  style: const TextStyle(color: AppTheme.success)),
             ],
           ),
           const SizedBox(height: 10),
@@ -258,7 +263,8 @@ class _LevelTestScreenState extends ConsumerState<LevelTestScreen> {
             style: Theme.of(context).textTheme.headlineLarge,
           ),
           const SizedBox(height: 8),
-          Text('Doğru Türkçe anlamı seç.', style: Theme.of(context).textTheme.bodyMedium),
+          Text('Doğru Türkçe anlamı seç.',
+              style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 22),
           Expanded(
             child: ListView.separated(
@@ -325,7 +331,9 @@ class _LevelTestScreenState extends ConsumerState<LevelTestScreen> {
           ),
           child: Row(
             children: [
-              Expanded(child: Text(option, style: Theme.of(context).textTheme.bodyLarge)),
+              Expanded(
+                  child: Text(option,
+                      style: Theme.of(context).textTheme.bodyLarge)),
               if (_selectedIndex != null && correct)
                 const Icon(Icons.check_circle_outline, color: AppTheme.success)
               else if (selected)
@@ -344,9 +352,11 @@ class _LevelTestScreenState extends ConsumerState<LevelTestScreen> {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const Icon(Icons.emoji_events_outlined, color: AppTheme.warning, size: 58),
+            const Icon(Icons.emoji_events_outlined,
+                color: AppTheme.warning, size: 58),
             const SizedBox(height: 14),
-            Text('Test tamamlandı', style: Theme.of(context).textTheme.headlineLarge),
+            Text('Test tamamlandı',
+                style: Theme.of(context).textTheme.headlineLarge),
             const SizedBox(height: 8),
             Text('$_score / ${_questions.length} doğru  ·  %$percent',
                 style: Theme.of(context).textTheme.titleLarge),

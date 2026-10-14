@@ -28,8 +28,8 @@ class ProfileScreen extends ConsumerWidget {
         ],
       ),
       body: profileAsync.when(
-        loading: () =>
-            const Center(child: CircularProgressIndicator(color: AppTheme.primary)),
+        loading: () => const Center(
+            child: CircularProgressIndicator(color: AppTheme.primary)),
         error: (e, _) => Center(
           child: Text('Profil yüklenemedi: $e',
               style: const TextStyle(color: AppTheme.error)),
@@ -56,8 +56,8 @@ class ProfileScreen extends ConsumerWidget {
                 _buildLevelCard(context, profile.level),
                 const SizedBox(height: 18),
                 statsAsync.when(
-                  loading: () => const CircularProgressIndicator(
-                      color: AppTheme.primary),
+                  loading: () =>
+                      const CircularProgressIndicator(color: AppTheme.primary),
                   error: (_, __) => const SizedBox(),
                   data: (stats) => _buildStatsRow(stats),
                 ),
@@ -79,7 +79,8 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
-                _buildSettingsSection(context, profile.level, profile.dailyGoal),
+                _buildSettingsSection(
+                    context, profile.level, profile.dailyGoal),
               ],
             ),
           );
@@ -133,27 +134,43 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   String _levelDescription(String level) => switch (level) {
-        'A1' => 'Kendini tanıtabilir, basit sorular sorabilir ve günlük temel ifadeleri anlayabilirsin.',
-        'A2' => 'Günlük konularda kısa konuşmaları anlayabilir ve alışılmış durumlarda iletişim kurabilirsin.',
-        'B1' => 'Seyahat, iş ve günlük yaşam gibi tanıdık konularda kendini anlaşılır biçimde ifade edebilirsin.',
-        'B2' => 'Daha karmaşık metinleri anlayabilir, görüşlerini akıcı ve ayrıntılı biçimde aktarabilirsin.',
-        'C1' => 'Uzun ve zorlu içerikleri anlayabilir, dili sosyal ve profesyonel ortamlarda esnek kullanabilirsin.',
-        _ => 'Zorlayıcı metinleri anlayabilir, anlamın ince ayrıntılarını ayırt ederek akıcı iletişim kurabilirsin.',
+        'A1' =>
+          'Kendini tanıtabilir, basit sorular sorabilir ve günlük temel ifadeleri anlayabilirsin.',
+        'A2' =>
+          'Günlük konularda kısa konuşmaları anlayabilir ve alışılmış durumlarda iletişim kurabilirsin.',
+        'B1' =>
+          'Seyahat, iş ve günlük yaşam gibi tanıdık konularda kendini anlaşılır biçimde ifade edebilirsin.',
+        'B2' =>
+          'Daha karmaşık metinleri anlayabilir, görüşlerini akıcı ve ayrıntılı biçimde aktarabilirsin.',
+        'C1' =>
+          'Uzun ve zorlu içerikleri anlayabilir, dili sosyal ve profesyonel ortamlarda esnek kullanabilirsin.',
+        _ =>
+          'Zorlayıcı metinleri anlayabilir, anlamın ince ayrıntılarını ayırt ederek akıcı iletişim kurabilirsin.',
       };
 
   Widget _buildStatsRow(Map<String, int> stats) {
     return Row(
       children: [
-        _StatChip(label: 'Toplam', value: stats['total'] ?? 0, color: AppTheme.primary),
+        _StatChip(
+            label: 'Toplam',
+            value: stats['total'] ?? 0,
+            color: AppTheme.primary),
         const SizedBox(width: 8),
-        _StatChip(label: 'Öğrenildi', value: stats['mastered'] ?? 0, color: AppTheme.success),
+        _StatChip(
+            label: 'Öğrenildi',
+            value: stats['mastered'] ?? 0,
+            color: AppTheme.success),
         const SizedBox(width: 8),
-        _StatChip(label: 'Devam', value: stats['learning'] ?? 0, color: AppTheme.accent),
+        _StatChip(
+            label: 'Devam',
+            value: stats['learning'] ?? 0,
+            color: AppTheme.accent),
       ],
     ).animate().fadeIn(delay: 400.ms, duration: 500.ms);
   }
 
-  Widget _buildSettingsSection(BuildContext context, String level, int dailyGoal) {
+  Widget _buildSettingsSection(
+      BuildContext context, String level, int dailyGoal) {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.bgCard,
@@ -187,7 +204,10 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ],
       ),
-    ).animate().fadeIn(delay: 500.ms, duration: 500.ms).slideY(begin: 0.2, end: 0);
+    )
+        .animate()
+        .fadeIn(delay: 500.ms, duration: 500.ms)
+        .slideY(begin: 0.2, end: 0);
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
@@ -236,7 +256,7 @@ class _StatChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(16),
@@ -255,7 +275,8 @@ class _StatChip extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
-              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 11),
+              style:
+                  const TextStyle(color: AppTheme.textSecondary, fontSize: 11),
             ),
           ],
         ),

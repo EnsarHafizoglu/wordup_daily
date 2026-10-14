@@ -28,7 +28,8 @@ class HomeScreen extends ConsumerWidget {
                   child: profileAsync.when(
                     loading: () => _buildHeaderSkeleton(),
                     error: (_, __) => const SizedBox(),
-                    data: (profile) => _buildHeader(context, profile?.firstName ?? 'Kullanıcı'),
+                    data: (profile) => _buildHeader(
+                        context, profile?.firstName ?? 'Kullanıcı'),
                   ),
                 ),
               ),
@@ -49,7 +50,8 @@ class HomeScreen extends ConsumerWidget {
                     loading: () => _buildSkeletonCard(),
                     error: (_, __) => Padding(
                       padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
-                      child: _buildDailyCard(context, profile?.level ?? 'A1', 0),
+                      child:
+                          _buildDailyCard(context, profile?.level ?? 'A1', 0),
                     ),
                     data: (dueWords) => Padding(
                       padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
@@ -70,7 +72,8 @@ class HomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('İlerlemen', style: Theme.of(context).textTheme.headlineMedium),
+                      Text('İlerlemen',
+                          style: Theme.of(context).textTheme.headlineMedium),
                       const SizedBox(height: 12),
                       statsAsync.when(
                         loading: () => _buildStatsSkeleton(),
@@ -89,7 +92,8 @@ class HomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Keşfet', style: Theme.of(context).textTheme.headlineMedium),
+                      Text('Keşfet',
+                          style: Theme.of(context).textTheme.headlineMedium),
                       const SizedBox(height: 12),
                       _buildQuickActions(context),
                     ],
@@ -190,7 +194,9 @@ class HomeScreen extends ConsumerWidget {
                     ),
               ),
               Text(
-                firstName.isEmpty ? 'Günlük İngilizce pratiğin' : '$greeting, $firstName',
+                firstName.isEmpty
+                    ? 'Günlük İngilizce pratiğin'
+                    : '$greeting, $firstName',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
