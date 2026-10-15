@@ -5,7 +5,9 @@ import '../data/repositories/auth_repository.dart';
 import '../data/repositories/word_repository.dart';
 import '../data/repositories/vocabulary_repository.dart';
 import '../data/models/user_profile.dart';
+import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
+import '../data/repositories/daily_review_repository.dart';
 
 // Supabase Client Provider
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {
@@ -22,7 +24,10 @@ final wordRepositoryProvider = Provider<WordRepository>((ref) {
 });
 
 final vocabularyRepositoryProvider = Provider<VocabularyRepository>((ref) {
-  return VocabularyRepository(DatabaseHelper());
+  return VocabularyRepository(
+    DatabaseHelper(),
+    ref.watch(supabaseClientProvider),
+  );
 });
 
 // Auth State Provider
@@ -50,10 +55,37 @@ final userProfileProvider = FutureProvider<UserProfile?>((ref) async {
 // User Stats Provider
 final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
   final user = ref.watch(currentUserProvider);
-  if (user == null) return {'total': 0, 'new': 0, 'learning': 0, 'mastered': 0};
+  if (user == null) {
+    final local =
+        await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
+    return {
+      'total': local.length,
+      'new': local.values.where((e) => e['status'] == 'new').length,
+      'learning': local.values.where((e) => e['status'] == 'learning').length,
+      'review': local.values.where((e) => e['status'] == 'review').length,
+      'mastered': local.values.where((e) => e['status'] == 'mastered').length,
+    };
+  }
 
   final wordRepo = ref.watch(wordRepositoryProvider);
-  return wordRepo.fetchUserStats(user.id);
+  final localProgress =
+      await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
+  try {
+    return await wordRepo.fetchUserStats(
+      user.id,
+      localProgress: localProgress,
+    );
+  } catch (_) {
+    final local =
+        await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
+    return {
+      'total': local.length,
+      'new': local.values.where((e) => e['status'] == 'new').length,
+      'learning': local.values.where((e) => e['status'] == 'learning').length,
+      'review': local.values.where((e) => e['status'] == 'review').length,
+      'mastered': local.values.where((e) => e['status'] == 'mastered').length,
+    };
+  }
 });
 
 // Due Words Provider — bugün tekrar edilecek kelimeler
@@ -66,5 +98,33 @@ final dueWordsProvider =
   return wordRepo.fetchDueWords(user.id);
 });
 
+final todayStudyCountProvider = FutureProvider<int>((ref) async {
+  final repository = DailyReviewRepository(DatabaseHelper());
+  await repository.syncWidgetExposures();
+  return repository.getTodayNewWordCount();
+});
+
+final dailyStudyStreakProvider =
+    FutureProvider.autoDispose<DailyStreakSummary>((ref) async {
+  final repository = DailyReviewRepository(DatabaseHelper());
+  final user = ref.watch(currentUserProvider);
+  var remoteStudyDates = <String>{};
+  if (user != null) {
+    try {
+      remoteStudyDates =
+          await ref.watch(wordRepositoryProvider).fetchStudyDateKeys(user.id);
+    } catch (_) {
+      // Use the device history when remote activity is unavailable.
+    }
+  }
+  return repository.getStreakSummary(
+    additionalStudyDateKeys: remoteStudyDates,
+  );
+});
+
+final wordGroupCountsProvider =
+    FutureProvider.autoDispose<Map<String, int>>((ref) async {
+  return ref.watch(vocabularyRepositoryProvider).getWordGroupCounts();
+});
+
 // Selected CEFR Level Provider (Learning ekranı için)
-final selectedLevelProvider = StateProvider<String>((ref) => 'A1');

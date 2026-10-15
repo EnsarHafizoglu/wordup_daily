@@ -20,34 +20,46 @@ class DatabaseHelper {
     final path = join(docsDir.path, 'app_data.db');
     return await openDatabase(
       path,
-      version: 2,
+      version: 8,
       onCreate: (Database db, int version) async {
-        await db.execute('''
-          CREATE TABLE notes(
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            content TEXT,
-            created_at TEXT NOT NULL
-          )
-        ''');
         await _createVocabularyTables(db);
+        await _createDailyReviewTables(db);
+        await _createDailyStudyTables(db);
+        await _createMatchingGameResultsTable(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         if (oldVersion < 2) await _createVocabularyTables(db);
+        if (oldVersion < 3) {
+          // Upgrade in place: preserve the vocabulary and any existing progress.
+          await _createVocabularyTables(db);
+        }
+        if (oldVersion < 4) await _createLearningProgressTable(db);
+        if (oldVersion < 5) {
+          final columns =
+              await db.rawQuery('PRAGMA table_info(local_word_progress)');
+          if (!columns.any((column) => column['name'] == 'review_streak')) {
+            await db.execute(
+              'ALTER TABLE local_word_progress ADD COLUMN review_streak INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+        }
+        if (oldVersion < 6) await _createDailyReviewTables(db);
+        if (oldVersion < 7) await _createDailyStudyTables(db);
+        if (oldVersion < 8) await _createMatchingGameResultsTable(db);
       },
     );
   }
 
   Future<void> _createVocabularyTables(Database db) async {
     await db.execute('''
-      CREATE TABLE categories(
+      CREATE TABLE IF NOT EXISTS categories(
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL UNIQUE,
         created_at TEXT NOT NULL
       )
     ''');
     await db.execute('''
-      CREATE TABLE words(
+      CREATE TABLE IF NOT EXISTS words(
         id TEXT PRIMARY KEY,
         word TEXT NOT NULL COLLATE NOCASE UNIQUE,
         meaning_tr TEXT NOT NULL,
@@ -62,30 +74,76 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX words_category_idx ON words(category_id)');
-    await db.execute('CREATE INDEX words_level_idx ON words(level)');
-    await db.execute('CREATE INDEX words_favorite_idx ON words(is_favorite)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS words_category_idx ON words(category_id)');
+    await db
+        .execute('CREATE INDEX IF NOT EXISTS words_level_idx ON words(level)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS words_favorite_idx ON words(is_favorite)');
+    await _createLearningProgressTable(db);
   }
 
-  // CRUD operations
-  Future<int> insertNote(Map<String, dynamic> note) async {
-    final dbClient = await db;
-    return await dbClient.insert('notes', note);
+  Future<void> _createLearningProgressTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS local_word_progress(
+        word_id TEXT PRIMARY KEY,
+        status TEXT NOT NULL DEFAULT 'new',
+        correct_count INTEGER NOT NULL DEFAULT 0,
+        incorrect_count INTEGER NOT NULL DEFAULT 0,
+        last_reviewed_at TEXT,
+        next_review_at TEXT NOT NULL,
+        interval_days INTEGER NOT NULL DEFAULT 0,
+        ease_factor REAL NOT NULL DEFAULT 2.5,
+        review_streak INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS local_progress_due_idx ON local_word_progress(next_review_at)');
   }
 
-  Future<List<Map<String, dynamic>>> getAllNotes() async {
-    final dbClient = await db;
-    return await dbClient.query('notes', orderBy: 'created_at DESC');
+  Future<void> _createDailyReviewTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_word_exposures(
+        exposure_date TEXT NOT NULL,
+        word_id TEXT NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+        first_seen_at TEXT NOT NULL,
+        PRIMARY KEY(exposure_date, word_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_quiz_sessions(
+        quiz_date TEXT PRIMARY KEY,
+        word_ids_json TEXT NOT NULL,
+        answers_json TEXT NOT NULL DEFAULT '{}',
+        current_index INTEGER NOT NULL DEFAULT 0,
+        answer_revealed INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'in_progress',
+        updated_at TEXT NOT NULL
+      )
+    ''');
   }
 
-  Future<int> updateNote(int id, Map<String, dynamic> note) async {
-    final dbClient = await db;
-    return await dbClient
-        .update('notes', note, where: 'id = ?', whereArgs: [id]);
+  Future<void> _createDailyStudyTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_study_events(
+        study_date TEXT NOT NULL,
+        word_id TEXT NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+        is_new INTEGER NOT NULL DEFAULT 0 CHECK(is_new IN (0, 1)),
+        studied_at TEXT NOT NULL,
+        PRIMARY KEY(study_date, word_id)
+      )
+    ''');
   }
 
-  Future<int> deleteNote(int id) async {
-    final dbClient = await db;
-    return await dbClient.delete('notes', where: 'id = ?', whereArgs: [id]);
+  Future<void> _createMatchingGameResultsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS matching_game_results(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        completed_at TEXT NOT NULL,
+        correct_pairs INTEGER NOT NULL,
+        wrong_attempts INTEGER NOT NULL,
+        duration_seconds INTEGER NOT NULL
+      )
+    ''');
   }
 }

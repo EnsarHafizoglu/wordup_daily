@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:label="wordup_daily"
+        android:label="WordUp Daily"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -24,7 +24,48 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wordupdaily" />
+            </intent-filter>
         </activity>
+        <receiver
+            android:name=".widget.WordUpExampleWidgetProvider"
+            android:exported="true"
+            android:label="Bağlam Örneği">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wordup_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WordUpMinimalWidgetProvider"
+            android:exported="true"
+            android:label="Günün Kelimesi">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wordup_widget_mini_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WordUpJournalWidgetProvider"
+            android:exported="true"
+            android:label="Günlük Öğrenme Günlüğü">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wordup_widget_large_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WordUpRecallWidgetProvider"
+            android:exported="true"
+            android:label="Etkileşimli Hatırlama">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wordup_widget_recall_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WordUpWidgetActionReceiver"
+            android:exported="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

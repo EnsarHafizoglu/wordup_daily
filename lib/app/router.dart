@@ -6,26 +6,64 @@ import 'providers.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/learning/learning_screen.dart';
-import '../features/learning/level_test_screen.dart';
+import '../features/learning/evening_test_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
+import '../features/onboarding/level_selection_screen.dart';
+import '../features/onboarding/widget_setup_screen.dart';
+import '../features/widgets/widget_audio_screen.dart';
+import '../features/widgets/widget_action_screen.dart';
 import '../core/theme/app_theme.dart';
+
+// Onboarding'in tamamlanıp tamamlanmadığını tutan basit StateProvider.
+// main.dart'ta SharedPreferences'tan okuyup bu provider set edilir.
+// Bu sayede router sadece senkron state'e bakar — döngüsel redirect olmaz.
+final onboardingCompletedProvider = StateProvider<bool>((ref) => true);
+final widgetSetupCompletedProvider = StateProvider<bool>((ref) => false);
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authStateProvider);
+  final onboardingCompleted = ref.watch(onboardingCompletedProvider);
+  final widgetSetupCompleted = ref.watch(widgetSetupCompletedProvider);
 
   return GoRouter(
     initialLocation: '/home',
     redirect: (context, state) {
+      final isLoading = authState.isLoading;
+      if (isLoading) return null;
+
       final isAuthenticated = authState.whenOrNull(
             data: (s) => s.session != null,
           ) ??
           false;
 
-      final isAuthRoute = state.matchedLocation == '/auth';
+      final path = state.matchedLocation;
+      final isAuthRoute = path == '/auth';
+      final isLevelRoute = path.startsWith('/level-selection');
+      final isWidgetSetupRoute = path == '/widget-onboarding';
 
+      // 1. Giriş yapılmamışsa → auth
       if (!isAuthenticated && !isAuthRoute) return '/auth';
-      if (isAuthenticated && isAuthRoute) return '/home';
+
+      // 2. Giriş yapılmış + auth sayfasındaysa
+      if (isAuthenticated && isAuthRoute) {
+        if (!onboardingCompleted) return '/level-selection';
+        if (!widgetSetupCompleted) return '/widget-onboarding';
+        return '/home';
+      }
+
+      // 3. Giriş yapılmış + onboarding tamamlanmamış + onboarding sayfasında değilse
+      if (isAuthenticated && !onboardingCompleted && !isLevelRoute) {
+        return '/level-selection';
+      }
+
+      if (isAuthenticated &&
+          onboardingCompleted &&
+          !widgetSetupCompleted &&
+          !isWidgetSetupRoute) {
+        return '/widget-onboarding';
+      }
+
       return null;
     },
     routes: [
@@ -34,8 +72,55 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'auth',
         builder: (context, state) => const AuthScreen(),
       ),
+      // İlk açılış seviye seçimi
+      GoRoute(
+        path: '/level-selection',
+        name: 'level-selection',
+        builder: (context, state) => const LevelSelectionScreen(),
+      ),
+      // Profil'den seviye değiştirme
+      GoRoute(
+        path: '/level-selection/edit',
+        name: 'level-selection-edit',
+        builder: (context, state) =>
+            const LevelSelectionScreen(isEditing: true),
+      ),
+      GoRoute(
+        path: '/widget-onboarding',
+        name: 'widget-onboarding',
+        builder: (context, state) => WidgetSetupScreen(
+          fromSettings: state.uri.queryParameters['from'] == 'settings',
+        ),
+      ),
+      GoRoute(
+        path: '/widget-audio',
+        name: 'widget-audio',
+        builder: (context, state) => WidgetAudioScreen(
+          word: state.uri.queryParameters['word'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/widget-next',
+        name: 'widget-next',
+        builder: (context, state) => const WidgetActionScreen(),
+      ),
+      GoRoute(
+        path: '/widget-recall',
+        name: 'widget-recall',
+        builder: (context, state) =>
+            const WidgetActionScreen(toggleRecall: true),
+      ),
+      GoRoute(
+        path: '/widget-surprise',
+        name: 'widget-surprise',
+        builder: (context, state) =>
+            const WidgetActionScreen(surpriseAction: 'reveal'),
+      ),
       ShellRoute(
-        builder: (context, state, child) => MainShell(child: child),
+        builder: (context, state, child) => MainShell(
+          child: child,
+          location: state.matchedLocation,
+        ),
         routes: [
           GoRoute(
             path: '/home',
@@ -45,17 +130,21 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/words',
             name: 'words',
-            builder: (context, state) => const VocabularyScreen(),
+            builder: (context, state) => VocabularyScreen(
+              initialGroup: state.uri.queryParameters['group'] ?? 'daily',
+            ),
           ),
           GoRoute(
             path: '/learn',
             name: 'learn',
-            builder: (context, state) => const LearningScreen(),
+            builder: (context, state) => LearningScreen(
+              initialWordId: state.uri.queryParameters['wordId'],
+            ),
           ),
           GoRoute(
-            path: '/test',
-            name: 'test',
-            builder: (context, state) => const LevelTestScreen(),
+            path: '/evening-test',
+            name: 'evening-test',
+            builder: (context, state) => const EveningTestScreen(),
           ),
           GoRoute(
             path: '/profile',
@@ -68,19 +157,26 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+
 class MainShell extends ConsumerStatefulWidget {
   final Widget child;
-
-  const MainShell({super.key, required this.child});
+  final String location;
+  const MainShell({super.key, required this.child, required this.location});
 
   @override
   ConsumerState<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends ConsumerState<MainShell> {
-  int _selectedIndex = 0;
+  int get _selectedIndex {
+    if (widget.location.startsWith('/words')) return 1;
+    if (widget.location.startsWith('/learn')) return 2;
+    if (widget.location.startsWith('/profile')) return 3;
+    return 0;
+  }
 
-  final _destinations = const [
+  static const _destinations = [
     NavigationDestination(
       icon: Icon(Icons.home_outlined),
       selectedIcon: Icon(Icons.home_rounded),
@@ -94,19 +190,18 @@ class _MainShellState extends ConsumerState<MainShell> {
     NavigationDestination(
       icon: Icon(Icons.school_outlined),
       selectedIcon: Icon(Icons.school_rounded),
-      label: 'Seviye Testi',
+      label: 'Öğren',
     ),
     NavigationDestination(
       icon: Icon(Icons.person_outline_rounded),
       selectedIcon: Icon(Icons.person_rounded),
-      label: 'Seviyem',
+      label: 'Profilim',
     ),
   ];
 
-  final _routes = ['/home', '/words', '/test', '/profile'];
+  static const _routes = ['/home', '/words', '/learn', '/profile'];
 
   void _onDestinationSelected(int index) {
-    setState(() => _selectedIndex = index);
     context.go(_routes[index]);
   }
 
@@ -116,9 +211,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       body: widget.child,
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
-          border: Border(
-            top: BorderSide(color: AppTheme.border, width: 1),
-          ),
+          border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
         ),
         child: NavigationBar(
           selectedIndex: _selectedIndex,

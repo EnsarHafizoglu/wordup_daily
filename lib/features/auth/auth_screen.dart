@@ -132,7 +132,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
           child: const Icon(
             Icons.auto_stories_rounded,
-            color: Colors.white,
+            color: AppTheme.bgCard,
             size: 42,
           ),
         ).animate().fadeIn(duration: 600.ms).slideY(begin: -0.3, end: 0),
@@ -304,7 +304,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         height: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.5,
-                          color: Colors.white,
+                          color: AppTheme.bgCard,
                         ),
                       )
                     : Text(

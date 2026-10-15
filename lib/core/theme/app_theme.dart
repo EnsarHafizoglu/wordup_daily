@@ -4,22 +4,38 @@ import 'package:google_fonts/google_fonts.dart';
 class AppTheme {
   AppTheme._();
 
-  static const Color primaryLight = Color(0xFFF5E2D9);
-  static const Color primary = Color(0xFFAD472B);
-  static const Color primaryDark = Color(0xFF88361F);
-  static const Color accentLight = Color(0xFFE3EEE7);
-  static const Color accent = Color(0xFF6F8F7D);
-  static const Color accentDark = Color(0xFF4F6C5D);
-  static const Color bgLight = Color(0xFFFAF6F0);
-  static const Color bgCardLight = Colors.white;
-  static const Color bgSurfaceLight = Color(0xFFF2ECE4);
-  static const Color border = Color(0xFFE8DED3);
-  static const Color textPrimaryLight = Color(0xFF302722);
-  static const Color textSecondaryLight = Color(0xFF75685F);
-  static const Color textMutedLight = Color(0xFF9A8D83);
-  static const Color error = Color(0xFFB54736);
-  static const Color success = Color(0xFF527963);
-  static const Color warning = Color(0xFFD49A39);
+  static const Color primaryLight = Color(0xFFEAE2D3);
+  static const Color primary = Color(0xFF777C5A);
+  static const Color primaryDark = Color(0xFF5E6245);
+  static const Color accentLight = Color(0xFFE3EADD);
+  static const Color accent = Color(0xFF718B68);
+  static const Color accentDark = Color(0xFF526B4C);
+  static const Color coralLight = Color(0xFFF5E1D8);
+  static const Color coral = Color(0xFFBD7057);
+  static const Color coralDark = Color(0xFF96543F);
+  static const Color tealLight = Color(0xFFDDEBE7);
+  static const Color teal = Color(0xFF56877F);
+  static const Color tealDark = Color(0xFF3F6B65);
+  static const Color amberLight = Color(0xFFF3E8CE);
+  static const Color amber = Color(0xFFB88743);
+  static const Color amberDark = Color(0xFF89642E);
+  static const Color bgLight = Color(0xFFF7F3EA);
+  static const Color bgCardLight = Color(0xFFFFFDF7);
+  static const Color bgSurfaceLight = Color(0xFFEAE2D3);
+  static const Color border = Color(0xFFE5DCCB);
+  static const Color textPrimaryLight = Color(0xFF302B25);
+  static const Color textSecondaryLight = Color(0xFF827B70);
+  static const Color textMutedLight = Color(0xFF948B7E);
+  static const Color error = Color(0xFFB86250);
+  static const Color success = Color(0xFF56877F);
+  static const Color warning = amber;
+
+  static const Color levelA1 = Color(0xFF7D9A70);
+  static const Color levelA2 = Color(0xFF718B68);
+  static const Color levelB1 = Color(0xFF56877F);
+  static const Color levelB2 = Color(0xFF3F6B65);
+  static const Color levelC1 = Color(0xFFBD7057);
+  static const Color levelC2 = Color(0xFFB88743);
 
   static const Color bgDark = bgLight;
   static const Color bgCard = bgCardLight;
@@ -35,17 +51,20 @@ class AppTheme {
       brightness: Brightness.light,
     ).copyWith(
       primary: primary,
-      onPrimary: Colors.white,
+      onPrimary: const Color(0xFFFFFCF7),
       primaryContainer: primaryLight,
       onPrimaryContainer: primaryDark,
       secondary: accent,
-      onSecondary: Colors.white,
+      onSecondary: const Color(0xFFFFFCF7),
       secondaryContainer: accentLight,
       onSecondaryContainer: accentDark,
       surface: bgCardLight,
+      surfaceContainerLowest: bgCardLight,
+      surfaceContainerLow: bgSurfaceLight,
+      surfaceContainer: bgSurfaceLight,
       onSurface: textPrimaryLight,
       error: error,
-      onError: Colors.white,
+      onError: bgCardLight,
     );
 
     return base.copyWith(
@@ -101,7 +120,7 @@ class AppTheme {
         color: bgCardLight,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: border),
         ),
         margin: EdgeInsets.zero,
@@ -112,15 +131,15 @@ class AppTheme {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
@@ -133,11 +152,12 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: Colors.white,
+          foregroundColor: bgCardLight,
           elevation: 0,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: GoogleFonts.nunito(fontWeight: FontWeight.w700),
         ),
       ),
@@ -147,7 +167,8 @@ class AppTheme {
           side: const BorderSide(color: primary),
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: GoogleFonts.nunito(fontWeight: FontWeight.w700),
         ),
       ),
@@ -172,10 +193,10 @@ class AppTheme {
       ),
       dividerTheme: const DividerThemeData(color: border, thickness: 1),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: textPrimaryLight,
-        contentTextStyle: GoogleFonts.nunito(color: Colors.white),
+        backgroundColor: primaryDark,
+        contentTextStyle: GoogleFonts.nunito(color: bgCardLight),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }

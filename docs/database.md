@@ -156,3 +156,22 @@ erDiagram
 - Tüm tablolarda **UUID** kullanılmıştır. Bu sayede cihaz çevrimdışıyken SQLite üzerinde oluşturulan kayıtlar çakışma olmadan buluta aktarılabilir.
 - Tüm tablolarda **updated_at** alanı ve indeksi bulunur. Mobil uygulama senkronizasyon yaparken yalnızca `updated_at > son_senkronizasyon_tarihi` olan kayıtları (Delta Sync) çekecektir.
 - Merkezi kelimeler silinmek yerine `is_active = false` yapıldığı için, cihaz çevrimdışıyken bile veri bütünlüğü bozulmaz.
+
+## 5. Uygulamayı Supabase'e bağlama
+
+Uygulama kelime kataloğunu, kategorileri ve favorileri Supabase'ten okur; bağlantı kurulamadığında kelime listesi yerel SQLite kataloğuna döner. Öğrenme ilerlemesi, profil ve günlük çalışma serisi hesap bazında Supabase'te tutulur.
+
+İlk kurulumda Supabase SQL Editor'de [setup.sql](../supabase/setup.sql) dosyasının tamamını tek seferde çalıştırın. Dosya migration'ları ve seed verisini doğru sırada içerir; migration'lar tekrar çalıştırılabilir şekilde yazılmıştır. Yalnızca `seed.sql` çalıştırılırsa `public.categories does not exist` hatası alınır.
+
+İsterseniz aynı kurulumu üç ayrı dosyayla da yapabilirsiniz; bu durumda sıralamayı koruyun:
+
+1. `supabase/migrations/20261013000000_initial_schema.sql`
+2. `supabase/migrations/20261014000000_vocabulary_sync.sql`
+3. `supabase/migrations/20261014010000_turkey_daily_goal_dates.sql`
+3. `supabase/seed.sql`
+
+Seed dosyası uygulamanın 100 başlangıç kelimesini ve 10 kategorisini ekler. Tekrar çalıştırılması güvenlidir; kelimeler `word`, kategoriler `id` alanına göre güncellenir. Daha önce eklenmiş seed kelimeleri veritabanında kalır.
+
+Uygulama `.env` dosyasında yalnızca `SUPABASE_URL` ve istemci tarafı için güvenli `SUPABASE_ANON_KEY` değerlerini kullanır. `service_role` anahtarı mobil uygulamaya konmamalıdır. Bu depo için migration ve seed dosyaları hazırdır; uzak Supabase projesine otomatik uygulama yapılmadı.
+
+`daily_activity` kayıtları RLS ile kullanıcıya özel tutulur. Öğrenme ekranı mevcut kelime ilerlemesini yükleyerek SM-2 aralığını ve sayaçları günceller; her yanıt kullanıcıya ait günlük aktivite toplamına eklenir.

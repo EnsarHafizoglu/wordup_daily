@@ -1,11 +1,14 @@
-﻿// lib/features/profile/profile_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/providers.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/services/daily_word_widget_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/repositories/daily_review_repository.dart';
+import '../../database/database_helper.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -14,143 +17,475 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(userProfileProvider);
     final statsAsync = ref.watch(userStatsProvider);
+    final user = ref.watch(currentUserProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Seviyem'),
-        actions: [
-          TextButton.icon(
-            onPressed: () => _signOut(context, ref),
-            icon: const Icon(Icons.logout_rounded, size: 18),
-            label: const Text('Çıkış'),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.error),
+      backgroundColor: AppTheme.bgLight,
+      body: SafeArea(
+        child: profileAsync.when(
+          loading: () => const Center(
+              child: CircularProgressIndicator(color: AppTheme.primary)),
+          error: (_, __) => _MessageState(
+            message: 'Profil bilgileri yüklenemedi.',
+            action: 'Yeniden dene',
+            onPressed: () => ref.invalidate(userProfileProvider),
           ),
-        ],
-      ),
-      body: profileAsync.when(
-        loading: () => const Center(
-            child: CircularProgressIndicator(color: AppTheme.primary)),
-        error: (e, _) => Center(
-          child: Text('Profil yüklenemedi: $e',
-              style: const TextStyle(color: AppTheme.error)),
-        ),
-        data: (profile) {
-          if (profile == null) return const SizedBox();
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'WORDUP DAILY',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppTheme.primary,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
+          data: (profile) {
+            if (profile == null) {
+              return const _MessageState(message: 'Profil bilgisi bulunamadı.');
+            }
+            final name = profile.displayName?.trim().isNotEmpty == true
+                ? profile.displayName!.trim()
+                : 'Kelime öğrencisi';
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
+                      Text('HESABIM',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: AppTheme.primary,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.2,
+                                  )),
+                      const SizedBox(height: 6),
+                      Text('Profilim',
+                          style: Theme.of(context).textTheme.headlineLarge),
+                      const SizedBox(height: 20),
+                      _ProfileHeader(name: name, email: user?.email ?? ''),
+                      const SizedBox(height: 20),
+                      _LevelCard(level: profile.level),
+                      const SizedBox(height: 14),
+                      statsAsync.when(
+                        loading: () => const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(16),
+                            child: CircularProgressIndicator(
+                                color: AppTheme.primary),
+                          ),
+                        ),
+                        error: (_, __) => const SizedBox.shrink(),
+                        data: (stats) => _StatsRow(stats: stats),
                       ),
-                ),
-                const SizedBox(height: 6),
-                Text('Seviyen ve ilerlemen',
-                    style: Theme.of(context).textTheme.headlineLarge),
-                const SizedBox(height: 18),
-                _buildLevelCard(context, profile.level),
-                const SizedBox(height: 18),
-                statsAsync.when(
-                  loading: () =>
-                      const CircularProgressIndicator(color: AppTheme.primary),
-                  error: (_, __) => const SizedBox(),
-                  data: (stats) => _buildStatsRow(stats),
-                ),
-                const SizedBox(height: 22),
-                Text('${profile.level} ne anlatır?',
-                    style: Theme.of(context).textTheme.headlineMedium),
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.bgCard,
-                    border: Border.all(color: AppTheme.border),
-                    borderRadius: BorderRadius.circular(10),
+                      const SizedBox(height: 26),
+                      Text('Hesap ayarları',
+                          style: Theme.of(context).textTheme.headlineMedium),
+                      const SizedBox(height: 12),
+                      _SettingsCard(children: [
+                        _SettingsTile(
+                          icon: Icons.person_outline_rounded,
+                          color: AppTheme.primary,
+                          title: 'Adını düzenle',
+                          subtitle: name,
+                          onTap: () => _editName(context, ref, name),
+                        ),
+                        const _TileDivider(),
+                        _SettingsTile(
+                          icon: Icons.flag_outlined,
+                          color: AppTheme.warning,
+                          title: 'Günlük kelime hedefi',
+                          subtitle: '${profile.dailyGoal} kelime',
+                          onTap: () =>
+                              _editDailyGoal(context, ref, profile.dailyGoal),
+                        ),
+                        const _TileDivider(),
+                        _SettingsTile(
+                          icon: Icons.widgets_rounded,
+                          color: AppTheme.accent,
+                          title: 'Widget çalışma düzeni',
+                          subtitle: 'Mod ve kelime gösterim aralığı',
+                          onTap: () => _editWidgetBehavior(
+                            context,
+                            ref,
+                            profile.level,
+                            profile.dailyGoal,
+                          ),
+                        ),
+                        const _TileDivider(),
+                        _SettingsTile(
+                          icon: Icons.bar_chart_rounded,
+                          color: AppTheme.accent,
+                          title: 'İngilizce seviyem',
+                          subtitle: '${profile.level} seviyesini değiştir',
+                          onTap: () => context.push('/level-selection/edit'),
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _SettingsCard(children: [
+                        _SettingsTile(
+                          icon: Icons.widgets_outlined,
+                          color: AppTheme.primary,
+                          title: 'Ana ekran widget’ını kur',
+                          subtitle: 'Telefonuna ekleme adımlarını görüntüle',
+                          onTap: () =>
+                              context.push('/widget-onboarding?from=settings'),
+                        ),
+                        const _TileDivider(),
+                        _SettingsTile(
+                          icon: Icons.info_outline_rounded,
+                          color: AppTheme.textSecondary,
+                          title: 'Uygulama sürümü',
+                          subtitle: AppConstants.appVersion,
+                        ),
+                        const _TileDivider(),
+                        _SettingsTile(
+                          icon: Icons.logout_rounded,
+                          color: AppTheme.error,
+                          title: 'Çıkış yap',
+                          subtitle: 'Hesabından güvenli şekilde çıkış yap',
+                          onTap: () => _signOut(context, ref),
+                        ),
+                      ]),
+                    ]),
                   ),
-                  child: Text(
-                    _levelDescription(profile.level),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
                 ),
-                const SizedBox(height: 24),
-                _buildSettingsSection(
-                    context, profile.level, profile.dailyGoal),
               ],
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _buildLevelCard(BuildContext context, String level) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.accentLight,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.border),
+  Future<void> _editName(
+      BuildContext context, WidgetRef ref, String currentName) async {
+    final controller = TextEditingController(text: currentName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppTheme.bgCard,
+        title: const Text('Adını düzenle'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Ad soyad'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Vazgeç')),
+          FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('Kaydet')),
+        ],
       ),
-      child: Row(
-        children: [
+    );
+    controller.dispose();
+    if (!context.mounted) return;
+    if (name == null) return;
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ad soyad boş bırakılamaz.')),
+      );
+      return;
+    }
+    await _saveProfile(context, ref, displayName: name);
+  }
+
+  Future<void> _editDailyGoal(
+      BuildContext context, WidgetRef ref, int currentGoal) async {
+    var selected =
+        const [5, 10, 15, 20].contains(currentGoal) ? currentGoal : 10;
+    final goal = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.bgCard,
+          title: const Text('Günlük hedef'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$selected kelime',
+                  style: Theme.of(context).textTheme.headlineMedium),
+              Wrap(
+                spacing: 8,
+                children: [5, 10, 15, 20]
+                    .map((goalOption) => ChoiceChip(
+                          label: Text('$goalOption'),
+                          selected: selected == goalOption,
+                          onSelected: (_) =>
+                              setDialogState(() => selected = goalOption),
+                        ))
+                    .toList(),
+              ),
+              const Text('Her gün ulaşmak istediğin kelime hedefini seç.'),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Vazgeç')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, selected),
+                child: const Text('Kaydet')),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || goal == null) return;
+    await _saveProfile(context, ref, dailyGoal: goal);
+  }
+
+  Future<void> _editWidgetBehavior(
+    BuildContext context,
+    WidgetRef ref,
+    String level,
+    int dailyGoal,
+  ) async {
+    var selectedMode = await DailyWordWidgetService.mode;
+    var selectedInterval = await DailyWordWidgetService.intervalHours;
+    if (!context.mounted) return;
+    final settings = await showDialog<(String, int)>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.bgCard,
+          title: const Text('Widget çalışma düzeni'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Çalışma modu'),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                initialValue: selectedMode,
+                items: const [
+                  DropdownMenuItem(
+                      value: 'daily', child: Text('Günlük kelime')),
+                  DropdownMenuItem(
+                      value: 'smart', child: Text('Akıllı öğrenme')),
+                  DropdownMenuItem(value: 'review', child: Text('Tekrar modu')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => selectedMode = value);
+                },
+              ),
+              const SizedBox(height: 18),
+              const Text('Yeni kelime gösterim aralığı'),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<int>(
+                initialValue: selectedInterval,
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Her 1 saat')),
+                  DropdownMenuItem(value: 2, child: Text('Her 2 saat')),
+                  DropdownMenuItem(value: 4, child: Text('Her 4 saat')),
+                  DropdownMenuItem(value: 0, child: Text('Manuel değiştirme')),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setDialogState(() => selectedInterval = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Telefonun widget yenileme zamanını işletim sistemi belirler; seçilen aralık kesin saat garantisi vermez.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                (selectedMode, selectedInterval),
+              ),
+              child: const Text('Kaydet'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || settings == null) return;
+    await DailyWordWidgetService.configure(
+      mode: settings.$1,
+      intervalHours: settings.$2,
+      level: level,
+      dailyGoal: dailyGoal,
+    );
+  }
+
+  Future<void> _saveProfile(BuildContext context, WidgetRef ref,
+      {String? displayName, int? dailyGoal}) async {
+    final user = ref.read(currentUserProvider);
+    if (user == null) return;
+    try {
+      await ref.read(authRepositoryProvider).updateProfile(
+            userId: user.id,
+            displayName: displayName,
+            dailyGoal: dailyGoal,
+          );
+      ref.invalidate(userProfileProvider);
+      if (dailyGoal != null) {
+        final localSettings = await SharedPreferences.getInstance();
+        await localSettings.setInt('daily_goal', dailyGoal);
+        final dailyReview = DailyReviewRepository(DatabaseHelper());
+        await dailyReview.syncWidgetExposures();
+        var remoteStudyDates = <String>{};
+        try {
+          remoteStudyDates = await ref
+              .read(wordRepositoryProvider)
+              .fetchStudyDateKeys(user.id);
+        } catch (_) {}
+        await dailyReview.syncWidgetProgress(
+          dailyGoal: dailyGoal,
+          additionalStudyDateKeys: remoteStudyDates,
+        );
+        await DailyWordWidgetService.configure(
+          dailyGoal: dailyGoal,
+          level: ref.read(userProfileProvider).valueOrNull?.level,
+        );
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profil ayarların kaydedildi.')),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kaydedilemedi: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppTheme.bgCard,
+        title: const Text('Çıkış yap'),
+        content: const Text('Hesabından çıkış yapmak istiyor musun?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Vazgeç')),
+          FilledButton.tonal(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Çıkış yap')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(authRepositoryProvider).signOut();
+    if (context.mounted) context.go('/auth');
+  }
+}
+
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({required this.name, required this.email});
+  final String name;
+  final String email;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppTheme.tealLight,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppTheme.teal.withValues(alpha: .28)),
+        ),
+        child: Row(children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: AppTheme.teal.withValues(alpha: .2),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: const Icon(Icons.person_rounded,
+                color: AppTheme.tealDark, size: 32),
+          ),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'TAHMİNİ SEVİYEN',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppTheme.accentDark,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      ),
-                ),
-                Text(
-                  level,
-                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                        color: AppTheme.accentDark,
-                        fontSize: 44,
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                Text(
-                  'İngilizce yolculuğuna buradan devam et.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                Text(name,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                        )),
+                if (email.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(email,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppTheme.textSecondary,
+                          )),
+                ],
               ],
             ),
           ),
-          const Icon(Icons.eco_outlined, color: AppTheme.accentDark, size: 28),
-        ],
+        ]),
+      ).animate().fadeIn(duration: 350.ms).slideY(begin: .08, end: 0);
+}
+
+class _LevelCard extends StatelessWidget {
+  const _LevelCard({required this.level});
+  final String level;
+
+  @override
+  Widget build(BuildContext context) {
+    final levelColor = switch (level.toUpperCase()) {
+      'A1' => AppTheme.levelA1,
+      'A2' => AppTheme.levelA2,
+      'B1' => AppTheme.levelB1,
+      'B2' => AppTheme.levelB2,
+      'C1' => AppTheme.levelC1,
+      'C2' => AppTheme.levelC2,
+      _ => AppTheme.primary,
+    };
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: levelColor.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: levelColor.withValues(alpha: .28)),
       ),
-    );
+      child: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('İNGİLİZCE SEVİYEN',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: levelColor,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      )),
+              Text(level,
+                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                        color: levelColor,
+                        fontSize: 42,
+                      )),
+              const Text('Her gün küçük adımlarla ilerle.',
+                  style: TextStyle(color: AppTheme.textSecondary)),
+            ],
+          ),
+        ),
+        Icon(Icons.auto_awesome_rounded, color: levelColor, size: 30),
+      ]),
+    ).animate().fadeIn(delay: 80.ms, duration: 350.ms);
   }
+}
 
-  String _levelDescription(String level) => switch (level) {
-        'A1' =>
-          'Kendini tanıtabilir, basit sorular sorabilir ve günlük temel ifadeleri anlayabilirsin.',
-        'A2' =>
-          'Günlük konularda kısa konuşmaları anlayabilir ve alışılmış durumlarda iletişim kurabilirsin.',
-        'B1' =>
-          'Seyahat, iş ve günlük yaşam gibi tanıdık konularda kendini anlaşılır biçimde ifade edebilirsin.',
-        'B2' =>
-          'Daha karmaşık metinleri anlayabilir, görüşlerini akıcı ve ayrıntılı biçimde aktarabilirsin.',
-        'C1' =>
-          'Uzun ve zorlu içerikleri anlayabilir, dili sosyal ve profesyonel ortamlarda esnek kullanabilirsin.',
-        _ =>
-          'Zorlayıcı metinleri anlayabilir, anlamın ince ayrıntılarını ayırt ederek akıcı iletişim kurabilirsin.',
-      };
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({required this.stats});
+  final Map<String, int> stats;
 
-  Widget _buildStatsRow(Map<String, int> stats) {
-    return Row(
-      children: [
+  @override
+  Widget build(BuildContext context) => Row(children: [
         _StatChip(
             label: 'Toplam',
             value: stats['total'] ?? 0,
@@ -159,169 +494,127 @@ class ProfileScreen extends ConsumerWidget {
         _StatChip(
             label: 'Öğrenildi',
             value: stats['mastered'] ?? 0,
-            color: AppTheme.success),
+            color: AppTheme.teal),
         const SizedBox(width: 8),
         _StatChip(
-            label: 'Devam',
-            value: stats['learning'] ?? 0,
-            color: AppTheme.accent),
-      ],
-    ).animate().fadeIn(delay: 400.ms, duration: 500.ms);
-  }
-
-  Widget _buildSettingsSection(
-      BuildContext context, String level, int dailyGoal) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.bgCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: Column(
-        children: [
-          _SettingsTile(
-            icon: Icons.bar_chart_rounded,
-            iconColor: AppTheme.primary,
-            title: 'CEFR Seviyem',
-            subtitle: level,
-            onTap: () {},
-          ),
-          const Divider(height: 1, color: AppTheme.border),
-          _SettingsTile(
-            icon: Icons.flag_rounded,
-            iconColor: AppTheme.warning,
-            title: 'Günlük Hedef',
-            subtitle: '$dailyGoal kelime',
-            onTap: () {},
-          ),
-          const Divider(height: 1, color: AppTheme.border),
-          _SettingsTile(
-            icon: Icons.info_outline_rounded,
-            iconColor: AppTheme.textSecondary,
-            title: 'Uygulama Sürümü',
-            subtitle: AppConstants.appVersion,
-            onTap: null,
-          ),
-        ],
-      ),
-    )
-        .animate()
-        .fadeIn(delay: 500.ms, duration: 500.ms)
-        .slideY(begin: 0.2, end: 0);
-  }
-
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.bgCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Çıkış Yap',
-            style: TextStyle(color: AppTheme.textPrimary)),
-        content: const Text(
-          'Hesabından çıkmak istediğinden emin misin?',
-          style: TextStyle(color: AppTheme.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('İptal',
-                style: TextStyle(color: AppTheme.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Çıkış Yap',
-                style: TextStyle(color: AppTheme.error)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      await ref.read(authRepositoryProvider).signOut();
-      if (context.mounted) context.go('/auth');
-    }
-  }
+            label: 'Çalışılıyor',
+            value: (stats['learning'] ?? 0) + (stats['review'] ?? 0),
+            color: AppTheme.coral),
+      ]);
 }
 
 class _StatChip extends StatelessWidget {
+  const _StatChip(
+      {required this.label, required this.value, required this.color});
   final String label;
   final int value;
   final Color color;
 
-  const _StatChip(
-      {required this.label, required this.value, required this.color});
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: color.withValues(alpha: .3)),
+          ),
+          child: Column(children: [
+            Text('$value',
+                style: TextStyle(
+                    color: color, fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: AppTheme.textSecondary, fontSize: 11)),
+          ]),
+        ),
+      );
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.children});
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+  Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
+          color: AppTheme.bgCard,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppTheme.border),
         ),
-        child: Column(
-          children: [
-            Text(
-              '$value',
-              style: TextStyle(
-                color: color,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style:
-                  const TextStyle(color: AppTheme.textSecondary, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+        child: Column(children: children),
+      ).animate().fadeIn(delay: 120.ms, duration: 350.ms);
+}
+
+class _TileDivider extends StatelessWidget {
+  const _TileDivider();
+  @override
+  Widget build(BuildContext context) => const Divider(
+      height: 1, indent: 72, endIndent: 16, color: AppTheme.border);
 }
 
 class _SettingsTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-
   const _SettingsTile({
     required this.icon,
-    required this.iconColor,
+    required this.color,
     required this.title,
     required this.subtitle,
     this.onTap,
   });
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: iconColor.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(12),
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+                color: color.withValues(alpha: .13),
+                borderRadius: BorderRadius.circular(13)),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          title: Text(title,
+              style: const TextStyle(
+                  color: AppTheme.textPrimary, fontWeight: FontWeight.w700)),
+          subtitle: Text(subtitle,
+              style:
+                  const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+          trailing: onTap == null
+              ? null
+              : const Icon(Icons.chevron_right_rounded,
+                  color: AppTheme.textMuted),
+          onTap: onTap,
         ),
-        child: Icon(icon, color: iconColor, size: 22),
-      ),
-      title: Text(title,
-          style: const TextStyle(
-              color: AppTheme.textPrimary, fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle,
-          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
-      trailing: onTap != null
-          ? const Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted)
-          : null,
-      onTap: onTap,
-    );
-  }
+      );
+}
+
+class _MessageState extends StatelessWidget {
+  const _MessageState({required this.message, this.action, this.onPressed});
+  final String message;
+  final String? action;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(message, textAlign: TextAlign.center),
+            if (action != null) ...[
+              const SizedBox(height: 12),
+              FilledButton(onPressed: onPressed, child: Text(action!)),
+            ],
+          ]),
+        ),
+      );
 }

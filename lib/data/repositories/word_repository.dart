@@ -1,6 +1,5 @@
 // lib/data/repositories/word_repository.dart
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../models/word.dart';
 import '../models/user_word_progress.dart';
 
 class WordRepository {
@@ -8,21 +7,23 @@ class WordRepository {
 
   WordRepository(this._client);
 
-  // Belirli bir seviyedeki aktif kelimeleri getir
-  Future<List<Word>> fetchWordsByLevel(String level, {int limit = 50}) async {
-    final data = await _client
-        .from('words')
-        .select()
-        .eq('level', level)
-        .eq('is_active', true)
-        .order('created_at')
-        .limit(limit);
-
-    return (data as List).map((e) => Word.fromJson(e as Map<String, dynamic>)).toList();
+  Future<Map<String, Map<String, dynamic>>> fetchProgressMap(
+      String userId) async {
+    final rows = await _client
+        .from('user_word_progress')
+        .select(
+            'word_id,status,correct_count,incorrect_count,last_reviewed_at,next_review_at,interval_days,ease_factor,review_streak')
+        .eq('user_id', userId);
+    return {
+      for (final row in rows as List)
+        (row as Map<String, dynamic>)['word_id'] as String:
+            Map<String, dynamic>.from(row),
+    };
   }
 
   // Tekrar zamanı gelmiş kelimeleri getir (kullanıcı bazlı)
-  Future<List<Map<String, dynamic>>> fetchDueWords(String userId, {int limit = 20}) async {
+  Future<List<Map<String, dynamic>>> fetchDueWords(String userId,
+      {int limit = 20}) async {
     final now = DateTime.now().toUtc().toIso8601String();
 
     final data = await _client
@@ -36,36 +37,6 @@ class WordRepository {
     return List<Map<String, dynamic>>.from(data as List);
   }
 
-  // Kullanıcının hiç görmediği yeni kelimelerden rastgele getir
-  Future<List<Word>> fetchNewWords(
-    String userId,
-    String level, {
-    int limit = 10,
-  }) async {
-    // Kullanıcının daha önce gördüğü kelime ID'leri
-    final seenIds = await _client
-        .from('user_word_progress')
-        .select('word_id')
-        .eq('user_id', userId);
-
-    final seenWordIds = (seenIds as List)
-        .map((e) => (e as Map<String, dynamic>)['word_id'] as String)
-        .toList();
-
-    var query = _client
-        .from('words')
-        .select()
-        .eq('level', level)
-        .eq('is_active', true);
-
-    if (seenWordIds.isNotEmpty) {
-      query = query.not('id', 'in', '(${seenWordIds.map((id) => "'$id'").join(',')})');
-    }
-
-    final data = await query.limit(limit);
-    return (data as List).map((e) => Word.fromJson(e as Map<String, dynamic>)).toList();
-  }
-
   // Kelime ilerleme durumunu kaydet (SM-2 sonrası)
   Future<UserWordProgress> upsertProgress({
     required String userId,
@@ -76,64 +47,99 @@ class WordRepository {
     required DateTime nextReviewAt,
     required int intervalDays,
     required double easeFactor,
+    int reviewStreak = 0,
   }) async {
-    final data = await _client.from('user_word_progress').upsert(
-      {
-        'user_id': userId,
-        'word_id': wordId,
-        'status': status,
-        'correct_count': correctCount,
-        'incorrect_count': incorrectCount,
-        'last_reviewed_at': DateTime.now().toUtc().toIso8601String(),
-        'next_review_at': nextReviewAt.toIso8601String(),
-        'interval_days': intervalDays,
-        'ease_factor': easeFactor,
-      },
-      onConflict: 'user_id,word_id',
-    ).select().single();
+    final data = await _client
+        .from('user_word_progress')
+        .upsert(
+          {
+            'user_id': userId,
+            'word_id': wordId,
+            'status': status,
+            'correct_count': correctCount,
+            'incorrect_count': incorrectCount,
+            'last_reviewed_at': DateTime.now().toUtc().toIso8601String(),
+            'next_review_at': nextReviewAt.toIso8601String(),
+            'interval_days': intervalDays,
+            'ease_factor': easeFactor,
+            'review_streak': reviewStreak,
+          },
+          onConflict: 'user_id,word_id',
+        )
+        .select()
+        .single();
 
     return UserWordProgress.fromJson(data as Map<String, dynamic>);
   }
 
-  // Favori kelimeler
-  Future<List<Word>> fetchFavorites(String userId) async {
+  Future<UserWordProgress?> fetchProgress({
+    required String userId,
+    required String wordId,
+  }) async {
     final data = await _client
-        .from('favorites')
-        .select('words(*)')
-        .eq('user_id', userId);
-
-    return (data as List)
-        .map((e) => Word.fromJson((e as Map<String, dynamic>)['words'] as Map<String, dynamic>))
-        .toList();
+        .from('user_word_progress')
+        .select()
+        .eq('user_id', userId)
+        .eq('word_id', wordId)
+        .maybeSingle();
+    return data == null
+        ? null
+        : UserWordProgress.fromJson(data as Map<String, dynamic>);
   }
 
-  Future<void> addFavorite(String userId, String wordId) async {
-    await _client.from('favorites').upsert({
-      'user_id': userId,
-      'word_id': wordId,
+  Future<void> recordStudyActivity({
+    required String userId,
+    required bool correct,
+  }) async {
+    await _client.rpc('record_daily_activity', params: {
+      'p_correct': correct,
     });
   }
 
-  Future<void> removeFavorite(String userId, String wordId) async {
-    await _client
-        .from('favorites')
-        .delete()
-        .eq('user_id', userId)
-        .eq('word_id', wordId);
+  Future<Set<String>> fetchStudyDateKeys(String userId) async {
+    final rows = await _client
+        .from('daily_activity')
+        .select('activity_date')
+        .eq('user_id', userId);
+    return (rows as List)
+        .map((row) => (row as Map<String, dynamic>)['activity_date'] as String)
+        .toSet();
   }
 
   // Kullanıcı istatistikleri
-  Future<Map<String, int>> fetchUserStats(String userId) async {
+  Future<Map<String, int>> fetchUserStats(
+    String userId, {
+    Map<String, Map<String, dynamic>> localProgress = const {},
+  }) async {
     final data = await _client
         .from('user_word_progress')
-        .select('status')
+        .select('word_id, status, last_reviewed_at')
         .eq('user_id', userId);
 
-    final list = data as List;
+    final byWord = <String, Map<String, dynamic>>{
+      for (final row in data as List)
+        (row as Map<String, dynamic>)['word_id'] as String: row,
+    };
+    for (final entry in localProgress.entries) {
+      final remote = byWord[entry.key];
+      final localDate = DateTime.tryParse(
+        entry.value['last_reviewed_at'] as String? ?? '',
+      );
+      final remoteDate = DateTime.tryParse(
+        remote?['last_reviewed_at'] as String? ?? '',
+      );
+      if (remote == null ||
+          (localDate != null &&
+              (remoteDate == null || localDate.isAfter(remoteDate)))) {
+        byWord[entry.key] = entry.value;
+      }
+    }
+    final list = byWord.values;
     return {
       'total': list.length,
       'new': list.where((e) => e['status'] == 'new').length,
       'learning': list.where((e) => e['status'] == 'learning').length,
+      'review': list.where((e) => e['status'] == 'review').length,
       'mastered': list.where((e) => e['status'] == 'mastered').length,
     };
   }

@@ -51,11 +51,8 @@ class AuthRepository {
 
   // Kullanıcı profilini getir
   Future<UserProfile?> fetchProfile(String userId) async {
-    final data = await _client
-        .from('profiles')
-        .select()
-        .eq('id', userId)
-        .maybeSingle();
+    final data =
+        await _client.from('profiles').select().eq('id', userId).maybeSingle();
 
     if (data == null) return null;
     return UserProfile.fromJson(data);
@@ -79,8 +76,28 @@ class AuthRepository {
         .update(updates)
         .eq('id', userId)
         .select()
-        .single();
+        .maybeSingle();
 
-    return UserProfile.fromJson(data);
+    final profileRow = data ??
+        await _client
+            .from('profiles')
+            .upsert(
+              {'id': userId, ...updates},
+              onConflict: 'id',
+            )
+            .select()
+            .single();
+
+    if (displayName != null) {
+      try {
+        await _client.auth.updateUser(
+          UserAttributes(data: {'full_name': displayName, 'name': displayName}),
+        );
+      } catch (_) {
+        // The profile row is the app's source of truth; metadata is a fallback.
+      }
+    }
+
+    return UserProfile.fromJson(profileRow);
   }
 }

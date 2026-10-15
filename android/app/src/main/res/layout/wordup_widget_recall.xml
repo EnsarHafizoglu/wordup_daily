@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/wordup_widget_background" android:orientation="vertical" android:padding="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="●  WORDUP DAILY  ·  QUICK REVIEW" android:textColor="#81745F" android:textSize="8sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_streak" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:text="🔥 0 gün" android:textColor="#B88743" android:textSize="8sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_level" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/wordup_widget_pill_blue" android:paddingHorizontal="7dp" android:paddingVertical="4dp" android:text="A2" android:textColor="#77764F" android:textSize="8sp" android:textStyle="bold" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_word" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1" android:text="Overcome" android:textColor="#3C3127" android:textSize="23sp" android:textStyle="bold" />
+    <TextView android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="6dp" android:background="#E8DCC7" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Do you remember the meaning?" android:textColor="#857761" android:textSize="11sp" />
+    <TextView android:id="@+id/widget_recall_answer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center_vertical" android:text="············" android:textColor="#77764F" android:textSize="17sp" android:textStyle="bold" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="8dp" android:layout_weight="1" android:background="@drawable/wordup_widget_example" android:orientation="vertical" android:padding="10dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ÖRNEK CÜMLE" android:textColor="#93846D" android:textSize="8sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_recall_example" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="3dp" android:layout_weight="1" android:ellipsize="end" android:gravity="center_vertical" android:maxLines="2" android:text="They overcame many challenges." android:textColor="#625747" android:textSize="12sp" android:textStyle="italic" />
+        <TextView android:id="@+id/widget_recall_example_tr" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="2" android:text="Birçok zorluğun üstesinden geldiler." android:textColor="#8A7C66" android:textSize="10sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_recall_feedback" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Önce anlamı tahmin et, sonra cevabı aç!" android:textColor="#81745F" android:textSize="9sp" android:textStyle="bold" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageButton android:id="@+id/widget_speak" android:layout_width="32dp" android:layout_height="32dp" android:background="@drawable/wordup_widget_action" android:contentDescription="Kelimeyi dinle" android:padding="7dp" android:src="@drawable/ic_widget_speaker" />
+        <ImageButton android:id="@+id/widget_next" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="6dp" android:background="@drawable/wordup_widget_action_blue" android:contentDescription="Yeni kelime" android:padding="7dp" android:src="@drawable/ic_widget_next" />
+        <TextView android:id="@+id/widget_recall_action_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end" android:layout_weight="1" android:background="@drawable/wordup_widget_pill_blue" android:contentDescription="Cevabı göster" android:gravity="center" android:paddingHorizontal="11dp" android:paddingVertical="8dp" android:text="Cevabı Gör  ›" android:textColor="#6F704C" android:textSize="9sp" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

@@ -4,12 +4,13 @@ class UserWordProgress {
   final String id;
   final String userId;
   final String wordId;
-  final String status; // 'new' | 'learning' | 'mastered'
+  final String status; // 'new' | 'learning' | 'review' | 'mastered'
   final int correctCount;
   final int incorrectCount;
   final DateTime? lastReviewedAt;
   final DateTime nextReviewAt;
   final int intervalDays;
+  final int reviewStreak;
   final double easeFactor;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -24,6 +25,7 @@ class UserWordProgress {
     this.lastReviewedAt,
     required this.nextReviewAt,
     required this.intervalDays,
+    this.reviewStreak = 0,
     required this.easeFactor,
     required this.createdAt,
     required this.updatedAt,
@@ -42,6 +44,8 @@ class UserWordProgress {
           : null,
       nextReviewAt: DateTime.parse(json['next_review_at'] as String),
       intervalDays: json['interval_days'] as int,
+      reviewStreak:
+          json['review_streak'] as int? ?? (json['correct_count'] as int? ?? 0),
       easeFactor: (json['ease_factor'] as num).toDouble(),
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
@@ -55,9 +59,11 @@ class UserWordProgress {
         'status': status,
         'correct_count': correctCount,
         'incorrect_count': incorrectCount,
-        if (lastReviewedAt != null) 'last_reviewed_at': lastReviewedAt!.toIso8601String(),
+        if (lastReviewedAt != null)
+          'last_reviewed_at': lastReviewedAt!.toIso8601String(),
         'next_review_at': nextReviewAt.toIso8601String(),
         'interval_days': intervalDays,
+        'review_streak': reviewStreak,
         'ease_factor': easeFactor,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String(),
@@ -72,6 +78,7 @@ class UserWordProgress {
     DateTime? lastReviewedAt,
     DateTime? nextReviewAt,
     int? intervalDays,
+    int? reviewStreak,
     double? easeFactor,
   }) {
     return UserWordProgress(
@@ -84,6 +91,7 @@ class UserWordProgress {
       lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
       nextReviewAt: nextReviewAt ?? this.nextReviewAt,
       intervalDays: intervalDays ?? this.intervalDays,
+      reviewStreak: reviewStreak ?? this.reviewStreak,
       easeFactor: easeFactor ?? this.easeFactor,
       createdAt: createdAt,
       updatedAt: updatedAt,
