@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
@@ -274,8 +275,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
-        backgroundColor: AppTheme.bgLight,
+      return Scaffold(
+        backgroundColor: context.appBackground,
         body: Center(child: CircularProgressIndicator()),
       );
     }
@@ -284,8 +285,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
 
     final remaining = _words.length - _matched.length;
     return Scaffold(
-      backgroundColor: AppTheme.bgLight,
-      appBar: AppBar(title: const Text('Pekiştirme')),
+      backgroundColor: context.appBackground,
+      appBar: AppBar(title: Text('Pekiştirme')),
       body: SafeArea(
         child: Column(
           children: [
@@ -295,8 +296,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('$remaining eşleşme kaldı',
-                      style: const TextStyle(
-                          color: AppTheme.textSecondary, fontSize: 14)),
+                      style: TextStyle(
+                          color: context.appOnSurfaceVariant, fontSize: 14)),
                   const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
@@ -304,13 +305,13 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
                       value: _matched.length / _words.length,
                       minHeight: 7,
                       color: AppTheme.primary,
-                      backgroundColor: AppTheme.border,
+                      backgroundColor: context.appOutline,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
+                  Text(
                     'İngilizce kelimeyi, ardından doğru Türkçe anlamını seç.',
-                    style: TextStyle(color: AppTheme.textSecondary),
+                    style: TextStyle(color: context.appOnSurfaceVariant),
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
@@ -322,8 +323,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
                         key: ValueKey('${_saving}_${_feedback ?? ''}'),
                         style: TextStyle(
                           color: _feedback == 'Doğru eşleşme!'
-                              ? AppTheme.accentDark
-                              : AppTheme.coralDark,
+                              ? Theme.of(context).colorScheme.secondary
+                              : Theme.of(context).colorScheme.error,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -386,23 +387,24 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
   }
 
   Widget _emptyState() => Scaffold(
-        backgroundColor: AppTheme.bgLight,
-        appBar: AppBar(title: const Text('Pekiştirme')),
+        backgroundColor: context.appBackground,
+        appBar: AppBar(title: Text('Pekiştirme')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(28),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.auto_awesome_rounded,
+              Icon(Icons.auto_awesome_rounded,
                   size: 54, color: AppTheme.primary),
               const SizedBox(height: 16),
-              const Text('Pekiştirilecek kelime henüz yok.',
+              Text('Pekiştirilecek kelime henüz yok.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Önce birkaç kelime çalış. Öğrendiğin kelimeler burada eşleştirme oyununa eklenecek.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppTheme.textSecondary, height: 1.4),
+                style:
+                    TextStyle(color: context.appOnSurfaceVariant, height: 1.4),
               ),
             ]),
           ),
@@ -416,16 +418,15 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
         ? '${seconds ~/ 60} dk ${seconds % 60} sn'
         : '$seconds sn';
     return Scaffold(
-      backgroundColor: AppTheme.bgLight,
-      appBar: AppBar(title: const Text('Oyun sonucu')),
+      backgroundColor: context.appBackground,
+      appBar: AppBar(title: Text('Oyun sonucu')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.celebration_rounded,
-                size: 62, color: AppTheme.primary),
+            Icon(Icons.celebration_rounded, size: 62, color: AppTheme.primary),
             const SizedBox(height: 16),
-            const Text('Eşleştirme tamamlandı!',
+            Text('Eşleştirme tamamlandı!',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
             const SizedBox(height: 22),
@@ -433,16 +434,16 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
             _ResultMetric(label: 'Yanlış deneme', value: '$_wrongAttempts'),
             _ResultMetric(label: 'Süre', value: timeLabel),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Kelime durumların tekrar aralıklarına göre güncellendi. Bir oyun kelimeyi tek başına tamamen öğrenilmiş yapmaz.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.textSecondary, height: 1.4),
+              style: TextStyle(color: context.appOnSurfaceVariant, height: 1.4),
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.check_rounded),
-              label: const Text('Tamam'),
+              onPressed: () => context.go('/home'),
+              icon: Icon(Icons.check_rounded),
+              label: Text('Tamam'),
             ),
           ]),
         ),
@@ -466,12 +467,17 @@ class _ChoiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final background = matched
-        ? AppTheme.accentLight
+        ? scheme.secondaryContainer
         : selected
-            ? AppTheme.primaryLight
-            : AppTheme.bgCard;
-    final foreground = matched ? AppTheme.accentDark : AppTheme.textPrimary;
+            ? scheme.primaryContainer
+            : context.appSurface;
+    final foreground = matched
+        ? scheme.onSecondaryContainer
+        : selected
+            ? scheme.onPrimaryContainer
+            : context.appOnSurface;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Material(
@@ -487,10 +493,10 @@ class _ChoiceTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: matched
-                    ? AppTheme.accent.withValues(alpha: 0.5)
+                    ? scheme.secondary.withValues(alpha: 0.5)
                     : selected
-                        ? AppTheme.primary
-                        : AppTheme.border,
+                        ? scheme.primary
+                        : context.appOutline,
                 width: selected ? 1.8 : 1,
               ),
             ),
@@ -528,10 +534,9 @@ class _ResultMetric extends StatelessWidget {
         child: Row(children: [
           Expanded(
               child: Text(label,
-                  style: const TextStyle(color: AppTheme.textSecondary))),
+                  style: TextStyle(color: context.appOnSurfaceVariant))),
           Text(value,
-              style:
-                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         ]),
       );
 }

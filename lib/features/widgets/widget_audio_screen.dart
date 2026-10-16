@@ -35,7 +35,7 @@ class _WidgetAudioScreenState extends State<WidgetAudioScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: AppTheme.bgLight,
+        backgroundColor: context.appBackground,
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -47,11 +47,12 @@ class _WidgetAudioScreenState extends State<WidgetAudioScreen> {
                     width: 100,
                     height: 100,
                     decoration: BoxDecoration(
-                      color: AppTheme.accentLight,
+                      color: Theme.of(context).colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(30),
                     ),
-                    child: const Icon(Icons.volume_up_rounded,
-                        color: AppTheme.primary, size: 48),
+                    child: Icon(Icons.volume_up_rounded,
+                        color: Theme.of(context).colorScheme.secondary,
+                        size: 48),
                   ),
                   const SizedBox(height: 24),
                   Text(widget.word,
@@ -61,15 +62,15 @@ class _WidgetAudioScreenState extends State<WidgetAudioScreen> {
                           .headlineLarge
                           ?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 10),
-                  const Text('İngilizce telaffuz',
-                      style: TextStyle(color: AppTheme.textSecondary)),
+                  Text('İngilizce telaffuz',
+                      style: TextStyle(color: context.appOnSurfaceVariant)),
                   const SizedBox(height: 28),
                   FilledButton.icon(
                     onPressed: _speak,
-                    icon: const Icon(Icons.replay_rounded),
-                    label: const Text('Tekrar dinle'),
+                    icon: Icon(Icons.replay_rounded),
+                    label: Text('Tekrar dinle'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 22, vertical: 14),
                     ),
@@ -77,7 +78,7 @@ class _WidgetAudioScreenState extends State<WidgetAudioScreen> {
                   const SizedBox(height: 10),
                   TextButton(
                     onPressed: () => context.go('/learn'),
-                    child: const Text('Öğrenmeye geç'),
+                    child: Text('Öğrenmeye geç'),
                   ),
                 ],
               ),

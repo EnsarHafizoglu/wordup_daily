@@ -20,7 +20,7 @@ class ProfileScreen extends ConsumerWidget {
     final user = ref.watch(currentUserProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.bgLight,
+      backgroundColor: context.appBackground,
       body: SafeArea(
         child: profileAsync.when(
           loading: () => const Center(
@@ -125,7 +125,7 @@ class ProfileScreen extends ConsumerWidget {
                         const _TileDivider(),
                         _SettingsTile(
                           icon: Icons.info_outline_rounded,
-                          color: AppTheme.textSecondary,
+                          color: context.appOnSurfaceVariant,
                           title: 'Uygulama sürümü',
                           subtitle: AppConstants.appVersion,
                         ),
@@ -155,23 +155,25 @@ class ProfileScreen extends ConsumerWidget {
     final name = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppTheme.bgCard,
-        title: const Text('Adını düzenle'),
+        backgroundColor: context.appSurface,
+        title: Text('Adını düzenle'),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLength: 60,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Ad soyad'),
+          style: TextStyle(color: context.appOnSurface),
+          cursorColor: Theme.of(context).colorScheme.primary,
+          decoration: InputDecoration(labelText: 'Ad soyad'),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Vazgeç')),
+              child: Text('Vazgeç')),
           FilledButton(
               onPressed: () =>
                   Navigator.pop(dialogContext, controller.text.trim()),
-              child: const Text('Kaydet')),
+              child: Text('Kaydet')),
         ],
       ),
     );
@@ -195,8 +197,8 @@ class ProfileScreen extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.bgCard,
-          title: const Text('Günlük hedef'),
+          backgroundColor: context.appSurface,
+          title: Text('Günlük hedef'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -213,16 +215,16 @@ class ProfileScreen extends ConsumerWidget {
                         ))
                     .toList(),
               ),
-              const Text('Her gün ulaşmak istediğin kelime hedefini seç.'),
+              Text('Her gün ulaşmak istediğin kelime hedefini seç.'),
             ],
           ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Vazgeç')),
+                child: Text('Vazgeç')),
             FilledButton(
                 onPressed: () => Navigator.pop(dialogContext, selected),
-                child: const Text('Kaydet')),
+                child: Text('Kaydet')),
           ],
         ),
       ),
@@ -244,13 +246,13 @@ class ProfileScreen extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.bgCard,
-          title: const Text('Widget çalışma düzeni'),
+          backgroundColor: context.appSurface,
+          title: Text('Widget çalışma düzeni'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Çalışma modu'),
+              Text('Çalışma modu'),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: selectedMode,
@@ -266,7 +268,7 @@ class ProfileScreen extends ConsumerWidget {
                 },
               ),
               const SizedBox(height: 18),
-              const Text('Yeni kelime gösterim aralığı'),
+              Text('Yeni kelime gösterim aralığı'),
               const SizedBox(height: 6),
               DropdownButtonFormField<int>(
                 initialValue: selectedInterval,
@@ -292,14 +294,14 @@ class ProfileScreen extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Vazgeç'),
+              child: Text('Vazgeç'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(
                 dialogContext,
                 (selectedMode, selectedInterval),
               ),
-              child: const Text('Kaydet'),
+              child: Text('Kaydet'),
             ),
           ],
         ),
@@ -363,16 +365,16 @@ class ProfileScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppTheme.bgCard,
-        title: const Text('Çıkış yap'),
-        content: const Text('Hesabından çıkış yapmak istiyor musun?'),
+        backgroundColor: context.appSurface,
+        title: Text('Çıkış yap'),
+        content: Text('Hesabından çıkış yapmak istiyor musun?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Vazgeç')),
+              child: Text('Vazgeç')),
           FilledButton.tonal(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Çıkış yap')),
+              child: Text('Çıkış yap')),
         ],
       ),
     );
@@ -388,46 +390,49 @@ class _ProfileHeader extends StatelessWidget {
   final String email;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppTheme.tealLight,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppTheme.teal.withValues(alpha: .28)),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? scheme.surfaceContainerLow : AppTheme.tealLight,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.secondary.withValues(alpha: .32)),
+      ),
+      child: Row(children: [
+        Container(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            color: scheme.secondary.withValues(alpha: .16),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Icon(Icons.person_rounded, color: scheme.secondary, size: 32),
         ),
-        child: Row(children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: AppTheme.teal.withValues(alpha: .2),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Icon(Icons.person_rounded,
-                color: AppTheme.tealDark, size: 32),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: context.appOnSurface,
+                      )),
+              if (email.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(email,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.appOnSurfaceVariant,
                         )),
-                if (email.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(email,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppTheme.textSecondary,
-                          )),
-                ],
               ],
-            ),
+            ],
           ),
-        ]),
-      ).animate().fadeIn(duration: 350.ms).slideY(begin: .08, end: 0);
+        ),
+      ]),
+    ).animate().fadeIn(duration: 350.ms).slideY(begin: .08, end: 0);
+  }
 }
 
 class _LevelCard extends StatelessWidget {
@@ -469,8 +474,8 @@ class _LevelCard extends StatelessWidget {
                         color: levelColor,
                         fontSize: 42,
                       )),
-              const Text('Her gün küçük adımlarla ilerle.',
-                  style: TextStyle(color: AppTheme.textSecondary)),
+              Text('Her gün küçük adımlarla ilerle.',
+                  style: TextStyle(color: context.appOnSurfaceVariant)),
             ],
           ),
         ),
@@ -526,8 +531,8 @@ class _StatChip extends StatelessWidget {
             const SizedBox(height: 2),
             Text(label,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: AppTheme.textSecondary, fontSize: 11)),
+                style: TextStyle(
+                    color: context.appOnSurfaceVariant, fontSize: 11)),
           ]),
         ),
       );
@@ -540,9 +545,9 @@ class _SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
-          color: AppTheme.bgCard,
+          color: context.appSurface,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppTheme.border),
+          border: Border.all(color: context.appOutline),
         ),
         child: Column(children: children),
       ).animate().fadeIn(delay: 120.ms, duration: 350.ms);
@@ -551,8 +556,8 @@ class _SettingsCard extends StatelessWidget {
 class _TileDivider extends StatelessWidget {
   const _TileDivider();
   @override
-  Widget build(BuildContext context) => const Divider(
-      height: 1, indent: 72, endIndent: 16, color: AppTheme.border);
+  Widget build(BuildContext context) =>
+      Divider(height: 1, indent: 72, endIndent: 16, color: context.appOutline);
 }
 
 class _SettingsTile extends StatelessWidget {
@@ -584,15 +589,15 @@ class _SettingsTile extends StatelessWidget {
             child: Icon(icon, color: color, size: 22),
           ),
           title: Text(title,
-              style: const TextStyle(
-                  color: AppTheme.textPrimary, fontWeight: FontWeight.w700)),
+              style: TextStyle(
+                  color: context.appOnSurface, fontWeight: FontWeight.w700)),
           subtitle: Text(subtitle,
               style:
-                  const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+                  TextStyle(color: context.appOnSurfaceVariant, fontSize: 12)),
           trailing: onTap == null
               ? null
-              : const Icon(Icons.chevron_right_rounded,
-                  color: AppTheme.textMuted),
+              : Icon(Icons.chevron_right_rounded,
+                  color: context.appOnSurfaceMuted),
           onTap: onTap,
         ),
       );

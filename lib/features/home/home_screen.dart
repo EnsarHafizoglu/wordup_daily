@@ -9,33 +9,6 @@ import '../../core/theme/app_theme.dart';
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
-  static const _groups = [
-    (
-      key: 'review',
-      title: 'Tekrar',
-      icon: Icons.replay_rounded,
-      color: AppTheme.coral
-    ),
-    (
-      key: 'learned',
-      title: 'Öğrenilen',
-      icon: Icons.check_circle_outline_rounded,
-      color: AppTheme.teal
-    ),
-    (
-      key: 'new',
-      title: 'Yeni',
-      icon: Icons.auto_awesome_rounded,
-      color: AppTheme.primary
-    ),
-    (
-      key: 'daily',
-      title: 'Bugün',
-      icon: Icons.today_rounded,
-      color: AppTheme.amber
-    ),
-  ];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(userProfileProvider);
@@ -50,231 +23,673 @@ class HomeScreen extends ConsumerWidget {
             ? 'İyi günler'
             : 'İyi akşamlar';
     final firstName = profile?.firstName.trim() ?? '';
+    final userLevel = profile?.level ?? 'A1';
     final todayCount = todayCountAsync.valueOrNull ?? 0;
     final streak = streakAsync.valueOrNull;
     final dailyGoal = profile?.dailyGoal ?? 10;
+    final isGoalReached = todayCount >= dailyGoal;
+
     return Scaffold(
-      backgroundColor: AppTheme.bgLight,
+      backgroundColor: context.appBackground,
       body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'WordUp Daily',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: AppTheme.primary,
-                            fontWeight: FontWeight.w800,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 840),
+            child: CustomScrollView(
+              slivers: [
+                // ── Üst Başlık & Karşılama ─────────────────────────────────
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'WordUp Daily',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    color: AppTheme.primary,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.5,
+                                  ),
+                            ),
+                            InkWell(
+                              onTap: () =>
+                                  context.push('/level-selection/edit'),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      AppTheme.primary.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color:
+                                        AppTheme.primary.withValues(alpha: 0.3),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.school_outlined,
+                                      size: 14,
+                                      color: AppTheme.primary,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      '$userLevel Seviyesi',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Icon(
+                                      Icons.edit_outlined,
+                                      size: 12,
+                                      color: AppTheme.primary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          firstName.isEmpty
+                              ? '$greeting 👋'
+                              : '$greeting, $firstName 👋',
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Günde birkaç dakika ile kalıcı İngilizce kelime dağarcığı edin.',
+                          style: TextStyle(
+                            color: context.appOnSurfaceVariant,
+                            fontSize: 13,
                           ),
-                    ),
-                    Text(
-                      firstName.isEmpty
-                          ? '$greeting 👋'
-                          : '$greeting, $firstName 👋',
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                  ],
-                ).animate().fadeIn(duration: 350.ms),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Günlük hedefin',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 9),
-                    _StatsRow(
+                        ),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => _showHowItWorks(context),
+                            icon: const Icon(Icons.info_outline_rounded,
+                                size: 16),
+                            label: const Text('Nasıl çalışır?'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.primary,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ).animate().fadeIn(duration: 350.ms),
+                  ),
+                ),
+
+                // ── Günlük Hedef & Seri Kartı ──────────────────────────────
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _StatsRow(
                       dailyGoal: dailyGoal,
                       todayStudyCount: todayCount,
                       streakCount: streak?.count ?? 0,
                       studiedToday: streak?.studiedToday ?? false,
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Bugün ne çalışalım?',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Bir bölüme dokun, kelime listeni aç.',
-                      style: TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 13,
-                      ),
+
+                // ── Tek ve belirgin günlük çalışma eylemi ───────────────────
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Bugün ne çalışmak istersin?',
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        const SizedBox(height: 3),
+                        const SizedBox(height: 12),
+
+                        // 1. ADIM KARTI: Flaş Kartlarla Çalış
+                        _ActionRouteCard(
+                          stepBadge: 'GÜNLÜK HEDEF',
+                          badgeColor: AppTheme.primary,
+                          title: isGoalReached
+                              ? 'Bugünkü hedefini tamamladın!'
+                              : 'Günün kelimelerini öğren',
+                          subtitle: isGoalReached
+                              ? 'İstersen birkaç kelime daha çalışabilirsin.'
+                              : 'Kısa bir seansla yeni kelimeleri öğren ve tekrar et.',
+                          progressText:
+                              '$todayCount / $dailyGoal kelime tamamlandı',
+                          buttonText: isGoalReached
+                              ? 'Ekstra Kelime Çalış'
+                              : 'Kelimeleri Çalışmaya Başla',
+                          icon: Icons.style_rounded,
+                          isPrimary: true,
+                          onTap: () => context.go('/learn'),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (constraints.maxWidth < 10) {
-                          return const SizedBox.shrink();
-                        }
-                        final tileWidth = (constraints.maxWidth - 10) / 2;
-                        return groupCountsAsync.when(
-                          loading: () => Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: _groups
-                                .map((group) => SizedBox(
-                                      width: tileWidth,
-                                      child: _GroupTile(
-                                        group: group,
-                                        count: null,
-                                        onTap: () => context
-                                            .go('/words?group=${group.key}'),
-                                      ),
-                                    ))
-                                .toList(),
-                          ),
-                          error: (_, __) => Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: _groups
-                                .map((group) => SizedBox(
-                                      width: tileWidth,
-                                      child: _GroupTile(
-                                        group: group,
-                                        count: null,
-                                        onTap: () => context
-                                            .go('/words?group=${group.key}'),
-                                      ),
-                                    ))
-                                .toList(),
-                          ),
-                          data: (counts) => Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: _groups
-                                .map((group) => SizedBox(
-                                      width: tileWidth,
-                                      child: _GroupTile(
-                                        group: group,
-                                        count: counts[group.key] ?? 0,
-                                        onTap: () => context
-                                            .go('/words?group=${group.key}'),
-                                      ),
-                                    ))
-                                .toList(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ).animate().fadeIn(delay: 100.ms, duration: 350.ms),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 8),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => context.go('/learn'),
-                        icon: const Icon(Icons.school_outlined),
-                        label: const Text('Bugünkü çalışmanı yap'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => context.go('/evening-test'),
-                        icon: const Icon(Icons.extension_rounded),
-                        label: const Text('Pekiştirme oyunu'),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+
+                // ── Günlük kelime kuyruğu ──────────────────────────────────
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _WordQueueSummary(
+                      reviewCount: groupCountsAsync.valueOrNull?['review'],
+                      newCount: groupCountsAsync.valueOrNull?['new'],
+                      onReviewTap: () => context.go('/words?group=review'),
+                      onNewTap: () => context.go('/words?group=new'),
+                      onAllTap: () => context.go('/words'),
+                    ).animate().fadeIn(delay: 100.ms, duration: 350.ms),
+                  ),
+                ),
+
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 28),
+                  sliver: SliverToBoxAdapter(
+                    child: TextButton.icon(
+                      onPressed: () => context.go('/evening-test'),
+                      icon: const Icon(Icons.extension_outlined, size: 18),
+                      label: const Text('Hafıza oyununa geç'),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _GroupTile extends StatelessWidget {
-  const _GroupTile(
-      {required this.group, required this.count, required this.onTap});
+void _showHowItWorks(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (context) => SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+        decoration: BoxDecoration(
+          color: context.appSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: context.appOutline,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'WordUp Daily nasıl çalışır?',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: context.appOnSurface,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Her gün birkaç dakikada yeni kelimeler öğren, öğrendiklerini unutma.',
+              style: TextStyle(color: context.appOnSurfaceVariant, height: 1.4),
+            ),
+            const SizedBox(height: 20),
+            const _HowItWorksStep(
+              number: '1',
+              icon: Icons.style_rounded,
+              title: 'Günün kelimelerini öğren',
+              detail:
+                  'Kelime kartlarını incele, anlamını tahmin et ve telaffuzunu dinle.',
+            ),
+            const SizedBox(height: 16),
+            const _HowItWorksStep(
+              number: '2',
+              icon: Icons.replay_rounded,
+              title: 'Kısa tekrarlarla pekiştir',
+              detail:
+                  'Öğrendiğin kelimeler, hatırlaman gereken zamanda tekrar karşına çıkar.',
+            ),
+            const SizedBox(height: 16),
+            const _HowItWorksStep(
+              number: '3',
+              icon: Icons.trending_up_rounded,
+              title: 'İlerlemeni takip et',
+              detail:
+                  'Günlük hedefini tamamla, kelime dağarcığını ve çalışma serini gör.',
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Anladım'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
-  final ({String key, String title, IconData icon, Color color}) group;
+class _HowItWorksStep extends StatelessWidget {
+  const _HowItWorksStep({
+    required this.number,
+    required this.icon,
+    required this.title,
+    required this.detail,
+  });
+
+  final String number;
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppTheme.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 19, color: AppTheme.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$number. $title',
+                    style: TextStyle(
+                      color: context.appOnSurface,
+                      fontWeight: FontWeight.w700,
+                    )),
+                const SizedBox(height: 3),
+                Text(detail,
+                    style: TextStyle(
+                      color: context.appOnSurfaceVariant,
+                      fontSize: 13,
+                      height: 1.35,
+                    )),
+              ],
+            ),
+          ),
+        ],
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Eyleme Yönelik Yol Haritası Kartı (_ActionRouteCard)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _ActionRouteCard extends StatelessWidget {
+  const _ActionRouteCard({
+    required this.stepBadge,
+    required this.badgeColor,
+    required this.title,
+    required this.subtitle,
+    required this.progressText,
+    required this.buttonText,
+    required this.icon,
+    required this.isPrimary,
+    required this.onTap,
+  });
+
+  final String stepBadge;
+  final Color badgeColor;
+  final String title;
+  final String subtitle;
+  final String progressText;
+  final String buttonText;
+  final IconData icon;
+  final bool isPrimary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isPrimary
+              ? AppTheme.primary.withValues(alpha: 0.35)
+              : context.appOutline,
+          width: isPrimary ? 1.5 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  stepBadge,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: badgeColor,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                progressText,
+                style: TextStyle(
+                  color: context.appOnSurfaceVariant,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(icon, color: badgeColor, size: 23),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: context.appOnSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: context.appOnSurfaceVariant,
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: isPrimary
+                ? FilledButton.icon(
+                    onPressed: onTap,
+                    icon: Icon(Icons.arrow_forward_rounded, size: 18),
+                    label: Text(
+                      buttonText,
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: onTap,
+                    icon: Icon(Icons.play_arrow_rounded, size: 18),
+                    label: Text(
+                      buttonText,
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.appOnSurface,
+                      side: BorderSide(color: context.appOutline, width: 1.2),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WordQueueSummary extends StatelessWidget {
+  const _WordQueueSummary({
+    required this.reviewCount,
+    required this.newCount,
+    required this.onReviewTap,
+    required this.onNewTap,
+    required this.onAllTap,
+  });
+
+  final int? reviewCount;
+  final int? newCount;
+  final VoidCallback onReviewTap;
+  final VoidCallback onNewTap;
+  final VoidCallback onAllTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
+      decoration: BoxDecoration(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: context.appOutline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.view_list_rounded,
+                    color: scheme.primary, size: 19),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bugünkü kelime sıran',
+                      style: TextStyle(
+                        color: context.appOnSurface,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'İhtiyacın olan listeyi seçip hemen çalış.',
+                      style: TextStyle(
+                        color: context.appOnSurfaceVariant,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _WordQueueTile(
+                  count: reviewCount,
+                  title: 'Tekrar bekleyen',
+                  icon: Icons.replay_rounded,
+                  color: AppTheme.coral,
+                  onTap: onReviewTap,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _WordQueueTile(
+                  count: newCount,
+                  title: 'Yeni kelime',
+                  icon: Icons.auto_awesome_rounded,
+                  color: AppTheme.primary,
+                  onTap: onNewTap,
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: onAllTap,
+              icon: const Icon(Icons.menu_book_rounded, size: 16),
+              label: const Text('Tüm sözlüğü aç'),
+              style: TextButton.styleFrom(
+                foregroundColor: scheme.primary,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WordQueueTile extends StatelessWidget {
+  const _WordQueueTile({
+    required this.count,
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
   final int? count;
+  final String title;
+  final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.bgCard,
-      borderRadius: BorderRadius.circular(17),
+      color: color.withValues(alpha: .07),
+      borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(15),
         child: Container(
-          height: 88,
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          constraints: const BoxConstraints(minHeight: 76),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: group.color.withValues(alpha: 0.22)),
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: color.withValues(alpha: .16)),
           ),
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: group.color.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(group.icon, color: group.color, size: 21),
-              ),
+              Icon(icon, size: 19, color: color),
               const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(group.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary)),
-                    const SizedBox(height: 2),
-                    Text(count?.toString() ?? '—',
-                        style: TextStyle(
-                            color: group.color,
-                            fontSize: 17,
-                            height: 1,
-                            fontWeight: FontWeight.w900)),
+                    Text(
+                      count?.toString() ?? '—',
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 19,
+                        height: 1,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.appOnSurface,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
               Icon(Icons.chevron_right_rounded,
-                  color: group.color.withValues(alpha: 0.75), size: 19),
+                  size: 18, color: color.withValues(alpha: .8)),
             ],
           ),
         ),
@@ -304,9 +719,9 @@ class _StatsRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
       decoration: BoxDecoration(
-        color: AppTheme.bgCard,
+        color: context.appSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.border),
+        border: Border.all(color: context.appOutline),
       ),
       child: Column(
         children: [
@@ -320,7 +735,7 @@ class _StatsRow extends StatelessWidget {
                   color: AppTheme.amber.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.local_fire_department_rounded,
+                child: Icon(Icons.local_fire_department_rounded,
                     color: AppTheme.amber, size: 21),
               ),
               const SizedBox(width: 10),
@@ -329,7 +744,7 @@ class _StatsRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('$streakCount günlük seri',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontWeight: FontWeight.w800, fontSize: 14)),
                     const SizedBox(height: 2),
                     Text(
@@ -338,8 +753,8 @@ class _StatsRow extends StatelessWidget {
                           : streakCount > 0
                               ? 'Bugün bir kelime çalış, serin devam etsin.'
                               : 'Bugün bir kelimeyle yeni bir seri başlat.',
-                      style: const TextStyle(
-                          color: AppTheme.textSecondary, fontSize: 11),
+                      style: TextStyle(
+                          color: context.appOnSurfaceVariant, fontSize: 11),
                     ),
                   ],
                 ),
@@ -350,10 +765,10 @@ class _StatsRow extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Yeni kelime hedefi',
+              Text('Yeni kelime hedefi',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
               Text('$todayStudyCount / $dailyGoal',
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: AppTheme.primary, fontWeight: FontWeight.w800)),
             ],
           ),
@@ -362,7 +777,7 @@ class _StatsRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: progress,
-              backgroundColor: AppTheme.bgSurface,
+              backgroundColor: context.appSurfaceVariant,
               valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.teal),
               minHeight: 7,
             ),
