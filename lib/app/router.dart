@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'providers.dart';
 import '../features/auth/auth_screen.dart';
+import '../features/onboarding/welcome_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/learning/learning_screen.dart';
 import '../features/learning/evening_test_screen.dart';
@@ -11,24 +12,47 @@ import '../features/profile/profile_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
 import '../features/onboarding/level_selection_screen.dart';
 import '../features/onboarding/widget_setup_screen.dart';
+import '../features/onboarding/learning_plan_screen.dart';
 import '../features/widgets/widget_audio_screen.dart';
 import '../features/widgets/widget_action_screen.dart';
 import '../core/theme/app_theme.dart';
 
-// Onboarding'in tamamlanıp tamamlanmadığını tutan basit StateProvider.
-// main.dart'ta SharedPreferences'tan okuyup bu provider set edilir.
-// Bu sayede router sadece senkron state'e bakar — döngüsel redirect olmaz.
+// Onboarding tamamlanma durumları main.dart'ta SharedPreferences'tan yüklenir.
+// Değer değişince sabit router yeniden yönlendirme yapar; başa sarılmaz.
 final onboardingCompletedProvider = StateProvider<bool>((ref) => true);
 final widgetSetupCompletedProvider = StateProvider<bool>((ref) => false);
+final learningPlanCompletedProvider = StateProvider<bool>((ref) => true);
+final welcomeCompletedProvider = StateProvider<bool>((ref) => false);
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateProvider);
-  final onboardingCompleted = ref.watch(onboardingCompletedProvider);
-  final widgetSetupCompleted = ref.watch(widgetSetupCompletedProvider);
+  final refreshListenable = _RouterRefreshListenable();
+  ref.listen(authStateProvider, (_, __) => refreshListenable.refresh());
+  ref.listen(
+    onboardingCompletedProvider,
+    (_, __) => refreshListenable.refresh(),
+  );
+  ref.listen(
+    widgetSetupCompletedProvider,
+    (_, __) => refreshListenable.refresh(),
+  );
+  ref.listen(
+    learningPlanCompletedProvider,
+    (_, __) => refreshListenable.refresh(),
+  );
+  ref.listen(
+    welcomeCompletedProvider,
+    (_, __) => refreshListenable.refresh(),
+  );
 
-  return GoRouter(
-    initialLocation: '/home',
+  final welcomeCompleted = ref.read(welcomeCompletedProvider);
+  final router = GoRouter(
+    initialLocation: welcomeCompleted ? '/home' : '/welcome',
+    refreshListenable: refreshListenable,
     redirect: (context, state) {
+      final authState = ref.read(authStateProvider);
+      final onboardingCompleted = ref.read(onboardingCompletedProvider);
+      final widgetSetupCompleted = ref.read(widgetSetupCompletedProvider);
+      final learningPlanCompleted = ref.read(learningPlanCompletedProvider);
       final isLoading = authState.isLoading;
       if (isLoading) return null;
 
@@ -38,26 +62,55 @@ final routerProvider = Provider<GoRouter>((ref) {
           false;
 
       final path = state.matchedLocation;
-      final isAuthRoute = path == '/auth';
+      final isAuthRoute =
+          path == '/auth' || path == '/register' || path == '/login';
+      final isWelcomeRoute = path == '/welcome';
       final isLevelRoute = path.startsWith('/level-selection');
       final isWidgetSetupRoute = path == '/widget-onboarding';
+      final isLearningPlanRoute = path == '/learning-plan';
+      final isAuthFlowOverride = path == '/login' ||
+          (path == '/register' &&
+              state.uri.queryParameters['preview'] == 'true');
 
-      // 1. Giriş yapılmamışsa → auth
-      if (!isAuthenticated && !isAuthRoute) return '/auth';
-
-      // 2. Giriş yapılmış + auth sayfasındaysa
-      if (isAuthenticated && isAuthRoute) {
+      if (isAuthenticated && isWelcomeRoute) {
+        if (!learningPlanCompleted) return '/learning-plan';
         if (!onboardingCompleted) return '/level-selection';
         if (!widgetSetupCompleted) return '/widget-onboarding';
         return '/home';
       }
 
+      // Uygulama açılışında tanıtımı göster; giriş/kayıt rotaları tanıtımdan
+      // sonraki kullanıcı seçimi olduğu için doğrudan erişilebilir kalır.
+      if (!isAuthenticated && !isAuthRoute && !isWelcomeRoute) {
+        return '/welcome';
+      }
+
+      // 2. Giriş yapılmış + auth sayfasındaysa
+      if (isAuthenticated && isAuthRoute && !isAuthFlowOverride) {
+        if (!learningPlanCompleted) return '/learning-plan';
+        if (!onboardingCompleted) return '/level-selection';
+        if (!widgetSetupCompleted) return '/widget-onboarding';
+        return '/home';
+      }
+
+      if (isAuthenticated &&
+          !isAuthFlowOverride &&
+          !learningPlanCompleted &&
+          !isLearningPlanRoute) {
+        return '/learning-plan';
+      }
+
       // 3. Giriş yapılmış + onboarding tamamlanmamış + onboarding sayfasında değilse
-      if (isAuthenticated && !onboardingCompleted && !isLevelRoute) {
+      if (isAuthenticated &&
+          !isAuthFlowOverride &&
+          !onboardingCompleted &&
+          !isLevelRoute &&
+          !isLearningPlanRoute) {
         return '/level-selection';
       }
 
       if (isAuthenticated &&
+          !isAuthFlowOverride &&
           onboardingCompleted &&
           !widgetSetupCompleted &&
           !isWidgetSetupRoute) {
@@ -68,9 +121,29 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(
+        path: '/welcome',
+        name: 'welcome',
+        builder: (context, state) => const WelcomeScreen(),
+      ),
+      GoRoute(
         path: '/auth',
         name: 'auth',
         builder: (context, state) => const AuthScreen(),
+      ),
+      GoRoute(
+        path: '/login',
+        name: 'login',
+        builder: (context, state) => const AuthScreen(startWithLogin: true),
+      ),
+      GoRoute(
+        path: '/register',
+        name: 'register',
+        builder: (context, state) => const AuthScreen(startWithLogin: false),
+      ),
+      GoRoute(
+        path: '/learning-plan',
+        name: 'learning-plan',
+        builder: (context, state) => const LearningPlanScreen(),
       ),
       // İlk açılış seviye seçimi
       GoRoute(
@@ -155,7 +228,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  ref.onDispose(() {
+    router.dispose();
+    refreshListenable.dispose();
+  });
+
+  return router;
 });
+
+class _RouterRefreshListenable extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -210,8 +294,8 @@ class _MainShellState extends ConsumerState<MainShell> {
     return Scaffold(
       body: widget.child,
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: context.appOutline, width: 1)),
         ),
         child: NavigationBar(
           selectedIndex: _selectedIndex,

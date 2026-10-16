@@ -121,7 +121,7 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: border),
+          side: BorderSide(color: border),
         ),
         margin: EdgeInsets.zero,
       ),
@@ -132,19 +132,19 @@ class AppTheme {
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: border),
+          borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: border),
+          borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: primary, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: error),
+          borderSide: BorderSide(color: error),
         ),
         hintStyle: GoogleFonts.nunito(color: textMutedLight),
         labelStyle: GoogleFonts.nunito(color: textSecondaryLight),
@@ -164,7 +164,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primary,
-          side: const BorderSide(color: primary),
+          side: BorderSide(color: primary),
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape:
@@ -201,5 +201,124 @@ class AppTheme {
     );
   }
 
-  static ThemeData get darkTheme => lightTheme;
+  static ThemeData get darkTheme {
+    const background = Color(0xFF171916);
+    const surface = Color(0xFF22251F);
+    const surfaceRaised = Color(0xFF2B2F28);
+    const outline = Color(0xFF41463C);
+    const onSurface = Color(0xFFF2EEE5);
+    const onSurfaceVariant = Color(0xFFB9B6AA);
+    final base = ThemeData.dark(useMaterial3: true);
+    final scheme = ColorScheme.fromSeed(
+      seedColor: primary,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: const Color(0xFFB5C18E),
+      onPrimary: const Color(0xFF202319),
+      primaryContainer: const Color(0xFF39412D),
+      onPrimaryContainer: const Color(0xFFE2EACD),
+      secondary: const Color(0xFFA9C6B6),
+      surface: surface,
+      surfaceContainerLowest: background,
+      surfaceContainerLow: surface,
+      surfaceContainer: surfaceRaised,
+      onSurface: onSurface,
+      onSurfaceVariant: onSurfaceVariant,
+      outline: outline,
+      outlineVariant: outline,
+      error: const Color(0xFFFFB4A2),
+    );
+
+    return base.copyWith(
+      colorScheme: scheme,
+      scaffoldBackgroundColor: background,
+      textTheme: GoogleFonts.nunitoTextTheme(base.textTheme).apply(
+        bodyColor: onSurface,
+        displayColor: onSurface,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: background,
+        foregroundColor: onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: GoogleFonts.lora(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: onSurface,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: outline),
+        ),
+        margin: EdgeInsets.zero,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surfaceRaised,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: outline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Color(0xFFB5C18E), width: 1.5),
+        ),
+        hintStyle: GoogleFonts.nunito(color: onSurfaceVariant),
+        labelStyle: GoogleFonts.nunito(color: onSurfaceVariant),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFFB5C18E),
+          foregroundColor: const Color(0xFF202319),
+          elevation: 0,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: GoogleFonts.nunito(fontWeight: FontWeight.w700),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        elevation: 0,
+        indicatorColor: const Color(0xFF39412D),
+        labelTextStyle:
+            WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: states.contains(WidgetState.selected)
+                      ? const Color(0xFFE2EACD)
+                      : onSurfaceVariant,
+                )),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+              color: states.contains(WidgetState.selected)
+                  ? const Color(0xFFB5C18E)
+                  : onSurfaceVariant,
+              size: 24,
+            )),
+      ),
+      dividerTheme: const DividerThemeData(color: outline, thickness: 1),
+    );
+  }
+}
+
+extension AppThemeColorRoles on BuildContext {
+  Color get appBackground => Theme.of(this).scaffoldBackgroundColor;
+  Color get appSurface => Theme.of(this).colorScheme.surface;
+  Color get appSurfaceVariant => Theme.of(this).colorScheme.surfaceContainerLow;
+  Color get appOutline => Theme.of(this).colorScheme.outlineVariant;
+  Color get appOnSurface => Theme.of(this).colorScheme.onSurface;
+  Color get appOnSurfaceVariant => Theme.of(this).colorScheme.onSurfaceVariant;
+  Color get appOnSurfaceMuted =>
+      Theme.of(this).colorScheme.onSurfaceVariant.withValues(alpha: .72);
 }

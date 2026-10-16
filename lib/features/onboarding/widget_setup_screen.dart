@@ -60,7 +60,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
     final platformName = _isIOS ? 'iPhone' : 'Android';
 
     return Scaffold(
-      backgroundColor: AppTheme.bgLight,
+      backgroundColor: context.appBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -68,7 +68,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Row(
                 children: [
-                  const Icon(Icons.widgets_rounded,
+                  Icon(Icons.widgets_rounded,
                       color: AppTheme.primary, size: 22),
                   const SizedBox(width: 8),
                   const Expanded(
@@ -80,7 +80,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                   ),
                   TextButton(
                     onPressed: _finish,
-                    child: const Text('Şimdi değil'),
+                    child: Text('Şimdi değil'),
                   ),
                 ],
               ),
@@ -147,7 +147,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                       ),
                       child: Text(
                         _page == 2 ? 'Tamam, başlayalım' : 'Devam et',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -181,7 +181,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
               '$platformName widget’ı günün kelimesini ve günlük hedefini gösterir. Kartı kişiselleştir, kelimeyi değiştir ve İngilizce telaffuzu dinle. Kurulumu birkaç adımda tamamlayabilirsin.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: AppTheme.textSecondary,
+                    color: context.appOnSurfaceVariant,
                     height: 1.5,
                   ),
             ),
@@ -211,7 +211,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
             ),
             const SizedBox(height: 30),
             Text('ADIM $number',
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppTheme.primary,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.2)),
@@ -226,7 +226,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
             Text(body,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: AppTheme.textSecondary,
+                      color: context.appOnSurfaceVariant,
                       height: 1.55,
                     )),
           ],
@@ -245,12 +245,12 @@ class _WidgetPreview extends StatelessWidget {
             width: 300,
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppTheme.bgCard,
+              color: context.appSurface,
               borderRadius: BorderRadius.circular(23),
-              border: Border.all(color: AppTheme.border),
+              border: Border.all(color: context.appOutline),
               boxShadow: [
                 BoxShadow(
-                  color: AppTheme.textPrimary.withValues(alpha: 0.07),
+                  color: context.appOnSurface.withValues(alpha: 0.07),
                   blurRadius: 20,
                   offset: const Offset(0, 8),
                 ),
@@ -259,55 +259,59 @@ class _WidgetPreview extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
                     Icon(Icons.circle, size: 6, color: AppTheme.accent),
                     SizedBox(width: 5),
                     Text('WORDUP  ·  BUGÜNÜN KELİMESİ',
                         style: TextStyle(
-                            color: AppTheme.textSecondary,
+                            color: context.appOnSurfaceVariant,
                             fontSize: 8,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.55)),
                     Spacer(),
                     Text('B1',
                         style: TextStyle(
-                            color: AppTheme.accentDark,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSecondaryContainer,
                             fontSize: 8,
                             fontWeight: FontWeight.w800)),
                   ],
                 ),
                 const SizedBox(height: 9),
-                const Text('Resilient',
+                Text('Resilient',
                     style: TextStyle(
-                        color: AppTheme.textPrimary,
+                        color: context.appOnSurface,
                         fontSize: 27,
                         fontWeight: FontWeight.w700,
                         height: 1.05)),
                 const SizedBox(height: 2),
-                const Text('Dayanıklı, kolay pes etmeyen',
+                Text('Dayanıklı, kolay pes etmeyen',
                     style: TextStyle(color: AppTheme.accent, fontSize: 12)),
                 const SizedBox(height: 9),
-                Container(height: 1, color: AppTheme.border),
+                Container(height: 1, color: context.appOutline),
                 const SizedBox(height: 8),
-                const Text('ÖRNEK',
+                Text('ÖRNEK',
                     style: TextStyle(
-                        color: AppTheme.textMuted,
+                        color: context.appOnSurfaceMuted,
                         fontSize: 8,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.7)),
                 const SizedBox(height: 3),
-                const Text(
+                Text(
                     'Successful people are often resilient in the face of failure.',
                     maxLines: 2,
                     style: TextStyle(
-                        color: AppTheme.textSecondary, fontSize: 10, height: 1.25)),
+                        color: context.appOnSurfaceVariant,
+                        fontSize: 10,
+                        height: 1.25)),
                 const SizedBox(height: 11),
-                const Row(
+                Row(
                   children: [
                     Text('GÜNLÜK İLERLEME',
                         style: TextStyle(
-                            color: AppTheme.textMuted,
+                            color: context.appOnSurfaceMuted,
                             fontSize: 8,
                             fontWeight: FontWeight.w800)),
                     Spacer(),
@@ -321,11 +325,13 @@ class _WidgetPreview extends StatelessWidget {
                 const SizedBox(height: 5),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: const LinearProgressIndicator(
+                  child: LinearProgressIndicator(
                     value: 0.4,
                     minHeight: 4,
-                    backgroundColor: AppTheme.accentLight,
-                    valueColor: AlwaysStoppedAnimation(AppTheme.accent),
+                    backgroundColor:
+                        Theme.of(context).colorScheme.secondaryContainer,
+                    valueColor: AlwaysStoppedAnimation(
+                        Theme.of(context).colorScheme.secondary),
                   ),
                 ),
                 const SizedBox(height: 11),
@@ -369,12 +375,12 @@ class _DesignChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: AppTheme.accentLight,
+          color: Theme.of(context).colorScheme.secondaryContainer,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Text(label,
-            style: const TextStyle(
-                color: AppTheme.accentDark,
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSecondaryContainer,
                 fontSize: 8,
                 fontWeight: FontWeight.w700)),
       );
@@ -402,9 +408,7 @@ class _PreviewAction extends StatelessWidget {
             const SizedBox(width: 5),
             Text(label,
                 style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700)),
+                    color: color, fontSize: 11, fontWeight: FontWeight.w700)),
           ],
         ),
       );

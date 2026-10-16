@@ -49,6 +49,16 @@ Future<void> main() async {
   // Onboarding tamamlanma durumunu başlangıçta oku
   final onboardingDone = prefs.getBool('onboarding_done') ?? false;
   final widgetSetupDone = prefs.getBool('widget_setup_done') ?? false;
+  final learningPlanDone = prefs.getBool('learning_plan_done') ?? true;
+  final hasStoredSession = Supabase.instance.client.auth.currentSession != null;
+  var welcomeDone = prefs.getBool('welcome_completed') ?? false;
+  if (hasStoredSession && !welcomeDone) {
+    welcomeDone = true;
+    await prefs.setBool('welcome_completed', true);
+  }
+  final savedThemeMode = prefs.getString('theme_mode') == 'dark'
+      ? ThemeMode.dark
+      : ThemeMode.light;
 
   runApp(
     ProviderScope(
@@ -56,6 +66,9 @@ Future<void> main() async {
         // Senkron state olarak onboarding durumunu set et
         onboardingCompletedProvider.overrideWith((ref) => onboardingDone),
         widgetSetupCompletedProvider.overrideWith((ref) => widgetSetupDone),
+        learningPlanCompletedProvider.overrideWith((ref) => learningPlanDone),
+        welcomeCompletedProvider.overrideWith((ref) => welcomeDone),
+        appThemeModeProvider.overrideWith((ref) => savedThemeMode),
       ],
       child: const WordUpApp(),
     ),
@@ -129,11 +142,14 @@ class WordUpApp extends ConsumerWidget {
       }());
     });
     final router = ref.watch(routerProvider);
+    final themeMode = ref.watch(appThemeModeProvider);
 
     return MaterialApp.router(
       title: 'WordUp Daily',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
       routerConfig: router,
     );
   }

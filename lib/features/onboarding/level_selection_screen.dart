@@ -140,6 +140,20 @@ class _LevelSelectionScreenState extends ConsumerState<LevelSelectionScreen> {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_level', _selectedLevel);
+    final dailyGoal = prefs.getInt('daily_goal') ?? 10;
+    await prefs.setInt('daily_goal', dailyGoal);
+
+    if (user != null) {
+      try {
+        await ref.read(authRepositoryProvider).updateProfile(
+              userId: user.id,
+              dailyGoal: dailyGoal,
+            );
+        ref.invalidate(userProfileProvider);
+      } catch (_) {
+        // The local goal remains available if profile sync is temporarily unavailable.
+      }
+    }
 
     if (!widget.isEditing) {
       await prefs.setBool('onboarding_done', true);
@@ -164,7 +178,7 @@ class _LevelSelectionScreenState extends ConsumerState<LevelSelectionScreen> {
     final selected = _levels.firstWhere((l) => l.code == _selectedLevel);
 
     return Scaffold(
-      backgroundColor: AppTheme.bgLight,
+      backgroundColor: context.appBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -176,11 +190,11 @@ class _LevelSelectionScreenState extends ConsumerState<LevelSelectionScreen> {
                   if (widget.isEditing)
                     IconButton(
                       onPressed: () => context.pop(),
-                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                      icon: Icon(Icons.arrow_back_ios_new_rounded,
                           size: 20),
                       style: IconButton.styleFrom(
-                        backgroundColor: AppTheme.bgSurface,
-                        foregroundColor: AppTheme.textPrimary,
+                        backgroundColor: context.appSurfaceVariant,
+                        foregroundColor: context.appOnSurface,
                       ),
                     ),
                   if (widget.isEditing) const SizedBox(width: 12),
@@ -280,12 +294,12 @@ class _LevelCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected
               ? level.color.withValues(alpha: 0.08)
-              : AppTheme.bgCard,
+              : context.appSurface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected
                 ? level.color.withValues(alpha: 0.7)
-                : AppTheme.border,
+                : context.appOutline,
             width: isSelected ? 2 : 1,
           ),
           boxShadow: isSelected
@@ -309,7 +323,7 @@ class _LevelCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Center(
-                child: Text(level.badge, style: const TextStyle(fontSize: 22)),
+                child: Text(level.badge, style: TextStyle(fontSize: 22)),
               ),
             ),
             const SizedBox(width: 14),
@@ -339,8 +353,8 @@ class _LevelCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         level.name,
-                        style: const TextStyle(
-                          color: AppTheme.textPrimary,
+                        style: TextStyle(
+                          color: context.appOnSurface,
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
                         ),
@@ -350,8 +364,8 @@ class _LevelCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     level.description,
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
+                    style: TextStyle(
+                      color: context.appOnSurfaceVariant,
                       fontSize: 12,
                       height: 1.4,
                     ),
@@ -371,13 +385,13 @@ class _LevelCard extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: isSelected ? level.color : Colors.transparent,
                 border: Border.all(
-                  color: isSelected ? level.color : AppTheme.border,
+                  color: isSelected ? level.color : context.appOutline,
                   width: 2,
                 ),
               ),
               child: isSelected
-                  ? const Icon(Icons.check_rounded,
-                      color: AppTheme.bgCard, size: 14)
+                  ? Icon(Icons.check_rounded,
+                      color: context.appSurface, size: 14)
                   : null,
             ),
           ],
@@ -412,8 +426,8 @@ class _BottomConfirmPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       decoration: BoxDecoration(
-        color: AppTheme.bgCard,
-        border: const Border(top: BorderSide(color: AppTheme.border)),
+        color: context.appSurface,
+        border: Border(top: BorderSide(color: context.appOutline)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -428,7 +442,7 @@ class _BottomConfirmPanel extends StatelessWidget {
           // Seçili seviye özeti
           Row(
             children: [
-              Text(level.badge, style: const TextStyle(fontSize: 24)),
+              Text(level.badge, style: TextStyle(fontSize: 24)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -455,10 +469,10 @@ class _BottomConfirmPanel extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           level.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
-                            color: AppTheme.textPrimary,
+                            color: context.appOnSurface,
                           ),
                         ),
                       ],
@@ -467,8 +481,8 @@ class _BottomConfirmPanel extends StatelessWidget {
                     // "Yapabileceklerin" listesinden ilk madde
                     Text(
                       level.canDo.first,
-                      style: const TextStyle(
-                        color: AppTheme.textSecondary,
+                      style: TextStyle(
+                        color: context.appOnSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -485,21 +499,21 @@ class _BottomConfirmPanel extends StatelessWidget {
               onPressed: saving ? null : onConfirm,
               style: ElevatedButton.styleFrom(
                 backgroundColor: level.color,
-                foregroundColor: AppTheme.bgCard,
+                foregroundColor: context.appSurface,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
               ),
               child: saving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
-                          color: AppTheme.bgCard, strokeWidth: 2),
+                          color: context.appSurface, strokeWidth: 2),
                     )
                   : Text(
                       isEditing ? 'Seviyemi Güncelle' : 'Bu Seviyeyle Başla',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
                       ),

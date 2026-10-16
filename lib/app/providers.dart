@@ -1,5 +1,6 @@
 // lib/app/providers.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/word_repository.dart';
@@ -8,6 +9,8 @@ import '../data/models/user_profile.dart';
 import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
+
+final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 
 // Supabase Client Provider
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {

@@ -49,7 +49,7 @@ class SM2Algorithm {
     final intervalIndex = quality < 3
         ? 0
         : (currentReviewStreak + 1).clamp(1, reviewIntervalsDays.length - 1);
-    final newInterval = reviewIntervalsDays[intervalIndex];
+    final newInterval = quality < 3 ? 0 : reviewIntervalsDays[intervalIndex];
     String status;
 
     if (newReviewStreak >= reviewIntervalsDays.length) {
@@ -62,8 +62,9 @@ class SM2Algorithm {
       status = 'new';
     }
 
-    final nextReviewAt =
-        (reviewedAt ?? DateTime.now()).toUtc().add(Duration(days: newInterval));
+    final nextReviewAt = quality < 3
+        ? (reviewedAt ?? DateTime.now()).toUtc()
+        : (reviewedAt ?? DateTime.now()).toUtc().add(Duration(days: newInterval));
 
     return SM2Result(
       intervalDays: newInterval,

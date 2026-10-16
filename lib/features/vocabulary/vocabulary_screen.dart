@@ -3,39 +3,48 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/utils/english_speech.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/vocabulary_word.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Four learning groups with a shared search filter.
+// Four learning groups with level & favorites filtering.
 // ─────────────────────────────────────────────────────────────────────────────
 
 final _vocabFilterProvider = StateProvider.autoDispose
     .family<_VocabFilter, String>((ref, initialGroup) => _VocabFilter(
-          group: const {'daily', 'review', 'learned', 'new'}
-                  .contains(initialGroup)
-              ? initialGroup
-              : 'daily',
+          group:
+              const {'daily', 'review', 'learned', 'new'}.contains(initialGroup)
+                  ? initialGroup
+                  : 'daily',
         ));
 
 class _VocabFilter {
   final String group;
   final String search;
+  final String? level;
+  final bool favoritesOnly;
 
   const _VocabFilter({
     this.group = 'daily',
     this.search = '',
+    this.level,
+    this.favoritesOnly = false,
   });
 
   _VocabFilter copyWith({
     String? group,
     String? search,
+    String? Function()? level,
+    bool? favoritesOnly,
   }) {
     return _VocabFilter(
       group: group ?? this.group,
       search: search ?? this.search,
+      level: level != null ? level() : this.level,
+      favoritesOnly: favoritesOnly ?? this.favoritesOnly,
     );
   }
 }
@@ -44,7 +53,14 @@ final _wordListProvider = FutureProvider.autoDispose
     .family<List<VocabularyWord>, String>((ref, initialGroup) async {
   final filter = ref.watch(_vocabFilterProvider(initialGroup));
   final repo = ref.watch(vocabularyRepositoryProvider);
-  return repo.getWordsForGroup(filter.group, search: filter.search);
+  var words = await repo.getWordsForGroup(filter.group, search: filter.search);
+  if (filter.level != null) {
+    words = words.where((w) => w.level == filter.level).toList();
+  }
+  if (filter.favoritesOnly) {
+    words = words.where((w) => w.isFavorite).toList();
+  }
+  return words;
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -130,118 +146,210 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
     );
   }
 
+  Future<void> _showFilters(_VocabFilter current) async {
+    var level = current.level;
+    var favoritesOnly = current.favoritesOnly;
+    final result =
+        await showModalBottomSheet<({String? level, bool favoritesOnly})>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Container(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
+          decoration: BoxDecoration(
+            color: context.appSurface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                  child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                          color: context.appOutline,
+                          borderRadius: BorderRadius.circular(4)))),
+              const SizedBox(height: 18),
+              Text('Kelimeleri filtrele',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 16),
+              Text('Seviye',
+                  style: TextStyle(
+                      color: context.appOnSurfaceVariant,
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    null,
+                    ...['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+                  ].map((item) {
+                    final selected = level == item;
+                    return ChoiceChip(
+                      label: Text(item ?? 'Tümü'),
+                      selected: selected,
+                      onSelected: (_) =>
+                          setSheetState(() => level = selected ? null : item),
+                    );
+                  }).toList()),
+              const SizedBox(height: 8),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Yalnızca favoriler'),
+                value: favoritesOnly,
+                onChanged: (value) =>
+                    setSheetState(() => favoritesOnly = value),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(sheetContext,
+                        (level: level, favoritesOnly: favoritesOnly)),
+                    child: const Text('Sonuçları göster'),
+                  )),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    ref.read(_vocabFilterProvider(widget.initialGroup).notifier).update(
+          (state) => state.copyWith(
+              level: () => result.level, favoritesOnly: result.favoritesOnly),
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(_vocabFilterProvider(widget.initialGroup));
     final wordsAsync = ref.watch(_wordListProvider(widget.initialGroup));
-    final groupTitle = switch (filter.group) {
-      'daily' => 'Bugünkü kelimeler',
-      'review' => 'Tekrar edilecekler',
-      'learned' => 'Öğrenilen kelimeler',
-      'new' => 'Yeni kelimeler',
-      _ => 'Kelime sözlüğü',
-    };
-
     return Scaffold(
-      backgroundColor: AppTheme.bgLight,
-      appBar: AppBar(title: Text(groupTitle)),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 10),
-            child: TextField(
-              controller: _searchController,
-              onChanged: (value) => ref
-                  .read(_vocabFilterProvider(widget.initialGroup).notifier)
-                  .update((state) => state.copyWith(search: value)),
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                hintText: 'İngilizce veya Türkçe ara…',
-                suffixIcon: filter.search.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          ref
-                              .read(_vocabFilterProvider(widget.initialGroup)
-                                  .notifier)
-                              .update(
-                                (state) => state.copyWith(search: ''),
-                              );
-                        },
-                      ),
-                isDense: true,
-              ),
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                _GroupChip(
-                  label: 'Bugün',
-                  value: 'daily',
-                  selected: filter.group == 'daily',
-                  onSelected: _selectGroup,
-                ),
-                _GroupChip(
-                  label: 'Tekrar',
-                  value: 'review',
-                  selected: filter.group == 'review',
-                  onSelected: _selectGroup,
-                ),
-                _GroupChip(
-                  label: 'Öğrenilen',
-                  value: 'learned',
-                  selected: filter.group == 'learned',
-                  onSelected: _selectGroup,
-                ),
-                _GroupChip(
-                  label: 'Yeni',
-                  value: 'new',
-                  selected: filter.group == 'new',
-                  onSelected: _selectGroup,
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                wordsAsync.valueOrNull == null
-                    ? ''
-                    : '${wordsAsync.valueOrNull!.length} kelime',
-                style: const TextStyle(
-                  color: AppTheme.textMuted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+      backgroundColor: context.appBackground,
+      appBar: AppBar(title: const Text('Kelime hazinem')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (value) => ref
+                      .read(_vocabFilterProvider(widget.initialGroup).notifier)
+                      .update((state) => state.copyWith(search: value)),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    prefixIcon: Icon(Icons.search_rounded, size: 20),
+                    hintText: 'Kelime veya anlam ara',
+                    suffixIcon: filter.search.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              ref
+                                  .read(
+                                      _vocabFilterProvider(widget.initialGroup)
+                                          .notifier)
+                                  .update(
+                                    (state) => state.copyWith(search: ''),
+                                  );
+                            },
+                          ),
+                    isDense: true,
+                  ),
                 ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(children: [
+                  Expanded(
+                      child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: [
+                      _GroupChip(
+                          label: 'Bugün',
+                          value: 'daily',
+                          selected: filter.group == 'daily',
+                          onSelected: _selectGroup),
+                      _GroupChip(
+                          label: 'Tekrar',
+                          value: 'review',
+                          selected: filter.group == 'review',
+                          onSelected: _selectGroup),
+                      _GroupChip(
+                          label: 'Tümü',
+                          value: 'all',
+                          selected: !{'daily', 'review'}.contains(filter.group),
+                          onSelected: _selectGroup),
+                    ]),
+                  )),
+                  const SizedBox(width: 4),
+                  OutlinedButton.icon(
+                    onPressed: () => _showFilters(filter),
+                    icon: const Icon(Icons.tune_rounded, size: 17),
+                    label: Text(filter.level != null || filter.favoritesOnly
+                        ? 'Filtreli'
+                        : 'Filtrele'),
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10)),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+                child: Row(children: [
+                  Expanded(
+                      child: Text(
+                    filter.group == 'daily'
+                        ? 'Bugün çalıştığın kelimeler'
+                        : filter.group == 'review'
+                            ? 'Tekrar zamanı gelen kelimeler'
+                            : 'Sözlüğündeki tüm kelimeler',
+                    style: TextStyle(
+                        color: context.appOnSurfaceVariant, fontSize: 12),
+                  )),
+                  Text(
+                      wordsAsync.valueOrNull == null
+                          ? ''
+                          : '${wordsAsync.valueOrNull!.length} kelime',
+                      style: TextStyle(
+                          color: context.appOnSurfaceMuted,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                ]),
+              ),
+              Expanded(
+                child: wordsAsync.when(
+                  loading: () => const Center(
+                      child:
+                          CircularProgressIndicator(color: AppTheme.primary)),
+                  error: (_, __) => _ErrorState(onRetry: () {
+                    ref.invalidate(_wordListProvider(widget.initialGroup));
+                  }),
+                  data: (words) {
+                    if (words.isEmpty) return _EmptyState(filter: filter);
+                    return _WordList(
+                      words: words,
+                      onTap: _showDetails,
+                      onToggleFavorite: _toggleFavorite,
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          Expanded(
-            child: wordsAsync.when(
-              loading: () => const Center(
-                  child: CircularProgressIndicator(color: AppTheme.primary)),
-              error: (_, __) => _ErrorState(onRetry: () {
-                ref.invalidate(_wordListProvider(widget.initialGroup));
-              }),
-              data: (words) {
-                if (words.isEmpty) return _EmptyState(filter: filter);
-                return _WordList(
-                  words: words,
-                  onTap: _showDetails,
-                  onToggleFavorite: _toggleFavorite,
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -272,18 +380,21 @@ class _GroupChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
         label: Text(label),
         selected: selected,
         onSelected: (_) => onSelected(value),
-        selectedColor: AppTheme.primaryLight,
+        selectedColor: scheme.primaryContainer,
         labelStyle: TextStyle(
-          color: selected ? AppTheme.primaryDark : AppTheme.textSecondary,
+          color: selected
+              ? scheme.onPrimaryContainer
+              : context.appOnSurfaceVariant,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
-        side: BorderSide(color: selected ? AppTheme.primary : AppTheme.border),
+        side: BorderSide(color: selected ? scheme.primary : context.appOutline),
       ),
     );
   }
@@ -293,41 +404,43 @@ class _GroupChip extends StatelessWidget {
 // Word List
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _WordList extends StatelessWidget {
+class _WordList extends ConsumerWidget {
   final List<VocabularyWord> words;
   final ValueChanged<VocabularyWord> onTap;
   final ValueChanged<VocabularyWord> onToggleFavorite;
 
   const _WordList({
+    super.key,
     required this.words,
     required this.onTap,
     required this.onToggleFavorite,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tts = ref.watch(_ttsProvider);
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 18),
       decoration: BoxDecoration(
-        color: AppTheme.bgCard,
+        color: context.appSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.border),
+        border: Border.all(color: context.appOutline),
       ),
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         itemCount: words.length,
-        separatorBuilder: (_, __) => const Divider(
+        separatorBuilder: (context, __) => Divider(
           height: 1,
           indent: 48,
-          color: AppTheme.border,
+          color: context.appOutline,
         ),
         itemBuilder: (context, i) {
           final word = words[i];
           return _WordCard(
             word: word,
-            index: i,
             onTap: () => onTap(word),
             onToggleFavorite: () => onToggleFavorite(word),
+            onSpeak: () => speakEnglish(tts, word.word),
           );
         },
       ),
@@ -341,15 +454,15 @@ class _WordList extends StatelessWidget {
 
 class _WordCard extends StatelessWidget {
   final VocabularyWord word;
-  final int index;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
+  final VoidCallback onSpeak;
 
   const _WordCard({
     required this.word,
-    required this.index,
     required this.onTap,
     required this.onToggleFavorite,
+    required this.onSpeak,
   });
 
   @override
@@ -360,12 +473,12 @@ class _WordCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
@@ -374,74 +487,68 @@ class _WordCard extends StatelessWidget {
                 child: Text(word.level,
                     style: TextStyle(
                         color: color,
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800)),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(word.word,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 17,
-                                  color: AppTheme.textPrimary)),
-                        ),
-                        if (word.pronunciation?.isNotEmpty ?? false) ...[
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(word.pronunciation!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: AppTheme.textMuted,
-                                    fontSize: 11,
-                                    fontStyle: FontStyle.italic)),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
+                    Text(word.word,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: context.appOnSurface)),
+                    if (word.pronunciation?.isNotEmpty ?? false)
+                      Text(word.pronunciation!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: context.appOnSurfaceMuted,
+                              fontSize: 10.5,
+                              fontStyle: FontStyle.italic)),
+                    const SizedBox(height: 3),
                     Text(word.meaningTr,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: AppTheme.textSecondary, fontSize: 14)),
-                    const SizedBox(height: 3),
-                    Text(word.partOfSpeech,
                         style: TextStyle(
-                            color: color,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700)),
+                            color: context.appOnSurfaceVariant, fontSize: 13)),
                   ],
                 ),
               ),
               IconButton(
+                constraints:
+                    const BoxConstraints.tightFor(width: 38, height: 38),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.volume_up_rounded, size: 19),
+                color: context.appOnSurfaceVariant,
+                tooltip: 'Telaffuzu dinle',
+                onPressed: onSpeak,
+              ),
+              IconButton(
+                constraints:
+                    const BoxConstraints.tightFor(width: 38, height: 38),
+                padding: EdgeInsets.zero,
                 icon: Icon(
                   word.isFavorite
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
                   size: 20,
-                  color:
-                      word.isFavorite ? AppTheme.primary : AppTheme.textMuted,
+                  color: word.isFavorite
+                      ? AppTheme.primary
+                      : context.appOnSurfaceMuted,
                 ),
                 onPressed: onToggleFavorite,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
             ],
           ),
         ),
       ),
-    )
-        .animate(delay: Duration(milliseconds: 30 * index))
-        .fadeIn(duration: 250.ms)
-        .slideX(begin: 0.05, end: 0);
+    );
   }
 }
 
@@ -467,7 +574,7 @@ class _WordDetailSheet extends ConsumerWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       decoration: BoxDecoration(
-        color: AppTheme.bgCard,
+        color: context.appSurface,
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
@@ -479,7 +586,7 @@ class _WordDetailSheet extends ConsumerWidget {
             width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: AppTheme.border,
+              color: context.appOutline,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -494,7 +601,7 @@ class _WordDetailSheet extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                Text(meta?.emoji ?? '', style: const TextStyle(fontSize: 18)),
+                Text(meta?.emoji ?? '', style: TextStyle(fontSize: 18)),
                 const SizedBox(width: 8),
                 Text(
                   '${word.level} · ${meta?.label ?? ''}',
@@ -507,8 +614,8 @@ class _WordDetailSheet extends ConsumerWidget {
                 const Spacer(),
                 Text(
                   word.categoryName,
-                  style: const TextStyle(
-                    color: AppTheme.textMuted,
+                  style: TextStyle(
+                    color: context.appOnSurfaceMuted,
                     fontSize: 12,
                   ),
                 ),
@@ -530,17 +637,17 @@ class _WordDetailSheet extends ConsumerWidget {
                         children: [
                           Text(
                             word.word,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 32,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.textPrimary,
+                              color: context.appOnSurface,
                             ),
                           ),
                           if (word.pronunciation?.isNotEmpty ?? false)
                             Text(
                               word.pronunciation!,
-                              style: const TextStyle(
-                                color: AppTheme.textMuted,
+                              style: TextStyle(
+                                color: context.appOnSurfaceMuted,
                                 fontSize: 14,
                               ),
                             ),
@@ -554,7 +661,7 @@ class _WordDetailSheet extends ConsumerWidget {
                         backgroundColor: color.withValues(alpha: 0.15),
                         foregroundColor: color,
                       ),
-                      icon: const Icon(Icons.volume_up_rounded),
+                      icon: Icon(Icons.volume_up_rounded),
                       tooltip: 'Sesi dinle',
                     ),
                     const SizedBox(width: 6),
@@ -563,11 +670,11 @@ class _WordDetailSheet extends ConsumerWidget {
                       onPressed: onToggleFavorite,
                       style: IconButton.styleFrom(
                         backgroundColor: word.isFavorite
-                            ? AppTheme.primaryLight.withValues(alpha: 0.65)
-                            : AppTheme.bgSurface,
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : context.appSurfaceVariant,
                         foregroundColor: word.isFavorite
-                            ? AppTheme.primary
-                            : AppTheme.textMuted,
+                            ? Theme.of(context).colorScheme.primary
+                            : context.appOnSurfaceMuted,
                       ),
                       icon: Icon(
                         word.isFavorite
@@ -584,10 +691,10 @@ class _WordDetailSheet extends ConsumerWidget {
                 // Türkçe anlam
                 Text(
                   word.meaningTr,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                    color: context.appOnSurface,
                   ),
                 ),
                 // Konuşma türü
@@ -596,14 +703,14 @@ class _WordDetailSheet extends ConsumerWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: AppTheme.bgSurface,
+                    color: context.appSurfaceVariant,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     word.partOfSpeech,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppTheme.textSecondary,
+                      color: context.appOnSurfaceVariant,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -614,9 +721,9 @@ class _WordDetailSheet extends ConsumerWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppTheme.bgSurface,
+                    color: context.appSurfaceVariant,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.border),
+                    border: Border.all(color: context.appOutline),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -639,16 +746,16 @@ class _WordDetailSheet extends ConsumerWidget {
                           GestureDetector(
                             onTap: () => speakEnglish(tts, word.exampleEn),
                             child: Icon(Icons.volume_up_rounded,
-                                size: 16, color: AppTheme.textMuted),
+                                size: 16, color: context.appOnSurfaceMuted),
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(
                         word.exampleEn,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          color: AppTheme.textPrimary,
+                          color: context.appOnSurface,
                           fontStyle: FontStyle.italic,
                           height: 1.5,
                         ),
@@ -656,13 +763,37 @@ class _WordDetailSheet extends ConsumerWidget {
                       const SizedBox(height: 6),
                       Text(
                         word.exampleTr,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: AppTheme.textSecondary,
+                          color: context.appOnSurfaceVariant,
                           height: 1.4,
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      context.push('/learn?wordId=${word.id}');
+                    },
+                    icon: Icon(Icons.school_rounded, size: 18),
+                    label: Text('Bu Kelimeyi Flaş Kartla Çalış'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          Theme.of(context).brightness == Brightness.dark
+                              ? Theme.of(context).colorScheme.primary
+                              : color,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                    ),
                   ),
                 ),
               ],
@@ -706,13 +837,13 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 48)),
+          Text(emoji, style: TextStyle(fontSize: 48)),
           const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-                color: AppTheme.textSecondary, fontSize: 15, height: 1.5),
+            style: TextStyle(
+                color: context.appOnSurfaceVariant, fontSize: 15, height: 1.5),
           ),
         ],
       ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.9, 0.9)),
@@ -731,17 +862,17 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('⚠️', style: TextStyle(fontSize: 40)),
+          Text('⚠️', style: TextStyle(fontSize: 40)),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'Kelimeler yüklenemedi.',
-            style: TextStyle(color: AppTheme.textSecondary),
+            style: TextStyle(color: context.appOnSurfaceVariant),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Yeniden Dene'),
+            icon: Icon(Icons.refresh_rounded),
+            label: Text('Yeniden Dene'),
           ),
         ],
       ),
