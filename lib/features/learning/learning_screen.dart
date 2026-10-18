@@ -392,7 +392,11 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           reviewStreak: result.reviewStreak,
         );
         await wordRepo.recordStudyActivity(
-            userId: user.id, correct: quality >= 3);
+          userId: user.id,
+          correct: quality >= 3,
+          isNew: oldStatus == 'new',
+          dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
+        );
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -406,15 +410,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       ref.invalidate(dueWordsProvider);
     }
 
-    var remoteStudyDates = <String>{};
+    var remoteGoalCompletedDates = <String>{};
     if (user != null) {
       try {
-        remoteStudyDates = await wordRepo!.fetchStudyDateKeys(user.id);
+        remoteGoalCompletedDates =
+            await wordRepo!.fetchGoalCompletedStudyDateKeys(user.id);
       } catch (_) {}
     }
     await dailyReview.syncWidgetProgress(
       dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-      additionalStudyDateKeys: remoteStudyDates,
+      additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
     );
     ref.invalidate(todayStudyCountProvider);
     ref.invalidate(dailyStudyStreakProvider);

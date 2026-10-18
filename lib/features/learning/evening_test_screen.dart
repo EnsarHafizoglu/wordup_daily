@@ -246,24 +246,29 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
               easeFactor: result.easeFactor,
               reviewStreak: result.reviewStreak,
             );
-        await ref
-            .read(wordRepositoryProvider)
-            .recordStudyActivity(userId: user.id, correct: remembered);
+        await ref.read(wordRepositoryProvider).recordStudyActivity(
+              userId: user.id,
+              correct: remembered,
+              isNew: false,
+              dailyGoal:
+                  ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
+            );
       } catch (_) {
         // The local progress remains saved if cloud sync is unavailable.
       }
     }
 
-    var remoteStudyDates = <String>{};
+    var remoteGoalCompletedDates = <String>{};
     if (user != null) {
       try {
-        remoteStudyDates =
-            await ref.read(wordRepositoryProvider).fetchStudyDateKeys(user.id);
+        remoteGoalCompletedDates = await ref
+            .read(wordRepositoryProvider)
+            .fetchGoalCompletedStudyDateKeys(user.id);
       } catch (_) {}
     }
     await _dailyReview.syncWidgetProgress(
       dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-      additionalStudyDateKeys: remoteStudyDates,
+      additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
     );
     ref.invalidate(todayStudyCountProvider);
     ref.invalidate(dailyStudyStreakProvider);

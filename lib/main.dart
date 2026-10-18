@@ -122,18 +122,18 @@ class WordUpApp extends ConsumerWidget {
       unawaited(() async {
         final dailyReviewRepository = DailyReviewRepository(DatabaseHelper());
         await dailyReviewRepository.syncWidgetExposures();
-        var remoteStudyDates = <String>{};
+        var remoteGoalCompletedDates = <String>{};
         final user = ref.read(currentUserProvider);
         if (user != null) {
           try {
-            remoteStudyDates = await ref
+            remoteGoalCompletedDates = await ref
                 .read(wordRepositoryProvider)
-                .fetchStudyDateKeys(user.id);
+                .fetchGoalCompletedStudyDateKeys(user.id);
           } catch (_) {}
         }
         await dailyReviewRepository.syncWidgetProgress(
           dailyGoal: profile.dailyGoal,
-          additionalStudyDateKeys: remoteStudyDates,
+          additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
         );
         await DailyWordWidgetService.configure(
           level: profile.level,

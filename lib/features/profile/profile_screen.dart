@@ -332,15 +332,15 @@ class ProfileScreen extends ConsumerWidget {
         await localSettings.setInt('daily_goal', dailyGoal);
         final dailyReview = DailyReviewRepository(DatabaseHelper());
         await dailyReview.syncWidgetExposures();
-        var remoteStudyDates = <String>{};
+        var remoteGoalCompletedDates = <String>{};
         try {
-          remoteStudyDates = await ref
+          remoteGoalCompletedDates = await ref
               .read(wordRepositoryProvider)
-              .fetchStudyDateKeys(user.id);
+              .fetchGoalCompletedStudyDateKeys(user.id);
         } catch (_) {}
         await dailyReview.syncWidgetProgress(
           dailyGoal: dailyGoal,
-          additionalStudyDateKeys: remoteStudyDates,
+          additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
         );
         await DailyWordWidgetService.configure(
           dailyGoal: dailyGoal,

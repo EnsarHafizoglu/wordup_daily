@@ -160,7 +160,7 @@ void main() {
     expect(fallback.map((word) => word.id), ['due-review']);
   });
 
-  test('review intervals grow to 30 days and wrong resets the streak', () {
+  test('review intervals grow to 30 days and wrong is due immediately', () {
     var streak = 0;
     var correct = 0;
     var interval = 0;
@@ -193,7 +193,8 @@ void main() {
       currentReviewStreak: streak,
       reviewedAt: now,
     );
-    expect(forgotten.intervalDays, 1);
+    expect(forgotten.intervalDays, 0);
+    expect(forgotten.nextReviewAt, now);
     expect(forgotten.reviewStreak, 0);
     expect(forgotten.status, 'review');
   });

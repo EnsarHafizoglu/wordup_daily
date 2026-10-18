@@ -90,18 +90,37 @@ class WordRepository {
   Future<void> recordStudyActivity({
     required String userId,
     required bool correct,
+    required bool isNew,
+    required int dailyGoal,
   }) async {
-    await _client.rpc('record_daily_activity', params: {
-      'p_correct': correct,
-    });
+    try {
+      await _client.rpc('record_daily_activity', params: {
+        'p_correct': correct,
+        'p_is_new': isNew,
+        'p_daily_goal': dailyGoal,
+      });
+    } on PostgrestException {
+      // Keep activity syncing with projects that have not applied the new
+      // goal-tracking migration yet. Local events remain authoritative there.
+      await _client.rpc('record_daily_activity', params: {
+        'p_correct': correct,
+      });
+    }
   }
 
-  Future<Set<String>> fetchStudyDateKeys(String userId) async {
+  Future<Set<String>> fetchGoalCompletedStudyDateKeys(String userId) async {
     final rows = await _client
         .from('daily_activity')
-        .select('activity_date')
+        .select('activity_date,new_words_count,daily_goal')
         .eq('user_id', userId);
     return (rows as List)
+        .where((row) {
+          final activity = row as Map<String, dynamic>;
+          final newWordsCount =
+              (activity['new_words_count'] as num?)?.toInt() ?? 0;
+          final dailyGoal = (activity['daily_goal'] as num?)?.toInt() ?? 10;
+          return newWordsCount >= dailyGoal;
+        })
         .map((row) => (row as Map<String, dynamic>)['activity_date'] as String)
         .toSet();
   }

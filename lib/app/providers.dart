@@ -111,17 +111,20 @@ final dailyStudyStreakProvider =
     FutureProvider.autoDispose<DailyStreakSummary>((ref) async {
   final repository = DailyReviewRepository(DatabaseHelper());
   final user = ref.watch(currentUserProvider);
-  var remoteStudyDates = <String>{};
+  final dailyGoal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ?? 10;
+  var remoteGoalCompletedDates = <String>{};
   if (user != null) {
     try {
-      remoteStudyDates =
-          await ref.watch(wordRepositoryProvider).fetchStudyDateKeys(user.id);
+      remoteGoalCompletedDates = await ref
+          .watch(wordRepositoryProvider)
+          .fetchGoalCompletedStudyDateKeys(user.id);
     } catch (_) {
       // Use the device history when remote activity is unavailable.
     }
   }
   return repository.getStreakSummary(
-    additionalStudyDateKeys: remoteStudyDates,
+    dailyGoal: dailyGoal,
+    additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
   );
 });
 

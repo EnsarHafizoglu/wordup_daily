@@ -10,13 +10,15 @@ import '../models/vocabulary_word.dart';
 class DailyStreakSummary {
   const DailyStreakSummary({
     required this.count,
-    required this.studiedToday,
+    required this.goalCompletedToday,
     required this.lastStudyDate,
+    required this.studyDateKeys,
   });
 
   final int count;
-  final bool studiedToday;
+  final bool goalCompletedToday;
   final DateTime? lastStudyDate;
+  final Set<String> studyDateKeys;
 }
 
 /// Persists the words shown by the real home-screen widget and the learner's
@@ -65,63 +67,72 @@ class DailyReviewRepository {
     final database = await _databaseHelper.db;
     final today = dateKey();
     final rows = await database.rawQuery('''
-      SELECT COUNT(*) AS total FROM daily_study_events
+      SELECT COUNT(DISTINCT word_id) AS total FROM daily_study_events
       WHERE study_date = ? AND is_new = 1
     ''', [today]);
     return (rows.first['total'] as int?) ?? 0;
   }
 
   Future<DailyStreakSummary> getStreakSummary({
+    required int dailyGoal,
     DateTime? at,
-    Iterable<String> additionalStudyDateKeys = const [],
+    Iterable<String> additionalGoalCompletedDateKeys = const [],
   }) async {
     final database = await _databaseHelper.db;
-    final rows = await database.rawQuery(
-      'SELECT DISTINCT study_date FROM daily_study_events ORDER BY study_date DESC',
-    );
-    final studyDateKeys = rows
+    final rows = await database.rawQuery('''
+      SELECT study_date, COUNT(DISTINCT word_id) AS new_word_count
+      FROM daily_study_events
+      WHERE is_new = 1
+      GROUP BY study_date
+    ''');
+    final goalCompletedDateKeys = rows
+        .where((row) => (row['new_word_count'] as int? ?? 0) >= dailyGoal)
         .map((row) => row['study_date'] as String? ?? '')
         .where((date) => date.isNotEmpty)
-        .followedBy(additionalStudyDateKeys)
+        .followedBy(additionalGoalCompletedDateKeys)
         .toSet();
     final now = at ?? DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final todayKey = dateKey(today);
-    final todayStudied = studyDateKeys.contains(todayKey);
-    final latest = studyDateKeys.isEmpty
+    final goalCompletedToday = goalCompletedDateKeys.contains(todayKey);
+    final latest = goalCompletedDateKeys.isEmpty
         ? null
         : DateTime.tryParse(
-            studyDateKeys.reduce((a, b) => a.compareTo(b) > 0 ? a : b));
+            goalCompletedDateKeys.reduce((a, b) => a.compareTo(b) > 0 ? a : b));
 
-    var cursor =
-        todayStudied ? today : DateTime(today.year, today.month, today.day - 1);
-    if (!studyDateKeys.contains(dateKey(cursor))) {
+    var cursor = goalCompletedToday
+        ? today
+        : DateTime(today.year, today.month, today.day - 1);
+    if (!goalCompletedDateKeys.contains(dateKey(cursor))) {
       return DailyStreakSummary(
         count: 0,
-        studiedToday: todayStudied,
+        goalCompletedToday: goalCompletedToday,
         lastStudyDate: latest,
+        studyDateKeys: goalCompletedDateKeys,
       );
     }
 
     var count = 0;
-    while (studyDateKeys.contains(dateKey(cursor))) {
+    while (goalCompletedDateKeys.contains(dateKey(cursor))) {
       count++;
       cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
     }
     return DailyStreakSummary(
       count: count,
-      studiedToday: todayStudied,
+      goalCompletedToday: goalCompletedToday,
       lastStudyDate: latest,
+      studyDateKeys: goalCompletedDateKeys,
     );
   }
 
   Future<DailyStreakSummary> syncWidgetProgress({
     required int dailyGoal,
-    Iterable<String> additionalStudyDateKeys = const [],
+    Iterable<String> additionalGoalCompletedDateKeys = const [],
   }) async {
     final count = await getTodayNewWordCount();
     final streak = await getStreakSummary(
-      additionalStudyDateKeys: additionalStudyDateKeys,
+      dailyGoal: dailyGoal,
+      additionalGoalCompletedDateKeys: additionalGoalCompletedDateKeys,
     );
     await DailyWordWidgetService.updateProgress(
       studyCount: count,

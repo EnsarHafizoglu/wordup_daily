@@ -152,7 +152,8 @@ class HomeScreen extends ConsumerWidget {
                       dailyGoal: dailyGoal,
                       todayStudyCount: todayCount,
                       streakCount: streak?.count ?? 0,
-                      studiedToday: streak?.studiedToday ?? false,
+                      goalCompletedToday: streak?.goalCompletedToday ?? false,
+                      studyDateKeys: streak?.studyDateKeys ?? const {},
                     ),
                   ),
                 ),
@@ -703,19 +704,25 @@ class _StatsRow extends StatelessWidget {
     required this.dailyGoal,
     required this.todayStudyCount,
     required this.streakCount,
-    required this.studiedToday,
+    required this.goalCompletedToday,
+    required this.studyDateKeys,
   });
 
   final int dailyGoal;
   final int todayStudyCount;
   final int streakCount;
-  final bool studiedToday;
+  final bool goalCompletedToday;
+  final Set<String> studyDateKeys;
 
   @override
   Widget build(BuildContext context) {
     final progress = dailyGoal <= 0
         ? 0.0
         : (todayStudyCount / dailyGoal).clamp(0.0, 1.0).toDouble();
+    final today = DateTime.now();
+    final weekStart =
+        DateTime(today.year, today.month, today.day - today.weekday + 1);
+    const weekdayLabels = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
       decoration: BoxDecoration(
@@ -748,11 +755,11 @@ class _StatsRow extends StatelessWidget {
                             fontWeight: FontWeight.w800, fontSize: 14)),
                     const SizedBox(height: 2),
                     Text(
-                      studiedToday
-                          ? 'Bugünkü çalışman serini korudu.'
+                      goalCompletedToday
+                          ? 'Günlük hedefini tamamladın. Serin devam ediyor.'
                           : streakCount > 0
-                              ? 'Bugün bir kelime çalış, serin devam etsin.'
-                              : 'Bugün bir kelimeyle yeni bir seri başlat.',
+                              ? 'Hedefini tamamla, serin devam etsin.'
+                              : 'Hedefini tamamlayarak yeni bir seri başlat.',
                       style: TextStyle(
                           color: context.appOnSurfaceVariant, fontSize: 11),
                     ),
@@ -760,6 +767,56 @@ class _StatsRow extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: List.generate(7, (index) {
+              final date = weekStart.add(Duration(days: index));
+              final dateKey = '${date.year.toString().padLeft(4, '0')}-'
+                  '${date.month.toString().padLeft(2, '0')}-'
+                  '${date.day.toString().padLeft(2, '0')}';
+              final isToday = date.year == today.year &&
+                  date.month == today.month &&
+                  date.day == today.day;
+              final isStudied = studyDateKeys.contains(dateKey);
+              final color = isStudied ? AppTheme.teal : context.appOutline;
+              return Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      weekdayLabels[index],
+                      style: TextStyle(
+                        color: isToday
+                            ? AppTheme.primary
+                            : context.appOnSurfaceVariant,
+                        fontSize: 10,
+                        fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: isStudied
+                            ? color.withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isToday ? AppTheme.primary : color,
+                          width: isToday ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Icon(
+                        isStudied ? Icons.check_rounded : Icons.circle,
+                        size: isStudied ? 16 : 5,
+                        color: isStudied ? AppTheme.teal : context.appOutline,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ),
           const SizedBox(height: 12),
           Row(
