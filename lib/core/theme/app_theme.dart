@@ -202,22 +202,30 @@ class AppTheme {
   }
 
   static ThemeData get darkTheme {
-    const background = Color(0xFF171916);
-    const surface = Color(0xFF22251F);
-    const surfaceRaised = Color(0xFF2B2F28);
-    const outline = Color(0xFF41463C);
-    const onSurface = Color(0xFFF2EEE5);
-    const onSurfaceVariant = Color(0xFFB9B6AA);
+    const background = Color(0xFF171819);
+    const surface = Color(0xFF202224);
+    const surfaceRaised = Color(0xFF2A2C2F);
+    const outline = Color(0xFF48443E);
+    const onSurface = Color(0xFFF4EEE5);
+    const onSurfaceVariant = Color(0xFFC2B7A7);
+    const warmGold = Color(0xFFD4A968);
+    const warmGoldDark = Color(0xFF493720);
+    const warmGoldText = Color(0xFFF2DDB8);
     final base = ThemeData.dark(useMaterial3: true);
     final scheme = ColorScheme.fromSeed(
-      seedColor: primary,
+      seedColor: warmGold,
       brightness: Brightness.dark,
     ).copyWith(
-      primary: const Color(0xFFB5C18E),
-      onPrimary: const Color(0xFF202319),
-      primaryContainer: const Color(0xFF39412D),
-      onPrimaryContainer: const Color(0xFFE2EACD),
-      secondary: const Color(0xFFA9C6B6),
+      primary: warmGold,
+      onPrimary: const Color(0xFF211A10),
+      primaryContainer: warmGoldDark,
+      onPrimaryContainer: warmGoldText,
+      secondary: const Color(0xFFB89A6A),
+      onSecondary: const Color(0xFF211A10),
+      secondaryContainer: const Color(0xFF382C1B),
+      onSecondaryContainer: const Color(0xFFE7D1AA),
+      tertiary: const Color(0xFFA88D69),
+      onTertiary: const Color(0xFF211A10),
       surface: surface,
       surfaceContainerLowest: background,
       surfaceContainerLow: surface,
@@ -226,7 +234,8 @@ class AppTheme {
       onSurfaceVariant: onSurfaceVariant,
       outline: outline,
       outlineVariant: outline,
-      error: const Color(0xFFFFB4A2),
+      surfaceTint: warmGold,
+      error: const Color(0xFFF2A596),
     );
 
     return base.copyWith(
@@ -271,15 +280,15 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Color(0xFFB5C18E), width: 1.5),
+          borderSide: BorderSide(color: warmGold, width: 1.5),
         ),
         hintStyle: GoogleFonts.nunito(color: onSurfaceVariant),
         labelStyle: GoogleFonts.nunito(color: onSurfaceVariant),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFFB5C18E),
-          foregroundColor: const Color(0xFF202319),
+          backgroundColor: warmGold,
+          foregroundColor: const Color(0xFF211A10),
           elevation: 0,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -291,18 +300,18 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         elevation: 0,
-        indicatorColor: const Color(0xFF39412D),
+        indicatorColor: warmGoldDark,
         labelTextStyle:
             WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: states.contains(WidgetState.selected)
-                      ? const Color(0xFFE2EACD)
+                      ? warmGoldText
                       : onSurfaceVariant,
                 )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
-                  ? const Color(0xFFB5C18E)
+                  ? warmGold
                   : onSurfaceVariant,
               size: 24,
             )),
@@ -313,6 +322,9 @@ class AppTheme {
 }
 
 extension AppThemeColorRoles on BuildContext {
+  Color get appPrimaryDark => Theme.of(this).brightness == Brightness.dark
+      ? Theme.of(this).colorScheme.primaryContainer
+      : AppTheme.primaryDark;
   Color get appBackground => Theme.of(this).scaffoldBackgroundColor;
   Color get appSurface => Theme.of(this).colorScheme.surface;
   Color get appSurfaceVariant => Theme.of(this).colorScheme.surfaceContainerLow;

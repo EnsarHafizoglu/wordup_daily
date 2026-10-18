@@ -263,13 +263,19 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppTheme.primary, AppTheme.primaryDark],
+            gradient: LinearGradient(
+              colors: [
+                Theme.of(context).colorScheme.primary,
+                context.appPrimaryDark,
+              ],
             ),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: AppTheme.primary.withValues(alpha: 0.4),
+                color: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.4),
                 blurRadius: 24,
                 offset: const Offset(0, 8),
               ),
@@ -288,7 +294,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           style: Theme.of(context)
               .textTheme
               .displayLarge
-              ?.copyWith(color: AppTheme.primary),
+              ?.copyWith(color: Theme.of(context).colorScheme.primary),
           textAlign: TextAlign.center,
         ).animate().fadeIn(delay: 200.ms, duration: 600.ms),
 
@@ -343,8 +349,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         minHeight: 7,
                         backgroundColor:
                             Theme.of(context).colorScheme.outlineVariant,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(AppTheme.primary),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                            Theme.of(context).colorScheme.primary),
                       ),
                     ),
                   ),
@@ -489,7 +495,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: ElevatedButton(
                 onPressed: _isLoading ? null : _submit,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -556,8 +562,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   value: (_registrationStep + 1) / 4,
                   minHeight: 7,
                   backgroundColor: scheme.outlineVariant,
-                  valueColor:
-                      const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                      Theme.of(context).colorScheme.primary),
                 ),
               ),
             ),
@@ -711,7 +717,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           child: Text(
             _isLogin ? 'Kayıt Ol' : 'Giriş Yap',
             style: TextStyle(
-              color: AppTheme.primary,
+              color: Theme.of(context).colorScheme.primary,
               fontWeight: FontWeight.w700,
             ),
           ),

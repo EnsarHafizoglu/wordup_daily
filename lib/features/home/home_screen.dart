@@ -53,7 +53,8 @@ class HomeScreen extends ConsumerWidget {
                                   .textTheme
                                   .titleMedium
                                   ?.copyWith(
-                                    color: AppTheme.primary,
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: 0.5,
                                   ),
@@ -68,12 +69,16 @@ class HomeScreen extends ConsumerWidget {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color:
-                                      AppTheme.primary.withValues(alpha: 0.12),
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primary
+                                      .withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color:
-                                        AppTheme.primary.withValues(alpha: 0.3),
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary
+                                        .withValues(alpha: 0.3),
                                   ),
                                 ),
                                 child: Row(
@@ -82,7 +87,8 @@ class HomeScreen extends ConsumerWidget {
                                     Icon(
                                       Icons.school_outlined,
                                       size: 14,
-                                      color: AppTheme.primary,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
                                     ),
                                     const SizedBox(width: 5),
                                     Text(
@@ -90,14 +96,17 @@ class HomeScreen extends ConsumerWidget {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: AppTheme.primary,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
                                       ),
                                     ),
                                     const SizedBox(width: 3),
                                     Icon(
                                       Icons.edit_outlined,
                                       size: 12,
-                                      color: AppTheme.primary,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
                                     ),
                                   ],
                                 ),
@@ -132,7 +141,8 @@ class HomeScreen extends ConsumerWidget {
                                 size: 16),
                             label: const Text('Nasıl çalışır?'),
                             style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.primary,
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.primary,
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 8),
                               visualDensity: VisualDensity.compact,
@@ -178,7 +188,7 @@ class HomeScreen extends ConsumerWidget {
                         // 1. ADIM KARTI: Flaş Kartlarla Çalış
                         _ActionRouteCard(
                           stepBadge: 'GÜNLÜK HEDEF',
-                          badgeColor: AppTheme.primary,
+                          badgeColor: Theme.of(context).colorScheme.primary,
                           title: isGoalReached
                               ? 'Bugünkü hedefini tamamladın!'
                               : 'Günün kelimelerini öğren',
@@ -333,10 +343,12 @@ class _HowItWorksStep extends StatelessWidget {
             height: 38,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.12),
+              color:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 19, color: AppTheme.primary),
+            child: Icon(icon,
+                size: 19, color: Theme.of(context).colorScheme.primary),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -398,7 +410,7 @@ class _ActionRouteCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: isPrimary
-              ? AppTheme.primary.withValues(alpha: 0.35)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.35)
               : context.appOutline,
           width: isPrimary ? 1.5 : 1.0,
         ),
@@ -602,7 +614,7 @@ class _WordQueueSummary extends StatelessWidget {
                   count: newCount,
                   title: 'Yeni kelime',
                   icon: Icons.auto_awesome_rounded,
-                  color: AppTheme.primary,
+                  color: Theme.of(context).colorScheme.primary,
                   onTap: onNewTap,
                 ),
               ),
@@ -787,7 +799,7 @@ class _StatsRow extends StatelessWidget {
                       weekdayLabels[index],
                       style: TextStyle(
                         color: isToday
-                            ? AppTheme.primary
+                            ? Theme.of(context).colorScheme.primary
                             : context.appOnSurfaceVariant,
                         fontSize: 10,
                         fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
@@ -803,7 +815,9 @@ class _StatsRow extends StatelessWidget {
                             : Colors.transparent,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: isToday ? AppTheme.primary : color,
+                          color: isToday
+                              ? Theme.of(context).colorScheme.primary
+                              : color,
                           width: isToday ? 1.5 : 1,
                         ),
                       ),
@@ -826,7 +840,8 @@ class _StatsRow extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
               Text('$todayStudyCount / $dailyGoal',
                   style: TextStyle(
-                      color: AppTheme.primary, fontWeight: FontWeight.w800)),
+                      color: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w800)),
             ],
           ),
           const SizedBox(height: 7),

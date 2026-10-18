@@ -309,7 +309,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
                     child: LinearProgressIndicator(
                       value: _matched.length / _words.length,
                       minHeight: 7,
-                      color: AppTheme.primary,
+                      color: Theme.of(context).colorScheme.primary,
                       backgroundColor: context.appOutline,
                     ),
                   ),
@@ -399,7 +399,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
             padding: const EdgeInsets.all(28),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.auto_awesome_rounded,
-                  size: 54, color: AppTheme.primary),
+                  size: 54, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 16),
               Text('Pekiştirilecek kelime henüz yok.',
                   textAlign: TextAlign.center,
@@ -429,7 +429,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.celebration_rounded, size: 62, color: AppTheme.primary),
+            Icon(Icons.celebration_rounded,
+                size: 62, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 16),
             Text('Eşleştirme tamamlandı!',
                 textAlign: TextAlign.center,

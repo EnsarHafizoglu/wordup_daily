@@ -23,8 +23,9 @@ class ProfileScreen extends ConsumerWidget {
       backgroundColor: context.appBackground,
       body: SafeArea(
         child: profileAsync.when(
-          loading: () => const Center(
-              child: CircularProgressIndicator(color: AppTheme.primary)),
+          loading: () => Center(
+              child: CircularProgressIndicator(
+                  color: Theme.of(context).colorScheme.primary)),
           error: (_, __) => _MessageState(
             message: 'Profil bilgileri yüklenemedi.',
             action: 'Yeniden dene',
@@ -44,12 +45,14 @@ class ProfileScreen extends ConsumerWidget {
                   sliver: SliverList(
                     delegate: SliverChildListDelegate([
                       Text('HESABIM',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: AppTheme.primary,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.2,
-                                  )),
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.2,
+                              )),
                       const SizedBox(height: 6),
                       Text('Profilim',
                           style: Theme.of(context).textTheme.headlineLarge),
@@ -59,11 +62,11 @@ class ProfileScreen extends ConsumerWidget {
                       _LevelCard(level: profile.level),
                       const SizedBox(height: 14),
                       statsAsync.when(
-                        loading: () => const Center(
+                        loading: () => Center(
                           child: Padding(
-                            padding: EdgeInsets.all(16),
+                            padding: const EdgeInsets.all(16),
                             child: CircularProgressIndicator(
-                                color: AppTheme.primary),
+                                color: Theme.of(context).colorScheme.primary),
                           ),
                         ),
                         error: (_, __) => const SizedBox.shrink(),
@@ -76,7 +79,7 @@ class ProfileScreen extends ConsumerWidget {
                       _SettingsCard(children: [
                         _SettingsTile(
                           icon: Icons.person_outline_rounded,
-                          color: AppTheme.primary,
+                          color: Theme.of(context).colorScheme.primary,
                           title: 'Adını düzenle',
                           subtitle: name,
                           onTap: () => _editName(context, ref, name),
@@ -116,7 +119,7 @@ class ProfileScreen extends ConsumerWidget {
                       _SettingsCard(children: [
                         _SettingsTile(
                           icon: Icons.widgets_outlined,
-                          color: AppTheme.primary,
+                          color: Theme.of(context).colorScheme.primary,
                           title: 'Ana ekran widget’ını kur',
                           subtitle: 'Telefonuna ekleme adımlarını görüntüle',
                           onTap: () =>
@@ -448,7 +451,7 @@ class _LevelCard extends StatelessWidget {
       'B2' => AppTheme.levelB2,
       'C1' => AppTheme.levelC1,
       'C2' => AppTheme.levelC2,
-      _ => AppTheme.primary,
+      _ => Theme.of(context).colorScheme.primary,
     };
     return Container(
       width: double.infinity,
@@ -494,7 +497,7 @@ class _StatsRow extends StatelessWidget {
         _StatChip(
             label: 'Toplam',
             value: stats['total'] ?? 0,
-            color: AppTheme.primary),
+            color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: 8),
         _StatChip(
             label: 'Öğrenildi',

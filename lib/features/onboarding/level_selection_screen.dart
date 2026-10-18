@@ -190,8 +190,7 @@ class _LevelSelectionScreenState extends ConsumerState<LevelSelectionScreen> {
                   if (widget.isEditing)
                     IconButton(
                       onPressed: () => context.pop(),
-                      icon: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 20),
+                      icon: Icon(Icons.arrow_back_ios_new_rounded, size: 20),
                       style: IconButton.styleFrom(
                         backgroundColor: context.appSurfaceVariant,
                         foregroundColor: context.appOnSurface,
@@ -206,12 +205,14 @@ class _LevelSelectionScreenState extends ConsumerState<LevelSelectionScreen> {
                           widget.isEditing
                               ? 'SEVİYENİ DEĞİŞTİR'
                               : 'WORDUP DAILY',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: AppTheme.primary,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.2,
-                                  ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.2,
+                              ),
                         ),
                         const SizedBox(height: 4),
                         Text(

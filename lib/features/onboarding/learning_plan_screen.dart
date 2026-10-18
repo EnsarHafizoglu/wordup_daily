@@ -90,8 +90,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                           value: progress,
                           minHeight: 7,
                           backgroundColor: context.appOutline,
-                          valueColor:
-                              const AlwaysStoppedAnimation(AppTheme.primary)),
+                          valueColor: AlwaysStoppedAnimation(
+                              Theme.of(context).colorScheme.primary)),
                     )),
                     const SizedBox(width: 14),
                     Text('${_step + 1}/2',
@@ -103,10 +103,13 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                        color: AppTheme.primary.withValues(alpha: .1),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: .1),
                         borderRadius: BorderRadius.circular(18)),
                     child: Icon(Icons.auto_awesome_rounded,
-                        color: AppTheme.primary, size: 30),
+                        color: Theme.of(context).colorScheme.primary, size: 30),
                   ),
                   const SizedBox(height: 22),
                   Text(
@@ -193,7 +196,9 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                                       borderRadius: BorderRadius.circular(18)),
                                   child: Row(children: [
                                     Icon(Icons.auto_awesome_rounded,
-                                        color: AppTheme.primary),
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary),
                                     const SizedBox(width: 12),
                                     Expanded(
                                         child: Text(
@@ -253,7 +258,7 @@ class _ChoiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
         color: selected
-            ? AppTheme.primary.withValues(alpha: .08)
+            ? Theme.of(context).colorScheme.primary.withValues(alpha: .08)
             : context.appSurface,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
@@ -264,12 +269,15 @@ class _ChoiceTile extends StatelessWidget {
             decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                    color: selected ? AppTheme.primary : context.appOutline,
+                    color: selected
+                        ? Theme.of(context).colorScheme.primary
+                        : context.appOutline,
                     width: selected ? 1.5 : 1)),
             child: Row(children: [
               Icon(icon,
-                  color:
-                      selected ? AppTheme.primary : context.appOnSurfaceMuted),
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : context.appOnSurfaceMuted),
               const SizedBox(width: 13),
               Expanded(
                   child: Column(
@@ -286,7 +294,9 @@ class _ChoiceTile extends StatelessWidget {
                   ])),
               Icon(
                   selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-                  color: selected ? AppTheme.primary : context.appOutline),
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : context.appOutline),
             ]),
           ),
         ),

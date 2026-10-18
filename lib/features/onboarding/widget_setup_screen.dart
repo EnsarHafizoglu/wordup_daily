@@ -69,12 +69,12 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
               child: Row(
                 children: [
                   Icon(Icons.widgets_rounded,
-                      color: AppTheme.primary, size: 22),
+                      color: Theme.of(context).colorScheme.primary, size: 22),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text('WORDUP WIDGET',
                         style: TextStyle(
-                            color: AppTheme.primary,
+                            color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.1)),
                   ),
@@ -127,8 +127,11 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                         height: 7,
                         decoration: BoxDecoration(
                           color: _page == index
-                              ? AppTheme.primary
-                              : AppTheme.primary.withValues(alpha: 0.2),
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context)
+                                  .colorScheme
+                                  .primary
+                                  .withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
@@ -141,7 +144,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                     child: FilledButton(
                       onPressed: _saving ? null : _next,
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
                       ),
@@ -204,15 +207,19 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
               width: 116,
               height: 116,
               decoration: BoxDecoration(
-                color: AppTheme.primary.withValues(alpha: 0.09),
+                color: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.09),
                 borderRadius: BorderRadius.circular(32),
               ),
-              child: Icon(icon, color: AppTheme.primary, size: 54),
+              child: Icon(icon,
+                  color: Theme.of(context).colorScheme.primary, size: 54),
             ),
             const SizedBox(height: 30),
             Text('ADIM $number',
                 style: TextStyle(
-                    color: AppTheme.primary,
+                    color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.2)),
             const SizedBox(height: 10),

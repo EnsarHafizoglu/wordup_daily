@@ -471,7 +471,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     if (_loading) {
       return Scaffold(
         backgroundColor: context.appBackground,
-        body: Center(child: CircularProgressIndicator(color: AppTheme.primary)),
+        body: Center(
+            child: CircularProgressIndicator(
+                color: Theme.of(context).colorScheme.primary)),
       );
     }
 
@@ -665,7 +667,7 @@ class _LobbyScreenState extends ConsumerState<_LobbyScreen> {
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [scheme.primary, AppTheme.primaryDark],
+                        colors: [scheme.primary, context.appPrimaryDark],
                       ),
                       borderRadius: BorderRadius.circular(26),
                       boxShadow: [
@@ -1933,7 +1935,7 @@ class _SessionCompleteScreen extends StatelessWidget {
                         label: 'Toplam',
                         value: total,
                         emoji: '📚',
-                        color: AppTheme.primary,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(width: 10),
                       _ScoreCard(

@@ -331,9 +331,9 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
               ),
               Expanded(
                 child: wordsAsync.when(
-                  loading: () => const Center(
-                      child:
-                          CircularProgressIndicator(color: AppTheme.primary)),
+                  loading: () => Center(
+                      child: CircularProgressIndicator(
+                          color: Theme.of(context).colorScheme.primary)),
                   error: (_, __) => _ErrorState(onRetry: () {
                     ref.invalidate(_wordListProvider(widget.initialGroup));
                   }),
@@ -538,7 +538,7 @@ class _WordCard extends StatelessWidget {
                       : Icons.favorite_border_rounded,
                   size: 20,
                   color: word.isFavorite
-                      ? AppTheme.primary
+                      ? Theme.of(context).colorScheme.primary
                       : context.appOnSurfaceMuted,
                 ),
                 onPressed: onToggleFavorite,
