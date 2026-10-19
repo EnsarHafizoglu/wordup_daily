@@ -23,13 +23,14 @@ class DatabaseHelper {
     final path = join(docsDir.path, 'app_data.db');
     return await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: (Database db, int version) async {
         await _createVocabularyTables(db);
         await _createDailyReviewTables(db);
         await _createDailyStudyTables(db);
         await _createMatchingGameResultsTable(db);
         await _createDailyMemoryGameTable(db);
+        await _createAccountScopedTables(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         if (oldVersion < 2) await _createVocabularyTables(db);
@@ -51,6 +52,7 @@ class DatabaseHelper {
         if (oldVersion < 7) await _createDailyStudyTables(db);
         if (oldVersion < 8) await _createMatchingGameResultsTable(db);
         if (oldVersion < 9) await _createDailyMemoryGameTable(db);
+        if (oldVersion < 10) await _createAccountScopedTables(db);
       },
     );
   }
@@ -160,6 +162,77 @@ class DatabaseHelper {
         correct_pairs INTEGER NOT NULL,
         wrong_attempts INTEGER NOT NULL,
         duration_seconds INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createAccountScopedTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_word_progress(
+        user_id TEXT NOT NULL,
+        word_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new',
+        correct_count INTEGER NOT NULL DEFAULT 0,
+        incorrect_count INTEGER NOT NULL DEFAULT 0,
+        last_reviewed_at TEXT,
+        next_review_at TEXT NOT NULL,
+        interval_days INTEGER NOT NULL DEFAULT 0,
+        ease_factor REAL NOT NULL DEFAULT 2.5,
+        review_streak INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(user_id, word_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_daily_word_exposures(
+        user_id TEXT NOT NULL,
+        exposure_date TEXT NOT NULL,
+        word_id TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, exposure_date, word_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_daily_study_events(
+        user_id TEXT NOT NULL,
+        study_date TEXT NOT NULL,
+        word_id TEXT NOT NULL,
+        is_new INTEGER NOT NULL DEFAULT 0 CHECK(is_new IN (0, 1)),
+        studied_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, study_date, word_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_daily_quiz_sessions(
+        user_id TEXT NOT NULL,
+        quiz_date TEXT NOT NULL,
+        word_ids_json TEXT NOT NULL,
+        answers_json TEXT NOT NULL DEFAULT '{}',
+        current_index INTEGER NOT NULL DEFAULT 0,
+        answer_revealed INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'in_progress',
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, quiz_date)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_matching_game_results(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        correct_pairs INTEGER NOT NULL,
+        wrong_attempts INTEGER NOT NULL,
+        duration_seconds INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_daily_memory_game_completions(
+        user_id TEXT NOT NULL,
+        game_date TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        correct_pairs INTEGER NOT NULL,
+        wrong_attempts INTEGER NOT NULL,
+        duration_seconds INTEGER NOT NULL,
+        PRIMARY KEY(user_id, game_date)
       )
     ''');
   }

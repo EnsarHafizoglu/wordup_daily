@@ -6,7 +6,6 @@ import '../data/repositories/auth_repository.dart';
 import '../data/repositories/word_repository.dart';
 import '../data/repositories/vocabulary_repository.dart';
 import '../data/models/user_profile.dart';
-import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
 
@@ -48,7 +47,8 @@ final currentUserProvider = Provider<User?>((ref) {
 
 // User Profile Provider
 final userProfileProvider = FutureProvider<UserProfile?>((ref) async {
-  final user = ref.watch(currentUserProvider);
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
   if (user == null) return null;
 
   final authRepo = ref.watch(authRepositoryProvider);
@@ -57,7 +57,8 @@ final userProfileProvider = FutureProvider<UserProfile?>((ref) async {
 
 // User Stats Provider
 final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
-  final user = ref.watch(currentUserProvider);
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
   if (user == null) {
     final local =
         await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
@@ -71,8 +72,13 @@ final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
   }
 
   final wordRepo = ref.watch(wordRepositoryProvider);
+  final localProgress =
+      await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
   try {
-    return await wordRepo.fetchUserStats(user.id);
+    return await wordRepo.fetchUserStats(
+      user.id,
+      localProgress: localProgress,
+    );
   } catch (_) {
     final local =
         await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
@@ -89,7 +95,8 @@ final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
 // Due Words Provider — bugün tekrar edilecek kelimeler
 final dueWordsProvider =
     FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final user = ref.watch(currentUserProvider);
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
   if (user == null) return [];
 
   final wordRepo = ref.watch(wordRepositoryProvider);
@@ -97,24 +104,30 @@ final dueWordsProvider =
 });
 
 final todayStudyCountProvider = FutureProvider<int>((ref) async {
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
   final repository = DailyReviewRepository(DatabaseHelper());
-  await repository.syncWidgetExposures();
-  final localCount = await repository.getTodayNewWordCount();
-  final user = ref.watch(currentUserProvider);
-  if (user == null) return localCount;
-  try {
-    return await ref
-        .watch(wordRepositoryProvider)
-        .fetchTodayNewWordCount(user.id);
-  } catch (_) {
-    return localCount;
+  if (user != null) {
+    final localCount = await repository.getTodayNewWordCount();
+    try {
+      final remoteCount = await ref
+          .watch(wordRepositoryProvider)
+          .fetchTodayNewWordCount(user.id);
+      return remoteCount > localCount ? remoteCount : localCount;
+    } catch (_) {
+      // This local fallback is account-scoped in SQLite.
+      return localCount;
+    }
   }
+  await repository.syncWidgetExposures();
+  return repository.getTodayNewWordCount();
 });
 
 final dailyStudyStreakProvider =
     FutureProvider.autoDispose<DailyStreakSummary>((ref) async {
   final repository = DailyReviewRepository(DatabaseHelper());
-  final user = ref.watch(currentUserProvider);
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
   final dailyGoal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ?? 10;
   var remoteGoalCompletedDates = <String>{};
   if (user != null) {

@@ -93,51 +93,73 @@ Future<void> _initializeCatalogAndWidgets({
   required String selectedLevel,
 }) async {
   try {
-    final localRepository = VocabularyRepository(databaseHelper);
-    await localRepository.initialize();
-    final localWords = await localRepository.getWords();
-    final localProgress = await localRepository.getLocalProgress();
+    final client = Supabase.instance.client;
+    final prefs = await SharedPreferences.getInstance();
+    var activeDailyGoal = dailyGoal;
+    var activeLevel = selectedLevel;
+    final user = client.auth.currentUser;
+    if (user != null) {
+      if (prefs.getString('active_data_account_id') != user.id) {
+        try {
+          await DailyWordWidgetService.resetAccountState();
+        } catch (_) {}
+        await prefs.setString('active_data_account_id', user.id);
+      }
+      try {
+        final profile = await client
+            .from('profiles')
+            .select('daily_goal,level')
+            .eq('id', user.id)
+            .maybeSingle();
+        if (profile != null) {
+          activeDailyGoal = (profile['daily_goal'] as num?)?.toInt() ?? 10;
+          activeLevel = profile['level'] as String? ?? 'A1';
+          await prefs.setInt('daily_goal', activeDailyGoal);
+          await prefs.setString('user_level', activeLevel);
+        }
+      } catch (_) {}
+    }
+
+    final repository = VocabularyRepository(databaseHelper, client);
+    await repository.initialize();
+    final words = await repository.getWords();
+    final wordRepository = WordRepository(client);
     final dailyReviewRepository = DailyReviewRepository(databaseHelper);
     await dailyReviewRepository.syncWidgetExposures();
+    if (user != null) {
+      try {
+        await repository.restoreAccountProgress(
+          userId: user.id,
+          wordRepository: wordRepository,
+          dailyReviewRepository: dailyReviewRepository,
+        );
+      } catch (_) {}
+    }
+    final progress = await repository.getLocalProgress();
     await DailyWordWidgetService.mergeSeenWordIds(
       await dailyReviewRepository.getSeenWordIds(),
     );
     await DailyWordWidgetService.initialize(
-      localWords,
-      progress: localProgress,
-      level: selectedLevel,
-      dailyGoal: dailyGoal,
-    );
-    await dailyReviewRepository.syncWidgetProgress(dailyGoal: dailyGoal);
-
-    final client = Supabase.instance.client;
-    final remoteRepository = VocabularyRepository(databaseHelper, client);
-    final words = await remoteRepository.getWords();
-    var progress = await remoteRepository.getLocalProgress();
-    final user = client.auth.currentUser;
-    if (user != null) {
-      try {
-        final remote = await WordRepository(client).fetchProgressMap(user.id);
-        for (final entry in remote.entries) {
-          final localAt = DateTime.tryParse(
-            progress[entry.key]?['last_reviewed_at'] as String? ?? '',
-          );
-          final remoteAt = DateTime.tryParse(
-            entry.value['last_reviewed_at'] as String? ?? '',
-          );
-          if (!progress.containsKey(entry.key) ||
-              (remoteAt != null &&
-                  (localAt == null || remoteAt.isAfter(localAt)))) {
-            progress[entry.key] = entry.value;
-          }
-        }
-      } catch (_) {}
-    }
-    await DailyWordWidgetService.refreshCatalog(
       words,
       progress: progress,
-      level: selectedLevel,
-      dailyGoal: dailyGoal,
+      level: activeLevel,
+      dailyGoal: activeDailyGoal,
+    );
+    var studyCount = await dailyReviewRepository.getTodayNewWordCount();
+    var goalCompletedDates = <String>{};
+    if (user != null) {
+      try {
+        final remoteCount =
+            await wordRepository.fetchTodayNewWordCount(user.id);
+        if (remoteCount > studyCount) studyCount = remoteCount;
+        goalCompletedDates =
+            await wordRepository.fetchGoalCompletedStudyDateKeys(user.id);
+      } catch (_) {}
+    }
+    await dailyReviewRepository.syncWidgetProgress(
+      dailyGoal: activeDailyGoal,
+      additionalGoalCompletedDateKeys: goalCompletedDates,
+      studyCountOverride: studyCount,
     );
   } catch (_) {}
 }
@@ -154,16 +176,20 @@ class WordUpApp extends ConsumerWidget {
         final dailyReviewRepository = DailyReviewRepository(DatabaseHelper());
         await dailyReviewRepository.syncWidgetExposures();
         var remoteGoalCompletedDates = <String>{};
-        var studyCount = await dailyReviewRepository.getTodayNewWordCount();
+        var studyCount = 0;
         final user = ref.read(currentUserProvider);
-        if (user != null) {
+        if (user == null) {
+          studyCount = await dailyReviewRepository.getTodayNewWordCount();
+        } else {
           try {
             final wordRepository = ref.read(wordRepositoryProvider);
-            remoteGoalCompletedDates = await wordRepository
-                .fetchGoalCompletedStudyDateKeys(user.id);
-            studyCount =
-                await wordRepository.fetchTodayNewWordCount(user.id);
-          } catch (_) {}
+            remoteGoalCompletedDates =
+                await wordRepository.fetchGoalCompletedStudyDateKeys(user.id);
+            studyCount = await wordRepository.fetchTodayNewWordCount(user.id);
+          } catch (_) {
+            // Don't publish the previous account's local count to the widget.
+            studyCount = 0;
+          }
         }
         await dailyReviewRepository.syncWidgetProgress(
           dailyGoal: profile.dailyGoal,

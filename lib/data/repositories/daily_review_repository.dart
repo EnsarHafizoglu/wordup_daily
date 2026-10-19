@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/daily_word_widget_service.dart';
 import '../../database/database_helper.dart';
@@ -27,6 +27,35 @@ class DailyReviewRepository {
   DailyReviewRepository(this._databaseHelper);
 
   final DatabaseHelper _databaseHelper;
+
+  String? get _userId {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String get _eventsTable =>
+      _userId == null ? 'daily_study_events' : 'account_daily_study_events';
+  String get _exposuresTable =>
+      _userId == null ? 'daily_word_exposures' : 'account_daily_word_exposures';
+  String get _sessionsTable =>
+      _userId == null ? 'daily_quiz_sessions' : 'account_daily_quiz_sessions';
+  String get _memoryCompletionsTable => _userId == null
+      ? 'daily_memory_game_completions'
+      : 'account_daily_memory_game_completions';
+
+  String _scopeWhere(String column) =>
+      _userId == null ? '$column = ?' : 'user_id = ? AND $column = ?';
+
+  List<Object?> _scopeArgs(Object? value) =>
+      _userId == null ? [value] : [_userId, value];
+
+  Map<String, Object?> _scopeRow(Map<String, Object?> values) => {
+        if (_userId != null) 'user_id': _userId,
+        ...values,
+      };
 
   static String dateKey([DateTime? value]) {
     final date = value ?? DateTime.now();
@@ -55,8 +84,12 @@ class DailyReviewRepository {
     await database.transaction((txn) async {
       for (final id in uniqueIds) {
         await txn.insert(
-          'daily_word_exposures',
-          {'exposure_date': today, 'word_id': id, 'first_seen_at': now},
+          _exposuresTable,
+          _scopeRow({
+            'exposure_date': today,
+            'word_id': id,
+            'first_seen_at': now,
+          }),
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
@@ -67,18 +100,18 @@ class DailyReviewRepository {
     final database = await _databaseHelper.db;
     final today = dateKey();
     final rows = await database.rawQuery('''
-      SELECT COUNT(DISTINCT word_id) AS total FROM daily_study_events
-      WHERE study_date = ? AND is_new = 1
-    ''', [today]);
+      SELECT COUNT(DISTINCT word_id) AS total FROM $_eventsTable
+      WHERE ${_userId == null ? '' : 'user_id = ? AND '}study_date = ? AND is_new = 1
+    ''', [..._scopeArgs(today)]);
     return (rows.first['total'] as int?) ?? 0;
   }
 
   Future<int> getTodayStudyWordCount() async {
     final database = await _databaseHelper.db;
     final rows = await database.rawQuery('''
-      SELECT COUNT(DISTINCT word_id) AS total FROM daily_study_events
-      WHERE study_date = ?
-    ''', [dateKey()]);
+      SELECT COUNT(DISTINCT word_id) AS total FROM $_eventsTable
+      WHERE ${_userId == null ? '' : 'user_id = ? AND '}study_date = ?
+    ''', [..._scopeArgs(dateKey())]);
     return (rows.first['total'] as int?) ?? 0;
   }
 
@@ -90,10 +123,10 @@ class DailyReviewRepository {
     final database = await _databaseHelper.db;
     final rows = await database.rawQuery('''
       SELECT study_date, COUNT(DISTINCT word_id) AS new_word_count
-      FROM daily_study_events
-      WHERE is_new = 1
+      FROM $_eventsTable
+      WHERE ${_userId == null ? '' : 'user_id = ? AND '}is_new = 1
       GROUP BY study_date
-    ''');
+    ''', _userId == null ? [] : [_userId]);
     final goalCompletedDateKeys = rows
         .where((row) => (row['new_word_count'] as int? ?? 0) >= dailyGoal)
         .map((row) => row['study_date'] as String? ?? '')
@@ -175,13 +208,13 @@ class DailyReviewRepository {
       }
     }
     await database.insert(
-      'daily_study_events',
-      {
+      _eventsTable,
+      _scopeRow({
         'study_date': dateKey(now),
         'word_id': storedWordId,
         'is_new': isNew ? 1 : 0,
         'studied_at': now.toUtc().toIso8601String(),
-      },
+      }),
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
   }
@@ -192,26 +225,39 @@ class DailyReviewRepository {
   }) async {
     if (oldWordId == newWordId) return;
     final database = await _databaseHelper.db;
+    final eventsTable = _eventsTable;
+    final exposuresTable = _exposuresTable;
+    final userId = _userId;
+    final eventKeyWhere = userId == null
+        ? 'study_date = ? AND word_id = ?'
+        : 'user_id = ? AND study_date = ? AND word_id = ?';
+    final exposureKeyWhere = userId == null
+        ? 'exposure_date = ? AND word_id = ?'
+        : 'user_id = ? AND exposure_date = ? AND word_id = ?';
     await database.transaction((txn) async {
       final oldEvents = await txn.query(
-        'daily_study_events',
-        where: 'word_id = ?',
-        whereArgs: [oldWordId],
+        eventsTable,
+        where: _userId == null ? 'word_id = ?' : 'user_id = ? AND word_id = ?',
+        whereArgs: _userId == null ? [oldWordId] : [_userId, oldWordId],
       );
       for (final event in oldEvents) {
         final studyDate = event['study_date'] as String;
         final existing = await txn.query(
-          'daily_study_events',
-          where: 'study_date = ? AND word_id = ?',
-          whereArgs: [studyDate, newWordId],
+          eventsTable,
+          where: eventKeyWhere,
+          whereArgs: userId == null
+              ? [studyDate, newWordId]
+              : [userId, studyDate, newWordId],
           limit: 1,
         );
         if (existing.isEmpty) {
           await txn.update(
-            'daily_study_events',
+            eventsTable,
             {'word_id': newWordId},
-            where: 'study_date = ? AND word_id = ?',
-            whereArgs: [studyDate, oldWordId],
+            where: eventKeyWhere,
+            whereArgs: userId == null
+                ? [studyDate, oldWordId]
+                : [userId, studyDate, oldWordId],
           );
         } else {
           final existingEvent = existing.first;
@@ -219,7 +265,7 @@ class DailyReviewRepository {
           final existingStudiedAt =
               DateTime.parse(existingEvent['studied_at'] as String);
           await txn.update(
-            'daily_study_events',
+            eventsTable,
             {
               'is_new': (event['is_new'] as int) == 1 ||
                       (existingEvent['is_new'] as int) == 1
@@ -231,42 +277,52 @@ class DailyReviewRepository {
                   .toUtc()
                   .toIso8601String(),
             },
-            where: 'study_date = ? AND word_id = ?',
-            whereArgs: [studyDate, newWordId],
+            where: eventKeyWhere,
+            whereArgs: userId == null
+                ? [studyDate, newWordId]
+                : [userId, studyDate, newWordId],
           );
           await txn.delete(
-            'daily_study_events',
-            where: 'study_date = ? AND word_id = ?',
-            whereArgs: [studyDate, oldWordId],
+            eventsTable,
+            where: eventKeyWhere,
+            whereArgs: userId == null
+                ? [studyDate, oldWordId]
+                : [userId, studyDate, oldWordId],
           );
         }
       }
 
       final oldExposures = await txn.query(
-        'daily_word_exposures',
-        where: 'word_id = ?',
-        whereArgs: [oldWordId],
+        exposuresTable,
+        where: _userId == null ? 'word_id = ?' : 'user_id = ? AND word_id = ?',
+        whereArgs: _userId == null ? [oldWordId] : [_userId, oldWordId],
       );
       for (final exposure in oldExposures) {
         final exposureDate = exposure['exposure_date'] as String;
         final existing = await txn.query(
-          'daily_word_exposures',
-          where: 'exposure_date = ? AND word_id = ?',
-          whereArgs: [exposureDate, newWordId],
+          exposuresTable,
+          where: exposureKeyWhere,
+          whereArgs: userId == null
+              ? [exposureDate, newWordId]
+              : [userId, exposureDate, newWordId],
           limit: 1,
         );
         if (existing.isEmpty) {
           await txn.update(
-            'daily_word_exposures',
+            exposuresTable,
             {'word_id': newWordId},
-            where: 'exposure_date = ? AND word_id = ?',
-            whereArgs: [exposureDate, oldWordId],
+            where: exposureKeyWhere,
+            whereArgs: userId == null
+                ? [exposureDate, oldWordId]
+                : [userId, exposureDate, oldWordId],
           );
         } else {
           await txn.delete(
-            'daily_word_exposures',
-            where: 'exposure_date = ? AND word_id = ?',
-            whereArgs: [exposureDate, oldWordId],
+            exposuresTable,
+            where: exposureKeyWhere,
+            whereArgs: userId == null
+                ? [exposureDate, oldWordId]
+                : [userId, exposureDate, oldWordId],
           );
         }
       }
@@ -281,21 +337,25 @@ class DailyReviewRepository {
     final database = await _databaseHelper.db;
     final now = DateTime.now();
     await database.transaction((txn) async {
-      await txn.insert('matching_game_results', {
-        'completed_at': now.toUtc().toIso8601String(),
-        'correct_pairs': correctPairs,
-        'wrong_attempts': wrongAttempts,
-        'duration_seconds': durationSeconds,
-      });
       await txn.insert(
-        'daily_memory_game_completions',
-        {
+          _userId == null
+              ? 'matching_game_results'
+              : 'account_matching_game_results',
+          _scopeRow({
+            'completed_at': now.toUtc().toIso8601String(),
+            'correct_pairs': correctPairs,
+            'wrong_attempts': wrongAttempts,
+            'duration_seconds': durationSeconds,
+          }));
+      await txn.insert(
+        _memoryCompletionsTable,
+        _scopeRow({
           'game_date': dateKey(now),
           'completed_at': now.toUtc().toIso8601String(),
           'correct_pairs': correctPairs,
           'wrong_attempts': wrongAttempts,
           'duration_seconds': durationSeconds,
-        },
+        }),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     });
@@ -304,10 +364,10 @@ class DailyReviewRepository {
   Future<bool> hasPlayedMemoryGameToday() async {
     final database = await _databaseHelper.db;
     final rows = await database.query(
-      'daily_memory_game_completions',
+      _memoryCompletionsTable,
       columns: ['game_date'],
-      where: 'game_date = ?',
-      whereArgs: [dateKey()],
+      where: _scopeWhere('game_date'),
+      whereArgs: _scopeArgs(dateKey()),
       limit: 1,
     );
     return rows.isNotEmpty;
@@ -317,18 +377,20 @@ class DailyReviewRepository {
     final database = await _databaseHelper.db;
     final rows = await database.rawQuery('''
       SELECT DISTINCT w.*, 'Genel' AS category_name
-      FROM daily_study_events e
+      FROM $_eventsTable e
       JOIN words w ON w.id = e.word_id
-      WHERE e.study_date = ?
+      WHERE ${_userId == null ? '' : 'e.user_id = ? AND '}e.study_date = ?
       ORDER BY e.studied_at ASC
-    ''', [dateKey()]);
+    ''', _scopeArgs(dateKey()));
     return rows.map(VocabularyWord.fromMap).toList();
   }
 
   Future<Set<String>> getSeenWordIds() async {
     final database = await _databaseHelper.db;
     final rows = await database.rawQuery(
-      'SELECT DISTINCT word_id FROM daily_word_exposures',
+      'SELECT DISTINCT word_id FROM $_exposuresTable'
+      '${_userId == null ? '' : ' WHERE user_id = ?'}',
+      _userId == null ? [] : [_userId],
     );
     return rows.map((row) => row['word_id'] as String).toSet();
   }
@@ -337,10 +399,13 @@ class DailyReviewRepository {
     final database = await _databaseHelper.db;
     final today = dateKey();
     final rows = await database.rawQuery('''
-      SELECT word_id FROM daily_word_exposures WHERE exposure_date = ?
+      SELECT word_id FROM $_exposuresTable WHERE ${_userId == null ? '' : 'user_id = ? AND '}exposure_date = ?
       UNION
-      SELECT word_id FROM daily_study_events WHERE study_date = ?
-    ''', [today, today]);
+      SELECT word_id FROM $_eventsTable WHERE ${_userId == null ? '' : 'user_id = ? AND '}study_date = ?
+    ''', [
+      ..._scopeArgs(today),
+      ..._scopeArgs(today),
+    ]);
     return rows.map((row) => row['word_id'] as String).toSet();
   }
 
@@ -368,8 +433,10 @@ class DailyReviewRepository {
   Future<Map<String, dynamic>?> latestUnfinishedSession() async {
     final database = await _databaseHelper.db;
     final rows = await database.query(
-      'daily_quiz_sessions',
-      where: "status = 'in_progress'",
+      _sessionsTable,
+      where:
+          "${_userId == null ? '' : 'user_id = ? AND '}status = 'in_progress'",
+      whereArgs: _userId == null ? null : [_userId],
       orderBy: 'quiz_date DESC',
       limit: 1,
     );
@@ -379,9 +446,9 @@ class DailyReviewRepository {
   Future<Map<String, dynamic>?> getTodaySession() async {
     final database = await _databaseHelper.db;
     final rows = await database.query(
-      'daily_quiz_sessions',
-      where: 'quiz_date = ?',
-      whereArgs: [dateKey()],
+      _sessionsTable,
+      where: _scopeWhere('quiz_date'),
+      whereArgs: _scopeArgs(dateKey()),
       limit: 1,
     );
     return rows.isEmpty ? null : _decodeSession(rows.first);
@@ -393,6 +460,7 @@ class DailyReviewRepository {
     final database = await _databaseHelper.db;
     final now = DateTime.now().toUtc().toIso8601String();
     final row = <String, Object?>{
+      if (_userId != null) 'user_id': _userId,
       'quiz_date': dateKey(),
       'word_ids_json': jsonEncode(words.map((word) => word.id).toList()),
       'answers_json': '{}',
@@ -402,7 +470,7 @@ class DailyReviewRepository {
       'updated_at': now,
     };
     await database.insert(
-      'daily_quiz_sessions',
+      _sessionsTable,
       row,
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -412,7 +480,7 @@ class DailyReviewRepository {
   Future<void> saveSession(Map<String, dynamic> session) async {
     final database = await _databaseHelper.db;
     await database.update(
-      'daily_quiz_sessions',
+      _sessionsTable,
       {
         'answers_json': jsonEncode(session['answers']),
         'current_index': session['current_index'],
@@ -420,8 +488,8 @@ class DailyReviewRepository {
         'status': session['status'],
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       },
-      where: 'quiz_date = ?',
-      whereArgs: [session['quiz_date']],
+      where: _scopeWhere('quiz_date'),
+      whereArgs: _scopeArgs(session['quiz_date']),
     );
   }
 

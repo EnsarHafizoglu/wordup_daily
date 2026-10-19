@@ -93,6 +93,37 @@ class DailyWordWidgetService {
     await _refreshWidgets();
   }
 
+  static Future<void> resetAccountState() async {
+    await _prepare();
+    const emptyLists = [
+      'widget_seen_word_ids',
+      'widget_recent_ids',
+      'widget_shown_today',
+      'widget_new_shown_today',
+      'widget_selection_order',
+    ];
+    for (final key in emptyLists) {
+      await HomeWidget.saveWidgetData<String>(key, '[]');
+    }
+    const emptyValues = [
+      'widget_shown_date',
+      'widget_new_shown_date',
+      'widget_current_word_id',
+      'widget_selected_at',
+      'widget_next_change_at',
+      'widget_study_date',
+      'widget_streak_last_study_date',
+    ];
+    for (final key in emptyValues) {
+      await HomeWidget.saveWidgetData<String>(key, '');
+    }
+    await HomeWidget.saveWidgetData<int>('widget_study_count', 0);
+    await HomeWidget.saveWidgetData<int>('widget_streak_count', 0);
+    await HomeWidget.saveWidgetData<bool>('widget_recall_revealed', false);
+    await HomeWidget.saveWidgetData<bool>('widget_surprise_revealed', false);
+    await _refreshWidgets();
+  }
+
   static Future<void> mergeSeenWordIds(Set<String> ids) async {
     await _prepare();
     final seen = _stringList(

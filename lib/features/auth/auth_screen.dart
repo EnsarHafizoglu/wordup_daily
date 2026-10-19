@@ -6,9 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
+import '../../core/services/daily_word_widget_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/repositories/daily_review_repository.dart';
-import '../../data/repositories/vocabulary_repository.dart';
+import '../../data/models/user_profile.dart';
 import '../../database/database_helper.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -129,6 +130,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           });
           return;
         }
+        final user = response.user;
+        if (user != null) await _restoreSignedInAccount(user.id);
       }
 
       final prefs = await SharedPreferences.getInstance();
@@ -150,15 +153,27 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Future<void> _restoreSignedInAccount(String userId) async {
     final prefs = await SharedPreferences.getInstance();
+    final previousAccountId = prefs.getString('active_data_account_id');
+    if (previousAccountId != userId) {
+      try {
+        await DailyWordWidgetService.resetAccountState();
+      } catch (_) {
+        // Widget storage is optional and must not prevent account sign-in.
+      }
+      await prefs.setString('active_data_account_id', userId);
+    }
     await prefs.setBool('welcome_completed', true);
     ref.read(welcomeCompletedProvider.notifier).state = true;
 
     final authRepo = ref.read(authRepositoryProvider);
-    final profile = await authRepo.fetchProfile(userId);
-    if (profile != null) {
-      await prefs.setInt('daily_goal', profile.dailyGoal);
-      await prefs.setString('user_level', profile.level);
+    UserProfile? profile;
+    try {
+      profile = await authRepo.fetchProfile(userId);
+    } catch (_) {
+      // Keep account sign-in available if profile lookup is temporarily down.
     }
+    await prefs.setInt('daily_goal', profile?.dailyGoal ?? 10);
+    await prefs.setString('user_level', profile?.level ?? 'A1');
 
     var remoteProgress = <String, Map<String, dynamic>>{};
     try {
@@ -173,12 +188,26 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       // Keep login available if progress cannot be restored while offline.
     }
 
+    try {
+      final vocabulary = ref.read(vocabularyRepositoryProvider);
+      final words = await vocabulary.getWords();
+      final progress = await vocabulary.getLocalProgress();
+      await DailyWordWidgetService.refreshCatalog(
+        words,
+        progress: progress,
+        level: profile?.level ?? 'A1',
+        dailyGoal: profile?.dailyGoal ?? 10,
+      );
+    } catch (_) {
+      // Widget catalog refresh is best-effort; account data remains available.
+    }
+
     final accountCreatedAt = profile?.createdAt.toLocal();
-    final isRecentUnusedAccount =
-        accountCreatedAt != null &&
+    final isRecentUnusedAccount = profile == null ||
+        (accountCreatedAt != null &&
             DateTime.now().difference(accountCreatedAt) <
                 const Duration(days: 1) &&
-            remoteProgress.isEmpty;
+            remoteProgress.isEmpty);
     final setupComplete = !isRecentUnusedAccount;
     await prefs.setBool('learning_plan_done', setupComplete);
     await prefs.setBool('onboarding_done', setupComplete);
@@ -573,8 +602,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 decoration: BoxDecoration(
                   color: AppTheme.teal.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: AppTheme.teal.withValues(alpha: 0.3)),
+                  border:
+                      Border.all(color: AppTheme.teal.withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   children: [
@@ -584,8 +613,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     Expanded(
                       child: Text(
                         _successMessage!,
-                        style: const TextStyle(
-                            color: AppTheme.teal, fontSize: 13),
+                        style:
+                            const TextStyle(color: AppTheme.teal, fontSize: 13),
                       ),
                     ),
                   ],
