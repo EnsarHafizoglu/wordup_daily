@@ -6,15 +6,22 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../database/database_helper.dart';
 import 'daily_review_repository.dart';
+import 'word_repository.dart';
 import '../models/vocabulary_word.dart';
 
 class VocabularyRepository {
+  static Future<void>? _sharedInitialization;
+
   final DatabaseHelper _databaseHelper;
   final SupabaseClient? _client;
+  final Map<String, Future<List<Map<String, dynamic>>>> _remoteWordRows = {};
+  bool _localCatalogSynced = false;
 
   VocabularyRepository(this._databaseHelper, [this._client]);
 
-  Future<void> initialize() async {
+  Future<void> initialize() => _sharedInitialization ??= _initializeCatalog();
+
+  Future<void> _initializeCatalog() async {
     final database = await _databaseHelper.db;
     final seed = jsonDecode(
       await rootBundle.loadString('assets/initial_words.json'),
@@ -75,22 +82,23 @@ class VocabularyRepository {
     bool unseenOnly = false,
     bool dueOnly = false,
   }) async {
+    await initialize();
     final exposedIds =
         (unseenOnly || dueOnly) ? await getExposedWordIds() : <String>{};
     if (_client != null) {
       try {
-        final rows = <Map<String, dynamic>>[];
-        const pageSize = 500;
-        for (var offset = 0;; offset += pageSize) {
-          var query = _client.from('words').select('*, categories(name)');
-          if (categoryId != null) query = query.eq('category_id', categoryId);
-          if (level != null) query = query.eq('level', level);
-          final page = await query
-              .eq('is_active', true)
-              .order('word', ascending: !descending)
-              .range(offset, offset + pageSize - 1);
-          rows.addAll((page as List).cast<Map<String, dynamic>>());
-          if (page.length < pageSize) break;
+        final rows = await _fetchRemoteWordRows(
+          categoryId: categoryId,
+          level: level,
+          descending: descending,
+        );
+        if (!_localCatalogSynced) {
+          final catalogRows = await _fetchRemoteWordRows(descending: false);
+          final catalogWords = catalogRows
+              .map((row) => _fromRemote(row, false))
+              .toList();
+          await _syncRemoteWordsToLocal(catalogWords);
+          _localCatalogSynced = true;
         }
 
         final userId = _client.auth.currentUser?.id;
@@ -104,26 +112,15 @@ class VocabularyRepository {
           progressRows
               .addAll((await progressQuery) as List<Map<String, dynamic>>);
         }
-        final localProgress = (unseenOnly || dueOnly)
+        final localProgress = userId == null && (unseenOnly || dueOnly)
             ? await getLocalProgress()
             : const <String, Map<String, dynamic>>{};
         final latestProgress = <String, Map<String, dynamic>>{
           for (final row in progressRows) row['word_id'] as String: row,
         };
-        for (final entry in localProgress.entries) {
-          final remote = latestProgress[entry.key];
-          final localReviewedAt = DateTime.tryParse(
-              entry.value['last_reviewed_at'] as String? ?? '');
-          final remoteReviewedAt =
-              DateTime.tryParse(remote?['last_reviewed_at'] as String? ?? '');
-          if (remote == null ||
-              (localReviewedAt != null &&
-                  (remoteReviewedAt == null ||
-                      localReviewedAt.isAfter(remoteReviewedAt)))) {
-            latestProgress[entry.key] = entry.value;
-          }
-        }
-        final seenIds = {...latestProgress.keys, ...exposedIds};
+        final seenIds = userId == null
+            ? {...latestProgress.keys, ...exposedIds}
+            : latestProgress.keys.toSet();
         final now = DateTime.now().toUtc();
         final dueIds = latestProgress.entries
             .where((entry) {
@@ -151,9 +148,7 @@ class VocabularyRepository {
                 ))
             .where((word) =>
                 (!unseenOnly ||
-                    (userId == null
-                        ? !localProgress.containsKey(word.id)
-                        : !seenIds.contains(word.id))) &&
+                    !seenIds.contains(word.id)) &&
                 (!dueOnly ||
                     (userId == null
                         ? _isDue(localProgress[word.id], now)
@@ -206,70 +201,138 @@ class VocabularyRepository {
         .toList();
   }
 
+  Future<void> _syncRemoteWordsToLocal(List<VocabularyWord> words) async {
+    await _writeRemoteWordsToLocal(words);
+  }
+
+  Future<void> _writeRemoteWordsToLocal(List<VocabularyWord> words) async {
+    final database = await _databaseHelper.db;
+    await database.transaction((txn) async {
+      final categoryRows =
+          await txn.query('categories', columns: ['id', 'name']);
+      final categoryIdByName = {
+        for (final row in categoryRows)
+          (row['name'] as String).trim().toLowerCase(): row['id'] as String,
+      };
+      final wordRows = await txn.query('words', columns: ['word']);
+      final knownWords = wordRows
+          .map((row) => (row['word'] as String).trim().toLowerCase())
+          .toSet();
+
+      for (final word in words) {
+        final normalizedWord = word.word.trim().toLowerCase();
+        if (knownWords.contains(normalizedWord)) continue;
+
+        final normalizedCategory = word.categoryName.trim().toLowerCase();
+        var categoryId = categoryIdByName[normalizedCategory];
+        if (categoryId == null) {
+          categoryId = 'remote_${word.categoryId}';
+          await txn.insert(
+            'categories',
+            {
+              'id': categoryId,
+              'name': word.categoryName,
+              'created_at': DateTime.now().toUtc().toIso8601String(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+          categoryIdByName[normalizedCategory] = categoryId;
+        }
+
+        await txn.insert(
+          'words',
+          {
+            'id': word.id,
+            'word': word.word,
+            'meaning_tr': word.meaningTr,
+            'example_en': word.exampleEn,
+            'example_tr': word.exampleTr,
+            'pronunciation': word.pronunciation,
+            'part_of_speech': word.partOfSpeech,
+            'category_id': categoryId,
+            'level': word.level,
+            'is_favorite': 0,
+            'created_at': word.createdAt.toUtc().toIso8601String(),
+            'updated_at': word.updatedAt.toUtc().toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        knownWords.add(normalizedWord);
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchRemoteWordRows({
+    String? categoryId,
+    String? level,
+    required bool descending,
+  }) async {
+    final key = '${categoryId ?? '*'}|${level ?? '*'}|$descending';
+    final existing = _remoteWordRows[key];
+    if (existing != null) return existing;
+
+    final request = () async {
+      final rows = <Map<String, dynamic>>[];
+      const pageSize = 500;
+      for (var offset = 0;; offset += pageSize) {
+        var query = _client!.from('words').select('*, categories(name)');
+        if (categoryId != null) query = query.eq('category_id', categoryId);
+        if (level != null) query = query.eq('level', level);
+        final page = await query
+            .eq('is_active', true)
+            .order('word', ascending: !descending)
+            .range(offset, offset + pageSize - 1);
+        rows.addAll((page as List).cast<Map<String, dynamic>>());
+        if (page.length < pageSize) break;
+      }
+      return rows;
+    }();
+    _remoteWordRows[key] = request;
+    try {
+      return await request;
+    } catch (_) {
+      _remoteWordRows.remove(key);
+      rethrow;
+    }
+  }
+
   Future<List<VocabularyWord>> getWordsForGroup(
     String group, {
     String search = '',
   }) async {
     await DailyReviewRepository(_databaseHelper).syncWidgetExposures();
     final words = await getWords(search: search);
-    final localProgress = await getLocalProgress();
-    final progress = <String, Map<String, dynamic>>{
-      for (final entry in localProgress.entries) entry.key: entry.value,
-    };
     final userId = _client?.auth.currentUser?.id;
-    if (userId != null) {
-      try {
-        final rows = await _client!
-            .from('user_word_progress')
-            .select('word_id,status,last_reviewed_at,next_review_at')
-            .eq('user_id', userId);
-        for (final row in rows as List) {
-          final remote = Map<String, dynamic>.from(row as Map);
-          final id = remote['word_id'] as String;
-          final local = progress[id];
-          final localAt = DateTime.tryParse(
-            local?['last_reviewed_at'] as String? ?? '',
-          );
-          final remoteAt = DateTime.tryParse(
-            remote['last_reviewed_at'] as String? ?? '',
-          );
-          if (local == null ||
-              (remoteAt != null &&
-                  (localAt == null || remoteAt.isAfter(localAt)))) {
-            progress[id] = remote;
-          }
-        }
-      } catch (_) {
-        // Keep the saved device progress available when Supabase is offline.
-      }
-    }
-
-    final database = await _databaseHelper.db;
-    final seenIds = await getExposedWordIds();
-    final today = DateTime.now();
-    final date = '${today.year.toString().padLeft(4, '0')}-'
-        '${today.month.toString().padLeft(2, '0')}-'
-        '${today.day.toString().padLeft(2, '0')}';
-    final todayRows = await database.query(
-      'daily_word_exposures',
-      columns: ['word_id'],
-      where: 'exposure_date = ?',
-      whereArgs: [date],
-    );
-    final todayIds = todayRows.map((row) => row['word_id'] as String).toSet();
+    final progress = await _getCurrentAccountProgress();
+    final seenIds = userId == null ? await getExposedWordIds() : <String>{};
+    final todayIds = userId == null
+        ? await DailyReviewRepository(_databaseHelper).getTodaySeenWordIds()
+        : progress.entries
+            .where((entry) {
+              final reviewedAt = DateTime.tryParse(
+                entry.value['last_reviewed_at'] as String? ?? '',
+              );
+              return reviewedAt != null &&
+                  DailyReviewRepository.dateKey(reviewedAt.toLocal()) ==
+                      DailyReviewRepository.dateKey();
+            })
+            .map((entry) => entry.key)
+            .toSet();
     final now = DateTime.now().toUtc();
 
     return words.where((word) {
       final row = progress[word.id];
       final status = row?['status'] as String? ?? 'new';
-      final seen = seenIds.contains(word.id) || row != null;
+      final seen = userId == null
+          ? seenIds.contains(word.id) || row != null
+          : row != null;
       final dueAt =
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
       return switch (group) {
         'daily' => todayIds.contains(word.id),
-        'review' => status == 'review' || due || (seen && status == 'new'),
-        'learned' => (status == 'learning' || status == 'mastered') && !due,
+        'review' => status == 'review' || due,
+        'learned' || 'all' => status == 'learning' || status == 'mastered',
         'new' => !seen,
         _ => true,
       };
@@ -279,67 +342,63 @@ class VocabularyRepository {
   Future<Map<String, int>> getWordGroupCounts() async {
     await DailyReviewRepository(_databaseHelper).syncWidgetExposures();
     final words = await getWords();
-    final progress = await getLocalProgress();
     final userId = _client?.auth.currentUser?.id;
-    if (userId != null) {
-      try {
-        final rows = await _client!
-            .from('user_word_progress')
-            .select('word_id,status,last_reviewed_at,next_review_at')
-            .eq('user_id', userId);
-        for (final row in rows as List) {
-          final remote = Map<String, dynamic>.from(row as Map);
-          final id = remote['word_id'] as String;
-          final localAt = DateTime.tryParse(
-            progress[id]?['last_reviewed_at'] as String? ?? '',
-          );
-          final remoteAt = DateTime.tryParse(
-            remote['last_reviewed_at'] as String? ?? '',
-          );
-          if (!progress.containsKey(id) ||
-              (remoteAt != null &&
-                  (localAt == null || remoteAt.isAfter(localAt)))) {
-            progress[id] = remote;
-          }
-        }
-      } catch (_) {
-        // Device progress remains available when Supabase is offline.
-      }
-    }
-
-    final database = await _databaseHelper.db;
-    final seenIds = await getExposedWordIds();
-    final today = DateTime.now();
-    final todayKey = '${today.year.toString().padLeft(4, '0')}-'
-        '${today.month.toString().padLeft(2, '0')}-'
-        '${today.day.toString().padLeft(2, '0')}';
-    final todayRows = await database.query(
-      'daily_word_exposures',
-      columns: ['word_id'],
-      where: 'exposure_date = ?',
-      whereArgs: [todayKey],
-    );
-    final todayIds = todayRows.map((row) => row['word_id'] as String).toSet();
+    final progress = await _getCurrentAccountProgress();
+    final seenIds = userId == null ? await getExposedWordIds() : <String>{};
+    final todayIds = userId == null
+        ? await DailyReviewRepository(_databaseHelper).getTodaySeenWordIds()
+        : progress.entries
+            .where((entry) {
+              final reviewedAt = DateTime.tryParse(
+                entry.value['last_reviewed_at'] as String? ?? '',
+              );
+              return reviewedAt != null &&
+                  DailyReviewRepository.dateKey(reviewedAt.toLocal()) ==
+                      DailyReviewRepository.dateKey();
+            })
+            .map((entry) => entry.key)
+            .toSet();
     final now = DateTime.now().toUtc();
     final counts = {'daily': 0, 'review': 0, 'learned': 0, 'new': 0};
 
     for (final word in words) {
       final row = progress[word.id];
       final status = row?['status'] as String? ?? 'new';
-      final seen = seenIds.contains(word.id) || row != null;
+      final seen = userId == null
+          ? seenIds.contains(word.id) || row != null
+          : row != null;
       final dueAt =
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
       if (todayIds.contains(word.id)) counts['daily'] = counts['daily']! + 1;
-      if (status == 'review' || due || (seen && status == 'new')) {
+      if (status == 'review' || due) {
         counts['review'] = counts['review']! + 1;
       }
-      if ((status == 'learning' || status == 'mastered') && !due) {
+      if (status == 'learning' || status == 'mastered') {
         counts['learned'] = counts['learned']! + 1;
       }
       if (!seen) counts['new'] = counts['new']! + 1;
     }
     return counts;
+  }
+
+  Future<Map<String, Map<String, dynamic>>> _getCurrentAccountProgress() async {
+    final userId = _client?.auth.currentUser?.id;
+    if (userId == null) return getLocalProgress();
+    try {
+      final rows = await _client!
+          .from('user_word_progress')
+          .select('word_id,status,last_reviewed_at,next_review_at')
+          .eq('user_id', userId);
+      return {
+        for (final row in rows as List)
+          (row as Map<String, dynamic>)['word_id'] as String:
+              Map<String, dynamic>.from(row),
+      };
+    } catch (_) {
+      // Preserve offline access when the account's progress cannot be fetched.
+      return getLocalProgress();
+    }
   }
 
   Future<Set<String>> getExposedWordIds() async {
@@ -393,6 +452,86 @@ class VocabularyRepository {
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  Future<void> restoreAccountProgress({
+    required String userId,
+    required WordRepository wordRepository,
+    required DailyReviewRepository dailyReviewRepository,
+  }) async {
+    await initialize();
+    final remoteProgress = await wordRepository.fetchProgressMap(userId);
+    if (remoteProgress.isEmpty) return;
+
+    final localProgress = await getLocalProgress();
+    final database = await _databaseHelper.db;
+    if (_client != null) {
+      try {
+        await getWords();
+      } catch (_) {
+        // Remote catalog additions are optional; the bundled catalog remains usable.
+      }
+    }
+    final wordRows = await database.query('words', columns: ['id', 'word']);
+    final localWordIdByText = {
+      for (final row in wordRows)
+        (row['word'] as String).trim().toLowerCase(): row['id'] as String,
+    };
+
+    for (final entry in remoteProgress.entries) {
+      final remote = entry.value;
+      final remoteWord = remote['words'];
+      final remoteWordText = remoteWord is Map
+          ? remoteWord['word'] as String?
+          : null;
+      final wordId = localWordIdByText[remoteWordText?.trim().toLowerCase()] ??
+          (localWordIdByText.values.contains(entry.key) ? entry.key : null);
+      if (wordId == null) continue;
+      await dailyReviewRepository.remapStudyEventWordId(
+        oldWordId: entry.key,
+        newWordId: wordId,
+      );
+      final local = localProgress[wordId];
+      final remoteReviewedAt = DateTime.tryParse(
+        remote['last_reviewed_at'] as String? ?? '',
+      );
+      final localReviewedAt = DateTime.tryParse(
+        local?['last_reviewed_at'] as String? ?? '',
+      );
+      final remoteIsNewer = local == null ||
+          (remoteReviewedAt != null &&
+              (localReviewedAt == null ||
+                  remoteReviewedAt.isAfter(localReviewedAt)));
+
+      if (remoteIsNewer) {
+        await saveLocalProgress(
+          wordId: wordId,
+          status: remote['status'] as String? ?? 'new',
+          correctCount: (remote['correct_count'] as num?)?.toInt() ?? 0,
+          incorrectCount: (remote['incorrect_count'] as num?)?.toInt() ?? 0,
+          lastReviewedAt: remoteReviewedAt ?? DateTime.now().toUtc(),
+          nextReviewAt: DateTime.tryParse(
+                remote['next_review_at'] as String? ?? '',
+              ) ??
+              DateTime.now().toUtc(),
+          intervalDays: (remote['interval_days'] as num?)?.toInt() ?? 0,
+          easeFactor: (remote['ease_factor'] as num?)?.toDouble() ?? 2.5,
+          reviewStreak: (remote['review_streak'] as num?)?.toInt() ?? 0,
+        );
+      }
+
+      final latestReviewedAt = remoteIsNewer
+          ? remoteReviewedAt
+          : localReviewedAt ?? remoteReviewedAt;
+      if (latestReviewedAt != null &&
+          localWordIdByText.values.contains(wordId)) {
+        await dailyReviewRepository.recordStudyEvent(
+          wordId: wordId,
+          isNew: false,
+          at: latestReviewedAt.toLocal(),
+        );
+      }
+    }
   }
 
   Future<VocabularyWord?> getWord(String id) async {

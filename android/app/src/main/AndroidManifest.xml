@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="WordUp Daily"
         android:name="${applicationName}"
@@ -66,6 +68,16 @@
         <receiver
             android:name=".widget.WordUpWidgetActionReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".DailyMemoryGameReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".DailyMemoryGameBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

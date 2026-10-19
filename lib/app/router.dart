@@ -24,6 +24,34 @@ final widgetSetupCompletedProvider = StateProvider<bool>((ref) => false);
 final learningPlanCompletedProvider = StateProvider<bool>((ref) => true);
 final welcomeCompletedProvider = StateProvider<bool>((ref) => false);
 
+CustomTransitionPage<void> _shortTransitionPage({
+  required GoRouterState state,
+  required Widget child,
+}) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: const Duration(milliseconds: 140),
+      reverseTransitionDuration: const Duration(milliseconds: 110),
+      child: child,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.012),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+
 final routerProvider = Provider<GoRouter>((ref) {
   final refreshListenable = _RouterRefreshListenable();
   ref.listen(authStateProvider, (_, __) => refreshListenable.refresh());
@@ -53,6 +81,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final onboardingCompleted = ref.read(onboardingCompletedProvider);
       final widgetSetupCompleted = ref.read(widgetSetupCompletedProvider);
       final learningPlanCompleted = ref.read(learningPlanCompletedProvider);
+      final welcomeCompleted = ref.read(welcomeCompletedProvider);
       final isLoading = authState.isLoading;
       if (isLoading) return null;
 
@@ -79,10 +108,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/home';
       }
 
+      if (!isAuthenticated && isWelcomeRoute && welcomeCompleted) {
+        return '/login';
+      }
+
       // Uygulama açılışında tanıtımı göster; giriş/kayıt rotaları tanıtımdan
       // sonraki kullanıcı seçimi olduğu için doğrudan erişilebilir kalır.
       if (!isAuthenticated && !isAuthRoute && !isWelcomeRoute) {
-        return '/welcome';
+        return welcomeCompleted ? '/login' : '/welcome';
       }
 
       // 2. Giriş yapılmış + auth sayfasındaysa
@@ -123,71 +156,100 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/welcome',
         name: 'welcome',
-        builder: (context, state) => const WelcomeScreen(),
+        pageBuilder: (context, state) =>
+            _shortTransitionPage(state: state, child: const WelcomeScreen()),
       ),
       GoRoute(
         path: '/auth',
         name: 'auth',
-        builder: (context, state) => const AuthScreen(),
+        pageBuilder: (context, state) =>
+            _shortTransitionPage(state: state, child: const AuthScreen()),
       ),
       GoRoute(
         path: '/login',
         name: 'login',
-        builder: (context, state) => const AuthScreen(startWithLogin: true),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const AuthScreen(startWithLogin: true),
+        ),
       ),
       GoRoute(
         path: '/register',
         name: 'register',
-        builder: (context, state) => const AuthScreen(startWithLogin: false),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const AuthScreen(startWithLogin: false),
+        ),
       ),
       GoRoute(
         path: '/learning-plan',
         name: 'learning-plan',
-        builder: (context, state) => const LearningPlanScreen(),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const LearningPlanScreen(),
+        ),
       ),
       // İlk açılış seviye seçimi
       GoRoute(
         path: '/level-selection',
         name: 'level-selection',
-        builder: (context, state) => const LevelSelectionScreen(),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const LevelSelectionScreen(),
+        ),
       ),
       // Profil'den seviye değiştirme
       GoRoute(
         path: '/level-selection/edit',
         name: 'level-selection-edit',
-        builder: (context, state) =>
-            const LevelSelectionScreen(isEditing: true),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const LevelSelectionScreen(isEditing: true),
+        ),
       ),
       GoRoute(
         path: '/widget-onboarding',
         name: 'widget-onboarding',
-        builder: (context, state) => WidgetSetupScreen(
-          fromSettings: state.uri.queryParameters['from'] == 'settings',
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: WidgetSetupScreen(
+            fromSettings: state.uri.queryParameters['from'] == 'settings',
+          ),
         ),
       ),
       GoRoute(
         path: '/widget-audio',
         name: 'widget-audio',
-        builder: (context, state) => WidgetAudioScreen(
-          word: state.uri.queryParameters['word'] ?? '',
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: WidgetAudioScreen(
+            word: state.uri.queryParameters['word'] ?? '',
+          ),
         ),
       ),
       GoRoute(
         path: '/widget-next',
         name: 'widget-next',
-        builder: (context, state) => const WidgetActionScreen(),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const WidgetActionScreen(),
+        ),
       ),
       GoRoute(
         path: '/widget-recall',
         name: 'widget-recall',
-        builder: (context, state) =>
-            const WidgetActionScreen(toggleRecall: true),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const WidgetActionScreen(toggleRecall: true),
+        ),
       ),
       GoRoute(
         path: '/widget-surprise',
         name: 'widget-surprise',
-        builder: (context, state) =>
-            const WidgetActionScreen(surpriseAction: 'reveal'),
+        pageBuilder: (context, state) => _shortTransitionPage(
+          state: state,
+          child: const WidgetActionScreen(surpriseAction: 'reveal'),
+        ),
       ),
       ShellRoute(
         builder: (context, state, child) => MainShell(
@@ -198,31 +260,45 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/home',
             name: 'home',
-            builder: (context, state) => const HomeScreen(),
+            pageBuilder: (context, state) =>
+                _shortTransitionPage(state: state, child: const HomeScreen()),
           ),
           GoRoute(
             path: '/words',
             name: 'words',
-            builder: (context, state) => VocabularyScreen(
-              initialGroup: state.uri.queryParameters['group'] ?? 'daily',
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: VocabularyScreen(
+                initialGroup: state.uri.queryParameters['group'] ?? 'daily',
+              ),
             ),
           ),
           GoRoute(
             path: '/learn',
             name: 'learn',
-            builder: (context, state) => LearningScreen(
-              initialWordId: state.uri.queryParameters['wordId'],
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: LearningScreen(
+                initialWordId: state.uri.queryParameters['wordId'],
+                startInReview: state.uri.queryParameters['mode'] == 'review',
+              ),
             ),
           ),
           GoRoute(
             path: '/evening-test',
             name: 'evening-test',
-            builder: (context, state) => const EveningTestScreen(),
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: const EveningTestScreen(),
+            ),
           ),
           GoRoute(
             path: '/profile',
             name: 'profile',
-            builder: (context, state) => const ProfileScreen(),
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: const ProfileScreen(),
+            ),
           ),
         ],
       ),

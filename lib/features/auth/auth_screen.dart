@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/repositories/daily_review_repository.dart';
+import '../../data/repositories/vocabulary_repository.dart';
+import '../../database/database_helper.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key, this.startWithLogin = true});
@@ -27,6 +30,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
+  String? _successMessage;
   int _registrationStep = 0;
   String _learningPurpose = 'Günlük konuşma';
   int _dailyGoal = 10;
@@ -81,18 +85,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _successMessage = null;
     });
 
     try {
       final authRepo = ref.read(authRepositoryProvider);
 
       if (_isLogin) {
-        await authRepo.signInWithEmail(
+        final response = await authRepo.signInWithEmail(
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
+        final user = response.user;
+        if (user != null) await _restoreSignedInAccount(user.id);
       } else {
-        await authRepo.signUpWithEmail(
+        final response = await authRepo.signUpWithEmail(
           email: _emailController.text.trim(),
           password: _passwordController.text,
           displayName: _nameController.text.trim().isEmpty
@@ -104,19 +111,34 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         await prefs.setInt('daily_goal', _dailyGoal);
         await prefs.setString(
             'theme_mode', _darkThemeSelected ? 'dark' : 'light');
-        await prefs.setBool('learning_plan_done', true);
+        await prefs.setBool('learning_plan_done', false);
         await prefs.setBool('onboarding_done', false);
         await prefs.setBool('widget_setup_done', false);
-        ref.read(learningPlanCompletedProvider.notifier).state = true;
+        await prefs.setBool('welcome_completed', true);
+        ref.read(welcomeCompletedProvider.notifier).state = true;
+        ref.read(learningPlanCompletedProvider.notifier).state = false;
         ref.read(onboardingCompletedProvider.notifier).state = false;
         ref.read(widgetSetupCompletedProvider.notifier).state = false;
+
+        if (response.session == null) {
+          setState(() {
+            _isLogin = true;
+            _registrationStep = 3;
+            _successMessage =
+                'Hesabın oluşturuldu. Devam etmek için e-posta adresine gönderilen doğrulama bağlantısını aç, ardından giriş yap.';
+          });
+          return;
+        }
       }
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('welcome_completed', true);
       ref.read(welcomeCompletedProvider.notifier).state = true;
 
-      if (mounted) context.go(_isLogin ? '/home' : '/level-selection');
+      if (mounted) {
+        final setupComplete = ref.read(learningPlanCompletedProvider);
+        context.go(setupComplete ? '/home' : '/learning-plan');
+      }
     } catch (e) {
       setState(() {
         _errorMessage = _parseError(e.toString());
@@ -126,17 +148,73 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
+  Future<void> _restoreSignedInAccount(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('welcome_completed', true);
+    ref.read(welcomeCompletedProvider.notifier).state = true;
+
+    final authRepo = ref.read(authRepositoryProvider);
+    final profile = await authRepo.fetchProfile(userId);
+    if (profile != null) {
+      await prefs.setInt('daily_goal', profile.dailyGoal);
+      await prefs.setString('user_level', profile.level);
+    }
+
+    var remoteProgress = <String, Map<String, dynamic>>{};
+    try {
+      final words = ref.read(wordRepositoryProvider);
+      remoteProgress = await words.fetchProgressMap(userId);
+      await ref.read(vocabularyRepositoryProvider).restoreAccountProgress(
+            userId: userId,
+            wordRepository: words,
+            dailyReviewRepository: DailyReviewRepository(DatabaseHelper()),
+          );
+    } catch (_) {
+      // Keep login available if progress cannot be restored while offline.
+    }
+
+    final accountCreatedAt = profile?.createdAt.toLocal();
+    final isRecentUnusedAccount =
+        accountCreatedAt != null &&
+            DateTime.now().difference(accountCreatedAt) <
+                const Duration(days: 1) &&
+            remoteProgress.isEmpty;
+    final setupComplete = !isRecentUnusedAccount;
+    await prefs.setBool('learning_plan_done', setupComplete);
+    await prefs.setBool('onboarding_done', setupComplete);
+    await prefs.setBool('widget_setup_done', setupComplete);
+    ref.read(learningPlanCompletedProvider.notifier).state = setupComplete;
+    ref.read(onboardingCompletedProvider.notifier).state = setupComplete;
+    ref.read(widgetSetupCompletedProvider.notifier).state = setupComplete;
+    ref.invalidate(userProfileProvider);
+    ref.invalidate(userStatsProvider);
+    ref.invalidate(wordGroupCountsProvider);
+    ref.invalidate(todayStudyCountProvider);
+    ref.invalidate(dailyStudyStreakProvider);
+  }
+
   String _parseError(String error) {
-    if (error.contains('Invalid login credentials')) {
+    final message = error.toLowerCase();
+    if (message.contains('invalid login credentials')) {
       return 'E-posta veya şifre hatalı.';
-    } else if (error.contains('Email already registered')) {
+    } else if (message.contains('email not confirmed')) {
+      return 'E-posta adresini doğruladıktan sonra giriş yapabilirsin.';
+    } else if (message.contains('already registered') ||
+        message.contains('user already exists')) {
       return 'Bu e-posta adresi zaten kayıtlı.';
-    } else if (error.contains('Password should be at least')) {
+    } else if (message.contains('password should be at least') ||
+        message.contains('weak_password')) {
       return 'Şifre en az 6 karakter olmalı.';
-    } else if (error.contains('network')) {
+    } else if (message.contains('invalid email')) {
+      return 'Geçerli bir e-posta adresi gir.';
+    } else if (message.contains('database error saving new user')) {
+      return 'Hesap oluşturulamadı. Biraz sonra tekrar dene.';
+    } else if (message.contains('network') ||
+        message.contains('socketexception') ||
+        message.contains('failed host lookup')) {
       return 'İnternet bağlantısı yok. Lütfen kontrol edin.';
     }
-    return 'Bir hata oluştu. Lütfen tekrar deneyin.';
+    return 'İşlem tamamlanamadı. Bilgilerini kontrol edip tekrar dene.';
   }
 
   @override
@@ -487,6 +565,34 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ),
             ],
 
+            if (_successMessage != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppTheme.teal.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: AppTheme.teal.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_outline_rounded,
+                        color: AppTheme.teal, size: 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _successMessage!,
+                        style: const TextStyle(
+                            color: AppTheme.teal, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
             const SizedBox(height: 28),
 
             // Submit Butonu
@@ -711,6 +817,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               _isLogin = !_isLogin;
               _registrationStep = 0;
               _errorMessage = null;
+              _successMessage = null;
               _formKey.currentState?.reset();
             });
           },

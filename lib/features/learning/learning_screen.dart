@@ -1,4 +1,5 @@
 // lib/features/learning/learning_screen.dart
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -11,7 +12,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/sm2_algorithm.dart';
 import '../../core/utils/english_speech.dart';
 import '../../core/services/daily_word_widget_service.dart';
+import '../../core/services/memory_game_reminder_service.dart';
 import '../../data/repositories/daily_review_repository.dart';
+import '../../data/repositories/vocabulary_repository.dart';
 import '../../data/models/vocabulary_word.dart';
 import '../../data/models/user_word_progress.dart';
 import '../../database/database_helper.dart';
@@ -43,6 +46,7 @@ Color _levelColor(String lvl) => _cefrMeta[lvl]?.color ?? AppTheme.primary;
 
 class _SessionState {
   final List<VocabularyWord> queue;
+  final List<VocabularyWord> retryQueue;
   final int currentIndex;
   final bool showAnswer;
   final Map<String, WordAnswer> answers; // wordId → answer
@@ -51,6 +55,7 @@ class _SessionState {
 
   const _SessionState({
     this.queue = const [],
+    this.retryQueue = const [],
     this.currentIndex = 0,
     this.showAnswer = false,
     this.answers = const {},
@@ -71,6 +76,7 @@ class _SessionState {
 
   _SessionState copyWith({
     List<VocabularyWord>? queue,
+    List<VocabularyWord>? retryQueue,
     int? currentIndex,
     bool? showAnswer,
     Map<String, WordAnswer>? answers,
@@ -79,6 +85,7 @@ class _SessionState {
   }) {
     return _SessionState(
       queue: queue ?? this.queue,
+      retryQueue: retryQueue ?? this.retryQueue,
       currentIndex: currentIndex ?? this.currentIndex,
       showAnswer: showAnswer ?? this.showAnswer,
       answers: answers ?? this.answers,
@@ -105,9 +112,14 @@ final _learningTtsProvider = Provider<FlutterTts>((ref) {
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class LearningScreen extends ConsumerStatefulWidget {
-  const LearningScreen({super.key, this.initialWordId});
+  const LearningScreen({
+    super.key,
+    this.initialWordId,
+    this.startInReview = false,
+  });
 
   final String? initialWordId;
+  final bool startInReview;
 
   @override
   ConsumerState<LearningScreen> createState() => _LearningScreenState();
@@ -136,6 +148,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       final saved = prefs.getString('user_level');
       if (saved != null && mounted) setState(() => _level = saved);
     }
+    if (!mounted) return;
     final wordId = widget.initialWordId;
     if (wordId != null && wordId.isNotEmpty) {
       final word = await ref.read(vocabularyRepositoryProvider).getWord(wordId);
@@ -147,6 +160,10 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           _session = _SessionState(queue: [word]);
         });
       }
+      return;
+    }
+    if (widget.startInReview) {
+      await _startSession(LearningMode.review);
     }
   }
 
@@ -175,11 +192,14 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     switch (mode) {
       case LearningMode.newWords:
         // ÖNCELİK 1: Bu seviyede daha önce takılınan / tekrar vakti gelen kelimeler!
-        final dueWords = await repo.getWords(level: _level, dueOnly: true);
+        final candidateLists = await Future.wait([
+          repo.getWords(level: _level, dueOnly: true),
+          repo.getWords(level: _level, unseenOnly: true),
+        ]);
+        final dueWords = candidateLists[0];
         dueWords.shuffle();
         // ÖNCELİK 2: Henüz hiç çalışılmamış yeni kelimeler
-        final unseenWords =
-            await repo.getWords(level: _level, unseenOnly: true);
+        final unseenWords = candidateLists[1];
         unseenWords.shuffle();
 
         final dailyReview = DailyReviewRepository(DatabaseHelper());
@@ -206,24 +226,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         }
         words = combined.take(sessionLimit.clamp(1, 25).toInt()).toList();
       case LearningMode.review:
-        var dueWords = await repo.getWords(level: _level, dueOnly: true);
-        if (dueWords.isEmpty) {
-          dueWords = await repo.getWords(dueOnly: true);
-        }
-        if (dueWords.isEmpty) {
-          dueWords = await repo.getWordsForGroup('learned');
-        }
-        if (dueWords.isEmpty) {
-          dueWords = await repo.getWords(level: _level);
-        }
-        if (dueWords.isEmpty) {
-          dueWords = await repo.getWords();
-        }
+        final dueWords = await repo.getWordsForGroup('review');
         dueWords.shuffle();
         words = dueWords.take(customLimit ?? 15).toList();
       case LearningMode.mixed:
-        final due = await repo.getWords(dueOnly: true);
-        final unseen = await repo.getWords(unseenOnly: true);
+        final candidateLists = await Future.wait([
+          repo.getWords(dueOnly: true),
+          repo.getWords(unseenOnly: true),
+        ]);
+        final due = candidateLists[0];
+        final unseen = candidateLists[1];
         due.shuffle();
         unseen.shuffle();
         var combined = [...due, ...unseen];
@@ -287,7 +299,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     final localPrevious = (await vocabularyRepo.getLocalProgress())[word.id];
     UserWordProgress? previous;
     final wordRepo = user == null ? null : ref.read(wordRepositoryProvider);
-    if (user != null) {
+    if (user != null && localPrevious == null) {
       try {
         previous =
             await wordRepo!.fetchProgress(userId: user.id, wordId: word.id);
@@ -295,13 +307,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         // Keep learning available offline using the device's saved progress.
       }
     }
-    final localReviewedAt =
-        DateTime.tryParse(localPrevious?['last_reviewed_at'] as String? ?? '');
-    final useLocalProgress = localPrevious != null &&
-        (previous == null ||
-            (localReviewedAt != null &&
-                (previous.lastReviewedAt == null ||
-                    localReviewedAt.isAfter(previous.lastReviewedAt!))));
+    final useLocalProgress = localPrevious != null;
     final oldCorrect = useLocalProgress
         ? localPrevious!['correct_count'] as int
         : previous?.correctCount ?? 0;
@@ -334,11 +340,27 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     final correctCount = oldCorrect + (quality >= 3 ? 1 : 0);
     final incorrectCount = oldIncorrect + (quality < 3 ? 1 : 0);
     final dailyReview = DailyReviewRepository(DatabaseHelper());
-    await dailyReview.syncWidgetExposures();
     await dailyReview.recordStudyEvent(
       wordId: word.id,
       isNew: oldStatus == 'new',
+      wordText: word.word,
     );
+    final reminderPrefs = await SharedPreferences.getInstance();
+    final reminderHour =
+        reminderPrefs.getInt(MemoryGameReminderService.hourKey);
+    final reminderMinute =
+        reminderPrefs.getInt(MemoryGameReminderService.minuteKey);
+    if (reminderHour != null && reminderMinute != null) {
+      try {
+        await MemoryGameReminderService.scheduleDaily(
+          hour: reminderHour,
+          minute: reminderMinute,
+          completedToday: await dailyReview.hasPlayedMemoryGameToday(),
+        );
+      } catch (_) {
+        // Study progress is saved even if the reminder can't be updated.
+      }
+    }
     await vocabularyRepo.saveLocalProgress(
       wordId: word.id,
       status: result.status,
@@ -350,77 +372,6 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       easeFactor: result.easeFactor,
       reviewStreak: result.reviewStreak,
     );
-    final allWords = await vocabularyRepo.getWords();
-    final widgetProgress = await vocabularyRepo.getLocalProgress();
-    if (user != null) {
-      try {
-        final remote = await wordRepo!.fetchProgressMap(user.id);
-        for (final entry in remote.entries) {
-          final localDate = DateTime.tryParse(
-            widgetProgress[entry.key]?['last_reviewed_at'] as String? ?? '',
-          );
-          final remoteDate = DateTime.tryParse(
-            entry.value['last_reviewed_at'] as String? ?? '',
-          );
-          if (!widgetProgress.containsKey(entry.key) ||
-              (remoteDate != null &&
-                  (localDate == null || remoteDate.isAfter(localDate)))) {
-            widgetProgress[entry.key] = entry.value;
-          }
-        }
-      } catch (_) {
-        // The local catalog and progress are sufficient while offline.
-      }
-    }
-    await DailyWordWidgetService.refreshCatalog(
-      allWords,
-      progress: widgetProgress,
-      level: _level,
-      dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-    );
-    if (user != null) {
-      try {
-        await wordRepo!.upsertProgress(
-          userId: user.id,
-          wordId: word.id,
-          status: result.status,
-          correctCount: correctCount,
-          incorrectCount: incorrectCount,
-          nextReviewAt: result.nextReviewAt,
-          intervalDays: result.intervalDays,
-          easeFactor: result.easeFactor,
-          reviewStreak: result.reviewStreak,
-        );
-        await wordRepo.recordStudyActivity(
-          userId: user.id,
-          correct: quality >= 3,
-          isNew: oldStatus == 'new',
-          dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-        );
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text(
-                    'İlerleme bu cihazda kaydedildi; çevrimiçi eşitleme başarısız oldu.')),
-          );
-        }
-      }
-      ref.invalidate(userStatsProvider);
-      ref.invalidate(dueWordsProvider);
-    }
-
-    var remoteGoalCompletedDates = <String>{};
-    if (user != null) {
-      try {
-        remoteGoalCompletedDates =
-            await wordRepo!.fetchGoalCompletedStudyDateKeys(user.id);
-      } catch (_) {}
-    }
-    await dailyReview.syncWidgetProgress(
-      dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-      additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-    );
     ref.invalidate(todayStudyCountProvider);
     ref.invalidate(dailyStudyStreakProvider);
 
@@ -431,24 +382,21 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     }
 
     final newQueue = List<VocabularyWord>.from(_session.queue);
+    final nextRetryQueue = List<VocabularyWord>.from(_session.retryQueue);
     if (wasForgot) {
-      // Bilemediği kelimeyi aynı oturumda tekrar kullanıcının önüne çıkar!
-      final remainingCards = newQueue.length - (_session.currentIndex + 1);
-      if (remainingCards >= 3) {
-        newQueue.insert(_session.currentIndex + 3, word);
-      } else {
-        newQueue.add(word);
-      }
+      // Yanlış cevapları mevcut turun sonuna kadar beklet.
+      nextRetryQueue.add(word);
     }
 
     final newAnswers = Map<String, WordAnswer>.from(_session.answers)
       ..[word.id] = answer;
 
     final isLast = _session.currentIndex >= newQueue.length - 1;
+    final shouldAskToRetry = isLast && nextRetryQueue.isNotEmpty;
 
     setState(() {
       _session = _session.copyWith(
-        queue: newQueue,
+        retryQueue: nextRetryQueue,
         answers: newAnswers,
         failedWordIds: newFailedWordIds,
         currentIndex:
@@ -457,6 +405,143 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         isComplete: isLast,
       );
     });
+
+    unawaited(_syncAnswerInBackground(
+      userId: user?.id,
+      wordId: word.id,
+      status: result.status,
+      correctCount: correctCount,
+      incorrectCount: incorrectCount,
+      nextReviewAt: result.nextReviewAt,
+      intervalDays: result.intervalDays,
+      easeFactor: result.easeFactor,
+      reviewStreak: result.reviewStreak,
+      correct: quality >= 3,
+      isNew: oldStatus == 'new',
+      dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
+      vocabularyRepo: vocabularyRepo,
+      dailyReview: dailyReview,
+    ));
+
+    if (shouldAskToRetry) {
+      await _askToRetry(nextRetryQueue);
+    }
+  }
+
+  Future<void> _askToRetry(List<VocabularyWord> missedWords) async {
+    final retry = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('${missedWords.length} kelimeyi bilemedin'),
+        content: Text(
+          'Bu kelimeleri bir tur daha tekrar edelim mi?',
+          style: TextStyle(color: context.appOnSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Şimdilik bitir'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Tekrar edelim'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || retry != true) return;
+
+    setState(() {
+      final queue = [..._session.queue, ...missedWords];
+      _session = _session.copyWith(
+        queue: queue,
+        retryQueue: const [],
+        currentIndex: queue.length - missedWords.length,
+        showAnswer: false,
+        isComplete: false,
+      );
+    });
+  }
+
+  Future<void> _syncAnswerInBackground({
+    required String? userId,
+    required String wordId,
+    required String status,
+    required int correctCount,
+    required int incorrectCount,
+    required DateTime nextReviewAt,
+    required int intervalDays,
+    required double easeFactor,
+    required int reviewStreak,
+    required bool correct,
+    required bool isNew,
+    required int dailyGoal,
+    required VocabularyRepository vocabularyRepo,
+    required DailyReviewRepository dailyReview,
+  }) async {
+    if (userId != null) {
+      try {
+        final wordRepo = ref.read(wordRepositoryProvider);
+        await wordRepo.upsertProgress(
+          userId: userId,
+          wordId: wordId,
+          status: status,
+          correctCount: correctCount,
+          incorrectCount: incorrectCount,
+          nextReviewAt: nextReviewAt,
+          intervalDays: intervalDays,
+          easeFactor: easeFactor,
+          reviewStreak: reviewStreak,
+        );
+        await wordRepo.recordStudyActivity(
+          userId: userId,
+          correct: correct,
+          isNew: isNew,
+          dailyGoal: dailyGoal,
+        );
+        ref.invalidate(userStatsProvider);
+        ref.invalidate(dueWordsProvider);
+        ref.invalidate(wordGroupCountsProvider);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'İlerleme bu cihazda kaydedildi; çevrimiçi eşitleme başarısız oldu.',
+              ),
+            ),
+          );
+        }
+      }
+    }
+
+    try {
+      await dailyReview.syncWidgetExposures();
+      final allWords = await vocabularyRepo.getWords();
+      final widgetProgress = await vocabularyRepo.getLocalProgress();
+      await DailyWordWidgetService.refreshCatalog(
+        allWords,
+        progress: widgetProgress,
+        level: _level,
+        dailyGoal: dailyGoal,
+      );
+
+      var remoteGoalCompletedDates = <String>{};
+      if (userId != null) {
+        try {
+          remoteGoalCompletedDates = await ref
+              .read(wordRepositoryProvider)
+              .fetchGoalCompletedStudyDateKeys(userId);
+        } catch (_) {}
+      }
+      await dailyReview.syncWidgetProgress(
+        dailyGoal: dailyGoal,
+        additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
+      );
+    } catch (_) {}
   }
 
   void _resetSession() {
@@ -1170,24 +1255,26 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                       final cardHeight = math
                           .min(constraints.maxHeight * 0.76, 420.0)
                           .toDouble();
+                      final cardWidth =
+                          math.min(constraints.maxWidth - 40, 460.0).toDouble();
                       return Center(
                         child: SizedBox(
                           height: cardHeight,
-                          width: double.infinity,
+                          width: cardWidth,
                           child: GestureDetector(
                             onTap: _handleTap,
                             onHorizontalDragStart: (_) {
                               if (_dragDx != 0) setState(() => _dragDx = 0);
                             },
                             onHorizontalDragUpdate: (details) {
-                              final maxDrag = constraints.maxWidth * 0.42;
+                              final maxDrag = cardWidth * 0.42;
                               setState(() => _dragDx =
                                   (_dragDx + (details.primaryDelta ?? 0))
                                       .clamp(-maxDrag, maxDrag));
                             },
                             onHorizontalDragEnd: (details) {
                               final threshold =
-                                  math.max(64.0, constraints.maxWidth * 0.22);
+                                  math.max(64.0, cardWidth * 0.22);
                               final velocity = details.primaryVelocity ?? 0;
                               if (_dragDx > threshold ||
                                   (_dragDx > 24 && velocity > 700)) {
@@ -1327,42 +1414,11 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                   ),
                 ),
 
-                // ── Kısa kullanım ipucu ───────────────────────────────────
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.touch_app_outlined,
-                          size: 16, color: context.appOnSurfaceMuted),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          widget.session.showAnswer
-                              ? 'Yanıtlamak için aşağıdaki düğmelere bas veya kartı kaydır.'
-                              : 'Önce kartı çevirip kelimenin anlamını gör.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: context.appOnSurfaceMuted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 // ── Alt Butonlar ──────────────────────────────────────────
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  child: widget.session.showAnswer
-                      ? _AnswerButtons(
-                          key: ValueKey(widget.session.currentIndex),
-                          onAnswer: widget.onAnswer,
-                        )
-                      : _ShowAnswerButton(onTap: _handleTap),
-                ),
+                if (!widget.session.showAnswer)
+                  _ShowAnswerButton(onTap: _handleTap)
+                else
+                  const SizedBox(height: 16),
 
                 const SizedBox(height: 16),
               ],
@@ -1704,6 +1760,9 @@ class _FlashcardBack extends StatelessWidget {
                       ],
                     ),
                   ).animate().fadeIn(delay: 150.ms, duration: 300.ms),
+
+                  const SizedBox(height: 12),
+                  const _CardSwipeHint(),
                 ],
               ),
             ),
@@ -1743,94 +1802,89 @@ class _ShowAnswerButton extends StatelessWidget {
   }
 }
 
-class _AnswerButtons extends StatelessWidget {
-  final ValueChanged<WordAnswer> onAnswer;
-  const _AnswerButtons({super.key, required this.onAnswer});
+class _CardSwipeHint extends StatelessWidget {
+  const _CardSwipeHint();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-      child: Column(
-        children: [
-          Text(
-            'Kelimeyi hatırladın mı?',
-            style: TextStyle(
-              color: context.appOnSurfaceVariant,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
+    return Row(
+      children: [
+        Expanded(
+          child: _CardSwipeHintSide(
+            text: 'Bilemedim',
+            icon: Icons.chevron_left_rounded,
+            color: AppTheme.error,
           ),
-          const SizedBox(height: 9),
-          Row(
-            children: [
-              _AnsBtn(
-                label: 'Bilemedim',
-                icon: Icons.refresh_rounded,
-                color: AppTheme.error,
-                onTap: () => onAnswer(WordAnswer.forgot),
-              ),
-              const SizedBox(width: 10),
-              _AnsBtn(
-                label: 'Bildim',
-                icon: Icons.check_rounded,
-                color: AppTheme.success,
-                onTap: () => onAnswer(WordAnswer.remembered),
-              ),
-            ],
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _CardSwipeHintSide(
+            text: 'Bildim',
+            icon: Icons.chevron_right_rounded,
+            color: AppTheme.success,
+            reverse: true,
           ),
-        ],
-      ),
-    ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.15, end: 0);
+        ),
+      ],
+    );
   }
 }
 
-class _AnsBtn extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _AnsBtn({
-    required this.label,
+class _CardSwipeHintSide extends StatelessWidget {
+  const _CardSwipeHintSide({
+    required this.text,
     required this.icon,
     required this.color,
-    required this.onTap,
+    this.reverse = false,
   });
+
+  final String text;
+  final IconData icon;
+  final Color color;
+  final bool reverse;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(15),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(15),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 54),
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: color.withValues(alpha: 0.32)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: color, size: 20),
-                const SizedBox(width: 7),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
+    final label = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment:
+          reverse ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Text(
+          text,
+          style: TextStyle(
+            color: color.withValues(alpha: 0.76),
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            height: 1.05,
           ),
         ),
+        const SizedBox(height: 2),
+        Text(
+          reverse ? 'Sağa kaydır' : 'Sola kaydır',
+          style: TextStyle(
+            color: context.appOnSurfaceMuted,
+            fontSize: 9,
+            height: 1.0,
+          ),
+        ),
+      ],
+    );
+    final arrow = Icon(icon, size: 18, color: color.withValues(alpha: 0.58));
+
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.055),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: color.withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: reverse
+            ? [label, const SizedBox(width: 3), arrow]
+            : [arrow, const SizedBox(width: 3), label],
       ),
     );
   }

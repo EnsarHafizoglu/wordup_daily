@@ -274,59 +274,73 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(children: [
                   Expanded(
-                      child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(children: [
-                      _GroupChip(
-                          label: 'Bugün',
-                          value: 'daily',
-                          selected: filter.group == 'daily',
-                          onSelected: _selectGroup),
-                      _GroupChip(
-                          label: 'Tekrar',
-                          value: 'review',
-                          selected: filter.group == 'review',
-                          onSelected: _selectGroup),
-                      _GroupChip(
-                          label: 'Tümü',
-                          value: 'all',
-                          selected: !{'daily', 'review'}.contains(filter.group),
-                          onSelected: _selectGroup),
-                    ]),
-                  )),
-                  const SizedBox(width: 4),
-                  OutlinedButton.icon(
+                    child: _GroupTabs(
+                      group: filter.group,
+                      onSelected: _selectGroup,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _FilterButton(
+                    active: filter.level != null || filter.favoritesOnly,
                     onPressed: () => _showFilters(filter),
-                    icon: const Icon(Icons.tune_rounded, size: 17),
-                    label: Text(filter.level != null || filter.favoritesOnly
-                        ? 'Filtreli'
-                        : 'Filtrele'),
-                    style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10)),
                   ),
                 ]),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Row(children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      filter.group == 'daily'
+                          ? Icons.today_rounded
+                          : filter.group == 'review'
+                              ? Icons.replay_rounded
+                              : Icons.check_circle_outline_rounded,
+                      size: 19,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
                   Expanded(
                       child: Text(
                     filter.group == 'daily'
-                        ? 'Bugün çalıştığın kelimeler'
+                        ? 'Bugün gördüklerin'
                         : filter.group == 'review'
                             ? 'Tekrar zamanı gelen kelimeler'
-                            : 'Sözlüğündeki tüm kelimeler',
+                            : 'Öğrendiğin kelimeler',
                     style: TextStyle(
-                        color: context.appOnSurfaceVariant, fontSize: 12),
+                      color: context.appOnSurface,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   )),
-                  Text(
-                      wordsAsync.valueOrNull == null
-                          ? ''
-                          : '${wordsAsync.valueOrNull!.length} kelime',
-                      style: TextStyle(
-                          color: context.appOnSurfaceMuted,
+                  if (wordsAsync.valueOrNull case final words?)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: context.appSurface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: context.appOutline),
+                      ),
+                      child: Text(
+                        '${words.length}',
+                        style: TextStyle(
+                          color: context.appOnSurfaceVariant,
                           fontSize: 12,
-                          fontWeight: FontWeight.w700)),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                 ]),
               ),
               Expanded(
@@ -365,36 +379,144 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
 // Learning group filter
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _GroupChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool selected;
+class _GroupTabs extends StatelessWidget {
+  final String group;
   final ValueChanged<String> onSelected;
 
-  const _GroupChip({
-    required this.label,
-    required this.value,
-    required this.selected,
+  const _GroupTabs({
+    required this.group,
     required this.onSelected,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onSelected(value),
-        selectedColor: scheme.primaryContainer,
-        labelStyle: TextStyle(
-          color: selected
-              ? scheme.onPrimaryContainer
-              : context.appOnSurfaceVariant,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+    final selectedGroup = group == 'daily'
+        ? 'daily'
+        : group == 'review'
+            ? 'review'
+            : 'all';
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.appOutline),
+      ),
+      child: Row(
+        children: [
+          _GroupTab(
+              label: 'Bugün',
+              value: 'daily',
+              selected: selectedGroup == 'daily',
+              onSelected: onSelected),
+          _GroupTab(
+              label: 'Tekrar',
+              value: 'review',
+              selected: selectedGroup == 'review',
+              onSelected: onSelected),
+          _GroupTab(
+              label: 'Öğrendiklerin',
+              value: 'all',
+              selected: selectedGroup == 'all',
+              onSelected: onSelected),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupTab extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool selected;
+  final ValueChanged<String> onSelected;
+
+  const _GroupTab(
+      {required this.label,
+      required this.value,
+      required this.selected,
+      required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onSelected(value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? scheme.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: selected ? scheme.onPrimary : context.appOnSurfaceVariant,
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            ),
+          ),
         ),
-        side: BorderSide(color: selected ? scheme.primary : context.appOutline),
+      ),
+    );
+  }
+}
+
+class _FilterButton extends StatelessWidget {
+  final bool active;
+  final VoidCallback onPressed;
+
+  const _FilterButton({required this.active, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Material(
+            color: active
+                ? scheme.primary.withValues(alpha: .12)
+                : context.appSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+              side: BorderSide(
+                  color: active ? scheme.primary : context.appOutline),
+            ),
+            child: InkWell(
+              onTap: onPressed,
+              borderRadius: BorderRadius.circular(15),
+              child: Center(
+                child: Icon(Icons.tune_rounded,
+                    size: 20,
+                    color:
+                        active ? scheme.primary : context.appOnSurfaceVariant),
+              ),
+            ),
+          ),
+          if (active)
+            Positioned(
+              right: 1,
+              top: 1,
+              child: Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                    color: scheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: context.appSurface, width: 1.5)),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -825,7 +947,7 @@ class _EmptyState extends StatelessWidget {
       final label = switch (filter.group) {
         'daily' => 'Bugün gösterilen kelime',
         'review' => 'Tekrar bekleyen kelime',
-        'learned' => 'Öğrenilen kelime',
+        'learned' || 'all' => 'Öğrendiğin kelime',
         'new' => 'Yeni kelime',
         _ => 'Kelime',
       };

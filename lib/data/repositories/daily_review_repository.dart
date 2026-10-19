@@ -73,6 +73,15 @@ class DailyReviewRepository {
     return (rows.first['total'] as int?) ?? 0;
   }
 
+  Future<int> getTodayStudyWordCount() async {
+    final database = await _databaseHelper.db;
+    final rows = await database.rawQuery('''
+      SELECT COUNT(DISTINCT word_id) AS total FROM daily_study_events
+      WHERE study_date = ?
+    ''', [dateKey()]);
+    return (rows.first['total'] as int?) ?? 0;
+  }
+
   Future<DailyStreakSummary> getStreakSummary({
     required int dailyGoal,
     DateTime? at,
@@ -128,8 +137,9 @@ class DailyReviewRepository {
   Future<DailyStreakSummary> syncWidgetProgress({
     required int dailyGoal,
     Iterable<String> additionalGoalCompletedDateKeys = const [],
+    int? studyCountOverride,
   }) async {
-    final count = await getTodayNewWordCount();
+    final count = studyCountOverride ?? await getTodayNewWordCount();
     final streak = await getStreakSummary(
       dailyGoal: dailyGoal,
       additionalGoalCompletedDateKeys: additionalGoalCompletedDateKeys,
@@ -146,19 +156,121 @@ class DailyReviewRepository {
   Future<void> recordStudyEvent({
     required String wordId,
     required bool isNew,
+    String? wordText,
+    DateTime? at,
   }) async {
     final database = await _databaseHelper.db;
-    final now = DateTime.now();
+    final now = at ?? DateTime.now();
+    var storedWordId = wordId;
+    if (wordText != null) {
+      final localWord = await database.query(
+        'words',
+        columns: ['id'],
+        where: 'word = ? COLLATE NOCASE',
+        whereArgs: [wordText.trim()],
+        limit: 1,
+      );
+      if (localWord.isNotEmpty) {
+        storedWordId = localWord.first['id'] as String;
+      }
+    }
     await database.insert(
       'daily_study_events',
       {
         'study_date': dateKey(now),
-        'word_id': wordId,
+        'word_id': storedWordId,
         'is_new': isNew ? 1 : 0,
         'studied_at': now.toUtc().toIso8601String(),
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+  }
+
+  Future<void> remapStudyEventWordId({
+    required String oldWordId,
+    required String newWordId,
+  }) async {
+    if (oldWordId == newWordId) return;
+    final database = await _databaseHelper.db;
+    await database.transaction((txn) async {
+      final oldEvents = await txn.query(
+        'daily_study_events',
+        where: 'word_id = ?',
+        whereArgs: [oldWordId],
+      );
+      for (final event in oldEvents) {
+        final studyDate = event['study_date'] as String;
+        final existing = await txn.query(
+          'daily_study_events',
+          where: 'study_date = ? AND word_id = ?',
+          whereArgs: [studyDate, newWordId],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          await txn.update(
+            'daily_study_events',
+            {'word_id': newWordId},
+            where: 'study_date = ? AND word_id = ?',
+            whereArgs: [studyDate, oldWordId],
+          );
+        } else {
+          final existingEvent = existing.first;
+          final oldStudiedAt = DateTime.parse(event['studied_at'] as String);
+          final existingStudiedAt =
+              DateTime.parse(existingEvent['studied_at'] as String);
+          await txn.update(
+            'daily_study_events',
+            {
+              'is_new': (event['is_new'] as int) == 1 ||
+                      (existingEvent['is_new'] as int) == 1
+                  ? 1
+                  : 0,
+              'studied_at': (oldStudiedAt.isBefore(existingStudiedAt)
+                      ? oldStudiedAt
+                      : existingStudiedAt)
+                  .toUtc()
+                  .toIso8601String(),
+            },
+            where: 'study_date = ? AND word_id = ?',
+            whereArgs: [studyDate, newWordId],
+          );
+          await txn.delete(
+            'daily_study_events',
+            where: 'study_date = ? AND word_id = ?',
+            whereArgs: [studyDate, oldWordId],
+          );
+        }
+      }
+
+      final oldExposures = await txn.query(
+        'daily_word_exposures',
+        where: 'word_id = ?',
+        whereArgs: [oldWordId],
+      );
+      for (final exposure in oldExposures) {
+        final exposureDate = exposure['exposure_date'] as String;
+        final existing = await txn.query(
+          'daily_word_exposures',
+          where: 'exposure_date = ? AND word_id = ?',
+          whereArgs: [exposureDate, newWordId],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          await txn.update(
+            'daily_word_exposures',
+            {'word_id': newWordId},
+            where: 'exposure_date = ? AND word_id = ?',
+            whereArgs: [exposureDate, oldWordId],
+          );
+        } else {
+          await txn.delete(
+            'daily_word_exposures',
+            where: 'exposure_date = ? AND word_id = ?',
+            whereArgs: [exposureDate, oldWordId],
+          );
+        }
+      }
+    });
   }
 
   Future<void> recordMatchingGameResult({
@@ -167,12 +279,50 @@ class DailyReviewRepository {
     required int durationSeconds,
   }) async {
     final database = await _databaseHelper.db;
-    await database.insert('matching_game_results', {
-      'completed_at': DateTime.now().toUtc().toIso8601String(),
-      'correct_pairs': correctPairs,
-      'wrong_attempts': wrongAttempts,
-      'duration_seconds': durationSeconds,
+    final now = DateTime.now();
+    await database.transaction((txn) async {
+      await txn.insert('matching_game_results', {
+        'completed_at': now.toUtc().toIso8601String(),
+        'correct_pairs': correctPairs,
+        'wrong_attempts': wrongAttempts,
+        'duration_seconds': durationSeconds,
+      });
+      await txn.insert(
+        'daily_memory_game_completions',
+        {
+          'game_date': dateKey(now),
+          'completed_at': now.toUtc().toIso8601String(),
+          'correct_pairs': correctPairs,
+          'wrong_attempts': wrongAttempts,
+          'duration_seconds': durationSeconds,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     });
+  }
+
+  Future<bool> hasPlayedMemoryGameToday() async {
+    final database = await _databaseHelper.db;
+    final rows = await database.query(
+      'daily_memory_game_completions',
+      columns: ['game_date'],
+      where: 'game_date = ?',
+      whereArgs: [dateKey()],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<List<VocabularyWord>> getTodayStudyWords() async {
+    final database = await _databaseHelper.db;
+    final rows = await database.rawQuery('''
+      SELECT DISTINCT w.*, 'Genel' AS category_name
+      FROM daily_study_events e
+      JOIN words w ON w.id = e.word_id
+      WHERE e.study_date = ?
+      ORDER BY e.studied_at ASC
+    ''', [dateKey()]);
+    return rows.map(VocabularyWord.fromMap).toList();
   }
 
   Future<Set<String>> getSeenWordIds() async {
@@ -183,17 +333,19 @@ class DailyReviewRepository {
     return rows.map((row) => row['word_id'] as String).toSet();
   }
 
-  Future<List<VocabularyWord>> getTodayWords() async {
+  Future<Set<String>> getTodaySeenWordIds() async {
     final database = await _databaseHelper.db;
+    final today = dateKey();
     final rows = await database.rawQuery('''
-      SELECT w.*, c.name AS category_name
-      FROM daily_word_exposures e
-      JOIN words w ON w.id = e.word_id
-      JOIN categories c ON c.id = w.category_id
-      WHERE e.exposure_date = ?
-      ORDER BY e.first_seen_at, e.rowid
-    ''', [dateKey()]);
-    return rows.map(VocabularyWord.fromMap).toList();
+      SELECT word_id FROM daily_word_exposures WHERE exposure_date = ?
+      UNION
+      SELECT word_id FROM daily_study_events WHERE study_date = ?
+    ''', [today, today]);
+    return rows.map((row) => row['word_id'] as String).toSet();
+  }
+
+  Future<List<VocabularyWord>> getTodayWords() async {
+    return getWords((await getTodaySeenWordIds()).toList());
   }
 
   Future<List<VocabularyWord>> getWords(List<String> ids) async {

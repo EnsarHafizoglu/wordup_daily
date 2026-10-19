@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/providers.dart';
+import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/repositories/daily_review_repository.dart';
+import '../../database/database_helper.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -215,22 +221,20 @@ class HomeScreen extends ConsumerWidget {
                   sliver: SliverToBoxAdapter(
                     child: _WordQueueSummary(
                       reviewCount: groupCountsAsync.valueOrNull?['review'],
-                      newCount: groupCountsAsync.valueOrNull?['new'],
-                      onReviewTap: () => context.go('/words?group=review'),
-                      onNewTap: () => context.go('/words?group=new'),
+                      todayWordsCount: todayCount,
+                      onReviewTap: () => context.go('/learn?mode=review'),
+                      onNewTap: () => context.go('/words?group=daily'),
                       onAllTap: () => context.go('/words'),
                     ).animate().fadeIn(delay: 100.ms, duration: 350.ms),
                   ),
                 ),
 
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 28),
+                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
                   sliver: SliverToBoxAdapter(
-                    child: TextButton.icon(
-                      onPressed: () => context.go('/evening-test'),
-                      icon: const Icon(Icons.extension_outlined, size: 18),
-                      label: const Text('Hafıza oyununa geç'),
-                    ),
+                    child: _MemoryGameCard(
+                      onTap: () => context.go('/evening-test'),
+                    ).animate().fadeIn(delay: 140.ms, duration: 350.ms),
                   ),
                 ),
               ],
@@ -530,17 +534,228 @@ class _ActionRouteCard extends StatelessWidget {
   }
 }
 
+class _MemoryGameCard extends StatefulWidget {
+  const _MemoryGameCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_MemoryGameCard> createState() => _MemoryGameCardState();
+}
+
+class _MemoryGameCardState extends State<_MemoryGameCard> {
+  Timer? _timer;
+  bool _reminderDue = false;
+  bool _playedToday = false;
+  int _todayStudiedWords = 0;
+  bool _promptedForTime = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStatus();
+    _timer =
+        Timer.periodic(const Duration(minutes: 1), (_) => _refreshStatus());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final hour = prefs.getInt(MemoryGameReminderService.hourKey);
+    final minute = prefs.getInt(MemoryGameReminderService.minuteKey);
+    if ((hour == null || minute == null) && !_promptedForTime) {
+      _promptedForTime = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _chooseReminderTime();
+      });
+    }
+    final repository = DailyReviewRepository(DatabaseHelper());
+    final played = await repository.hasPlayedMemoryGameToday();
+    final studiedWordCount = await repository.getTodayStudyWordCount();
+    final now = TimeOfDay.now();
+    final due = hour != null &&
+        minute != null &&
+        (now.hour > hour || (now.hour == hour && now.minute >= minute));
+    if (!mounted) return;
+    setState(() {
+      _playedToday = played;
+      _todayStudiedWords = studiedWordCount;
+      _reminderDue = due && !played && studiedWordCount >= 2;
+    });
+  }
+
+  Future<void> _chooseReminderTime() async {
+    final prefs = await SharedPreferences.getInstance();
+    final initial = TimeOfDay(
+      hour: prefs.getInt(MemoryGameReminderService.hourKey) ?? 20,
+      minute: prefs.getInt(MemoryGameReminderService.minuteKey) ?? 0,
+    );
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: 'Hafıza oyunu hatırlatma saati',
+    );
+    if (selected == null) return;
+    await prefs.setInt(MemoryGameReminderService.hourKey, selected.hour);
+    await prefs.setInt(MemoryGameReminderService.minuteKey, selected.minute);
+    try {
+      await MemoryGameReminderService.initialize(requestPermission: true);
+      await MemoryGameReminderService.scheduleDaily(
+        hour: selected.hour,
+        minute: selected.minute,
+        completedToday: _playedToday,
+      );
+    } catch (_) {
+      // The in-app reminder remains available if system notifications are off.
+    }
+    if (mounted) _refreshStatus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.primaryContainer,
+      borderRadius: BorderRadius.circular(23),
+      child: InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(23),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(23),
+            border: Border.all(color: scheme.primary.withValues(alpha: .24)),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -24,
+                top: -35,
+                child: Container(
+                  width: 130,
+                  height: 130,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: scheme.primary.withValues(alpha: .07),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Icon(Icons.extension_rounded,
+                              color: scheme.onPrimary, size: 23),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _playedToday
+                                    ? 'BUGÜN TAMAMLANDI'
+                                    : _reminderDue
+                                        ? 'GÜNLÜK TEKRAR BEKLİYOR'
+                                        : 'GÜNLÜK KELİME OYUNU',
+                                style: TextStyle(
+                                  color: scheme.primary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.1,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _playedToday
+                                    ? 'Bugünkü tekrarı tamamladın'
+                                    : _reminderDue
+                                        ? 'Bugünkü tekrarı yapmadın'
+                                        : 'Hafıza oyunuyla pekiştir',
+                                style: TextStyle(
+                                  color: scheme.onPrimaryContainer,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Hatırlatma saatini ayarla',
+                          onPressed: _chooseReminderTime,
+                          icon: Icon(Icons.schedule_rounded,
+                              color: scheme.primary.withValues(alpha: .82),
+                              size: 21),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      _reminderDue
+                          ? 'Hatırlatma saatin geçti. Bugün çalıştığın $_todayStudiedWords kelimeyi eşleştirip tekrar et.'
+                          : _playedToday
+                              ? 'Bugünün kelimelerini eşleştirdin. Yeni tekrar yarın hazır olacak.'
+                              : 'Bugün çalıştığın kelimeleri doğru anlamlarıyla eşleştir.',
+                      style: TextStyle(
+                        color: scheme.onPrimaryContainer.withValues(alpha: .78),
+                        height: 1.35,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    Row(
+                      children: [
+                        Text(
+                          _playedToday ? 'Tekrar tamamlandı' : 'Oyuna başla',
+                          style: TextStyle(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Icon(Icons.arrow_forward_rounded,
+                            color: scheme.primary, size: 17),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WordQueueSummary extends StatelessWidget {
   const _WordQueueSummary({
     required this.reviewCount,
-    required this.newCount,
+    required this.todayWordsCount,
     required this.onReviewTap,
     required this.onNewTap,
     required this.onAllTap,
   });
 
   final int? reviewCount;
-  final int? newCount;
+  final int todayWordsCount;
   final VoidCallback onReviewTap;
   final VoidCallback onNewTap;
   final VoidCallback onAllTap;
@@ -611,9 +826,9 @@ class _WordQueueSummary extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: _WordQueueTile(
-                  count: newCount,
-                  title: 'Yeni kelime',
-                  icon: Icons.auto_awesome_rounded,
+                  count: todayWordsCount,
+                  title: 'Bugün öğrendiğin',
+                  icon: Icons.today_rounded,
                   color: Theme.of(context).colorScheme.primary,
                   onTap: onNewTap,
                 ),

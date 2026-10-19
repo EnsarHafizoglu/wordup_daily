@@ -8,11 +8,14 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   static Database? _db;
+  static Future<Database>? _dbFuture;
 
   Future<Database> get db async {
     if (_db != null) return _db!;
-    _db = await _initDb();
-    return _db!;
+    return _dbFuture ??= _initDb().then((database) {
+      _db = database;
+      return database;
+    });
   }
 
   Future<Database> _initDb() async {
@@ -20,12 +23,13 @@ class DatabaseHelper {
     final path = join(docsDir.path, 'app_data.db');
     return await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onCreate: (Database db, int version) async {
         await _createVocabularyTables(db);
         await _createDailyReviewTables(db);
         await _createDailyStudyTables(db);
         await _createMatchingGameResultsTable(db);
+        await _createDailyMemoryGameTable(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         if (oldVersion < 2) await _createVocabularyTables(db);
@@ -46,6 +50,7 @@ class DatabaseHelper {
         if (oldVersion < 6) await _createDailyReviewTables(db);
         if (oldVersion < 7) await _createDailyStudyTables(db);
         if (oldVersion < 8) await _createMatchingGameResultsTable(db);
+        if (oldVersion < 9) await _createDailyMemoryGameTable(db);
       },
     );
   }
@@ -139,6 +144,18 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS matching_game_results(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        completed_at TEXT NOT NULL,
+        correct_pairs INTEGER NOT NULL,
+        wrong_attempts INTEGER NOT NULL,
+        duration_seconds INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createDailyMemoryGameTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_memory_game_completions(
+        game_date TEXT PRIMARY KEY,
         completed_at TEXT NOT NULL,
         correct_pairs INTEGER NOT NULL,
         wrong_attempts INTEGER NOT NULL,

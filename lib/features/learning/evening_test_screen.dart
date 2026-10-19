@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/providers.dart';
+import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/sm2_algorithm.dart';
 import '../../data/models/vocabulary_word.dart';
@@ -17,11 +19,23 @@ class EveningTestScreen extends ConsumerStatefulWidget {
 }
 
 class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
-  static const _pairLimit = 8;
+  static const _wordsPerRound = 6;
+  static const _matchPalette = [
+    Color(0xFF3F8F7A),
+    Color(0xFF4C6FD8),
+    Color(0xFFC05B52),
+    Color(0xFF8A62C7),
+    Color(0xFFB0782F),
+    Color(0xFFC04F7C),
+    Color(0xFF287F91),
+    Color(0xFF66823E),
+  ];
 
   late final DailyReviewRepository _dailyReview;
   List<VocabularyWord> _words = const [];
   List<VocabularyWord> _meanings = const [];
+  List<List<VocabularyWord>> _rounds = const [];
+  int _roundIndex = 0;
   final Set<String> _matched = {};
   final Set<String> _missed = {};
   String? _selectedEnglish;
@@ -33,6 +47,14 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
   DateTime? _startedAt;
   DateTime? _finishedAt;
   bool _resultSaved = false;
+  bool _alreadyPlayedToday = false;
+
+  List<VocabularyWord> get _roundWords => _rounds[_roundIndex];
+
+  Color _matchColorFor(String wordId) {
+    final index = _words.indexWhere((word) => word.id == wordId);
+    return _matchPalette[(index < 0 ? 0 : index) % _matchPalette.length];
+  }
 
   @override
   void initState() {
@@ -43,68 +65,32 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
 
   Future<void> _loadWords() async {
     try {
-      final vocabulary = ref.read(vocabularyRepositoryProvider);
-      final words = await vocabulary.getWords();
-      final progress = await vocabulary.getLocalProgress();
-      final user = ref.read(currentUserProvider);
-      if (user != null) {
-        try {
-          final remote =
-              await ref.read(wordRepositoryProvider).fetchProgressMap(user.id);
-          for (final entry in remote.entries) {
-            final localAt = DateTime.tryParse(
-              progress[entry.key]?['last_reviewed_at'] as String? ?? '',
-            );
-            final remoteAt = DateTime.tryParse(
-              entry.value['last_reviewed_at'] as String? ?? '',
-            );
-            if (!progress.containsKey(entry.key) ||
-                (remoteAt != null &&
-                    (localAt == null || remoteAt.isAfter(localAt)))) {
-              progress[entry.key] = entry.value;
-            }
-          }
-        } catch (_) {
-          // Offline use continues with the device's saved progress.
+      final alreadyPlayed = await _dailyReview.hasPlayedMemoryGameToday();
+      if (alreadyPlayed) {
+        if (mounted) {
+          setState(() {
+            _alreadyPlayedToday = true;
+            _loading = false;
+          });
         }
+        return;
       }
-
-      final now = DateTime.now().toUtc();
-      final candidates = words.where((word) {
-        final row = progress[word.id];
-        return row != null && (row['status'] as String? ?? 'new') != 'new';
-      }).toList();
-      candidates.sort((a, b) {
-        final aRow = progress[a.id]!;
-        final bRow = progress[b.id]!;
-        final aStatus = aRow['status'] as String? ?? 'new';
-        final bStatus = bRow['status'] as String? ?? 'new';
-        final aDue = DateTime.tryParse(
-              aRow['next_review_at'] as String? ?? '',
-            )?.toUtc() ??
-            DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-        final bDue = DateTime.tryParse(
-              bRow['next_review_at'] as String? ?? '',
-            )?.toUtc() ??
-            DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-        int priority(String status, DateTime dueAt) {
-          if (status == 'review') return 0;
-          if (!dueAt.isAfter(now)) return 1;
-          if (status == 'learning') return 2;
-          return 3;
-        }
-
-        final byPriority = priority(aStatus, aDue) - priority(bStatus, bDue);
-        if (byPriority != 0) return byPriority;
-        return aDue.compareTo(bDue);
-      });
-      final selected = candidates.take(_pairLimit).toList();
+      final selected = await _dailyReview.getTodayStudyWords();
+      if (selected.length < 2) selected.clear();
       selected.shuffle();
-      final meanings = [...selected]..shuffle();
+      final rounds = <List<VocabularyWord>>[];
+      for (var start = 0; start < selected.length; start += _wordsPerRound) {
+        rounds.add(selected
+            .skip(start)
+            .take(_wordsPerRound)
+            .toList(growable: false));
+      }
+      final meanings = rounds.isEmpty ? <VocabularyWord>[] : [...rounds.first]..shuffle();
       if (!mounted) return;
       setState(() {
         _words = selected;
         _meanings = meanings;
+        _rounds = rounds;
         _loading = false;
         _startedAt = DateTime.now();
       });
@@ -149,6 +135,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
       final word = _words.firstWhere((item) => item.id == englishId);
       await _saveReview(word, remembered: !_missed.contains(englishId));
       if (!mounted) return;
+      final roundComplete = _roundWords.every((item) => _matched.contains(item.id));
       final complete = _matched.length == _words.length;
       if (complete && !_resultSaved) {
         final finishedAt = DateTime.now();
@@ -159,10 +146,38 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
               finishedAt.difference(_startedAt ?? finishedAt).inSeconds,
         );
         _resultSaved = true;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'memory_game_completed_date',
+          DailyReviewRepository.dateKey(),
+        );
+        final reminderHour = prefs.getInt(MemoryGameReminderService.hourKey);
+        final reminderMinute =
+            prefs.getInt(MemoryGameReminderService.minuteKey);
+        if (reminderHour != null && reminderMinute != null) {
+          try {
+            await MemoryGameReminderService.scheduleDaily(
+              hour: reminderHour,
+              minute: reminderMinute,
+              completedToday: true,
+            );
+          } catch (_) {
+            // Completing the game must not depend on notification delivery.
+          }
+        }
       }
       setState(() {
         _saving = false;
-        if (complete) _finishedAt = DateTime.now();
+        if (complete) {
+          _alreadyPlayedToday = true;
+          _finishedAt = DateTime.now();
+        } else if (roundComplete) {
+          _roundIndex++;
+          _meanings = [..._roundWords]..shuffle();
+          _selectedEnglish = null;
+          _selectedTurkish = null;
+          _feedback = null;
+        }
       });
       return;
     }
@@ -231,7 +246,11 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
       easeFactor: result.easeFactor,
       reviewStreak: result.reviewStreak,
     );
-    await _dailyReview.recordStudyEvent(wordId: word.id, isNew: false);
+    await _dailyReview.recordStudyEvent(
+      wordId: word.id,
+      isNew: false,
+      wordText: word.word,
+    );
 
     if (user != null) {
       try {
@@ -285,102 +304,223 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
+    if (_alreadyPlayedToday && _finishedAt == null) {
+      return _playedTodayState();
+    }
     if (_words.isEmpty) return _emptyState();
     if (_finishedAt != null) return _resultScreen();
 
-    final remaining = _words.length - _matched.length;
+    final remaining = _roundWords.where((word) => !_matched.contains(word.id)).length;
     return Scaffold(
       backgroundColor: context.appBackground,
-      appBar: AppBar(title: Text('Pekiştirme')),
+      appBar: AppBar(title: const Text('Günlük hafıza oyunu')),
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$remaining eşleşme kaldı',
-                      style: TextStyle(
-                          color: context.appOnSurfaceVariant, fontSize: 14)),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: _matched.length / _words.length,
-                      minHeight: 7,
-                      color: Theme.of(context).colorScheme.primary,
-                      backgroundColor: context.appOutline,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: context.appSurface,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: context.appOutline),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.08),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'İngilizce kelimeyi, ardından doğru Türkçe anlamını seç.',
-                    style: TextStyle(color: context.appOnSurfaceVariant),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 24,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 160),
-                      child: Text(
-                        _saving ? 'Kaydediliyor…' : (_feedback ?? ' '),
-                        key: ValueKey('${_saving}_${_feedback ?? ''}'),
-                        style: TextStyle(
-                          color: _feedback == 'Doğru eşleşme!'
-                              ? Theme.of(context).colorScheme.secondary
-                              : Theme.of(context).colorScheme.error,
-                          fontWeight: FontWeight.w700,
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(Icons.extension_rounded,
+                              color: Theme.of(context).colorScheme.primary),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                              'Tur ${_roundIndex + 1}/${_rounds.length} · $remaining eşleşme kaldı',
+                                style: TextStyle(
+                                  color: context.appOnSurface,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'İngilizce kelimeyi anlamıyla bul',
+                                style: TextStyle(
+                                  color: context.appOnSurfaceVariant,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${_matched.length}/${_words.length}',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 15),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: _matched.length / _words.length,
+                        minHeight: 7,
+                        color: Theme.of(context).colorScheme.primary,
+                        backgroundColor: context.appOutline,
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    SizedBox(
+                      height: 18,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: Row(
+                          key: ValueKey('${_saving}_${_feedback ?? ''}'),
+                          children: [
+                            Icon(
+                              _saving
+                                  ? Icons.sync_rounded
+                                  : _feedback == 'Doğru eşleşme!'
+                                      ? Icons.check_circle_rounded
+                                      : Icons.lightbulb_outline_rounded,
+                              size: 15,
+                              color: _feedback == 'Doğru eşleşme!'
+                                  ? Theme.of(context).colorScheme.secondary
+                                  : context.appOnSurfaceMuted,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _saving
+                                  ? 'Kaydediliyor…'
+                                  : (_feedback ?? 'Önce soldan bir kelime seç'),
+                              style: TextStyle(
+                                color: _feedback == 'Doğru eşleşme!'
+                                    ? Theme.of(context).colorScheme.secondary
+                                    : context.appOnSurfaceVariant,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final rowHeight =
-                      (constraints.maxHeight - 8) / _words.length.clamp(1, 8);
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 6, 12),
-                          itemCount: _words.length,
-                          itemExtent: rowHeight,
-                          itemBuilder: (context, index) {
-                            final word = _words[index];
-                            return _ChoiceTile(
-                              label: word.word,
-                              selected: _selectedEnglish == word.id,
-                              matched: _matched.contains(word.id),
-                              onTap: () => _selectEnglish(word),
-                            );
-                          },
+                      ((constraints.maxHeight - 36) / _roundWords.length)
+                          .clamp(58.0, 78.0)
+                          .toDouble();
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _ColumnLabel(
+                                  label: 'ENGLISH',
+                                  icon: Icons.language_rounded),
+                              Expanded(
+                                child: ListView.builder(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(0, 4, 5, 8),
+                                  itemCount: _roundWords.length,
+                                  itemExtent: rowHeight,
+                                  itemBuilder: (context, index) {
+                                    final word = _roundWords[index];
+                                    return _ChoiceTile(
+                                      label: word.word,
+                                      selected: _selectedEnglish == word.id,
+                                      matched: _matched.contains(word.id),
+                                      matchColor: _matchColorFor(word.id),
+                                      onTap: () => _selectEnglish(word),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(6, 4, 16, 12),
-                          itemCount: _meanings.length,
-                          itemExtent: rowHeight,
-                          itemBuilder: (context, index) {
-                            final word = _meanings[index];
-                            return _ChoiceTile(
-                              label: word.meaningTr,
-                              selected: _selectedTurkish == word.id,
-                              matched: _matched.contains(word.id),
-                              onTap: _selectedEnglish == null
-                                  ? null
-                                  : () => _selectTurkish(word),
-                            );
-                          },
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _ColumnLabel(
+                                  label: 'TÜRKÇE',
+                                  icon: Icons.translate_rounded),
+                              Expanded(
+                                child: ListView.builder(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(5, 4, 0, 8),
+                                  itemCount: _meanings.length,
+                                  itemExtent: rowHeight,
+                                  itemBuilder: (context, index) {
+                                    final word = _meanings[index];
+                                    return _ChoiceTile(
+                                      label: word.meaningTr,
+                                      selected: _selectedTurkish == word.id,
+                                      matched: _matched.contains(word.id),
+                                      matchColor: _matchColorFor(word.id),
+                                      onTap: _selectedEnglish == null
+                                          ? null
+                                          : () => _selectTurkish(word),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   );
                 },
               ),
@@ -393,7 +533,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
 
   Widget _emptyState() => Scaffold(
         backgroundColor: context.appBackground,
-        appBar: AppBar(title: Text('Pekiştirme')),
+        appBar: AppBar(title: const Text('Günlük hafıza oyunu')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(28),
@@ -401,15 +541,46 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
               Icon(Icons.auto_awesome_rounded,
                   size: 54, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 16),
-              Text('Pekiştirilecek kelime henüz yok.',
+              Text('Bugünün oyunu için henüz yeterli kelime yok.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
               Text(
-                'Önce birkaç kelime çalış. Öğrendiğin kelimeler burada eşleştirme oyununa eklenecek.',
+                'Bugün en az iki kelime çalışınca bu kelimelerden bir eşleştirme oyunu hazırlayacağız.',
                 textAlign: TextAlign.center,
                 style:
                     TextStyle(color: context.appOnSurfaceVariant, height: 1.4),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _playedTodayState() => Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(title: const Text('Günlük hafıza oyunu')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.task_alt_rounded,
+                  size: 58, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(height: 16),
+              const Text('Bugünkü tekrarı tamamladın!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Text(
+                'Hafıza oyunu bugün için tamamlandı. Yarın yeni öğrendiğin kelimelerle tekrar buluşacağız.',
+                textAlign: TextAlign.center,
+                style:
+                    TextStyle(color: context.appOnSurfaceVariant, height: 1.4),
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () => context.go('/home'),
+                icon: const Icon(Icons.home_rounded),
+                label: const Text('Ana sayfaya dön'),
               ),
             ]),
           ),
@@ -463,62 +634,88 @@ class _ChoiceTile extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.matched,
+    required this.matchColor,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
   final bool matched;
+  final Color matchColor;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final background = matched
-        ? scheme.secondaryContainer
+        ? matchColor.withValues(alpha: 0.16)
         : selected
             ? scheme.primaryContainer
             : context.appSurface;
     final foreground = matched
-        ? scheme.onSecondaryContainer
+        ? matchColor
         : selected
             ? scheme.onPrimaryContainer
             : context.appOnSurface;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Material(
-        color: background,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: matched ? null : onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: matched
-                    ? scheme.secondary.withValues(alpha: 0.5)
-                    : selected
-                        ? scheme.primary
-                        : context.appOutline,
-                width: selected ? 1.8 : 1,
-              ),
-            ),
-            child: AnimatedOpacity(
-              opacity: matched ? 0.62 : 1,
-              duration: const Duration(milliseconds: 180),
-              child: Text(
-                label,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: foreground,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: matched
+                ? matchColor.withValues(alpha: 0.58)
+                : selected
+                    ? scheme.primary
+                    : context.appOutline,
+            width: matched || selected ? 1.6 : 1,
+          ),
+          boxShadow: selected || matched
+              ? [
+                  BoxShadow(
+                    color: (matched ? matchColor : scheme.primary)
+                        .withValues(alpha: 0.12),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: matched ? null : onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (matched) ...[
+                    Icon(Icons.check_circle_rounded,
+                        size: 15, color: matchColor),
+                    const SizedBox(width: 4),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: foreground,
+                        fontWeight: matched || selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -526,6 +723,39 @@ class _ChoiceTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ColumnLabel extends StatelessWidget {
+  const _ColumnLabel({required this.label, required this.icon});
+
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: context.appSurfaceVariant,
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: context.appOnSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: context.appOnSurfaceVariant,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class _ResultMetric extends StatelessWidget {

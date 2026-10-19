@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/router.dart';
+import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
 
 class LearningPlanScreen extends ConsumerStatefulWidget {
@@ -17,6 +18,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
   int _step = 0;
   String _purpose = 'Günlük konuşma';
   int _dailyGoal = 10;
+  TimeOfDay _gameReminderTime = const TimeOfDay(hour: 20, minute: 0);
   bool _saving = false;
 
   static const _purposes = [
@@ -48,8 +50,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
   ];
 
   Future<void> _continue() async {
-    if (_step == 0) {
-      setState(() => _step = 1);
+    if (_step < 2) {
+      setState(() => _step++);
       return;
     }
     setState(() => _saving = true);
@@ -57,6 +59,19 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     await prefs.setString('learning_purpose', _purpose);
     await prefs.setInt('daily_goal', _dailyGoal);
     await prefs.setBool('learning_plan_done', true);
+    await prefs.setInt(
+        MemoryGameReminderService.hourKey, _gameReminderTime.hour);
+    await prefs.setInt(
+        MemoryGameReminderService.minuteKey, _gameReminderTime.minute);
+    try {
+      await MemoryGameReminderService.initialize(requestPermission: true);
+      await MemoryGameReminderService.scheduleDaily(
+        hour: _gameReminderTime.hour,
+        minute: _gameReminderTime.minute,
+      );
+    } catch (_) {
+      // Onboarding and the in-app reminder still work if notifications are off.
+    }
     if (!mounted) return;
     ref.read(learningPlanCompletedProvider.notifier).state = true;
     context.go('/level-selection');
@@ -64,7 +79,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final progress = (_step + 1) / 2;
+    final progress = (_step + 1) / 3;
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
@@ -79,7 +94,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                   Row(children: [
                     IconButton(
                       onPressed:
-                          _step == 0 ? null : () => setState(() => _step = 0),
+                          _step == 0 ? null : () => setState(() => _step--),
                       icon: Icon(Icons.arrow_back_rounded),
                     ),
                     const SizedBox(width: 8),
@@ -94,7 +109,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                               Theme.of(context).colorScheme.primary)),
                     )),
                     const SizedBox(width: 14),
-                    Text('${_step + 1}/2',
+                    Text('${_step + 1}/3',
                         style: TextStyle(
                             color: context.appOnSurfaceMuted,
                             fontWeight: FontWeight.w700)),
@@ -115,7 +130,9 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                   Text(
                       _step == 0
                           ? 'İngilizceyi ne için öğreniyorsun?'
-                          : 'Sana uygun bir tempo seç',
+                          : _step == 1
+                              ? 'Sana uygun bir tempo seç'
+                              : 'Tekrar için bir saat seç',
                       style: TextStyle(
                           fontSize: 28,
                           height: 1.15,
@@ -125,7 +142,9 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                   Text(
                       _step == 0
                           ? 'Hedefini tanıyalım, öğrenme planını sana göre hazırlayalım.'
-                          : 'Küçük ve düzenli adımlar, kalıcı öğrenmenin en iyi yolu.',
+                          : _step == 1
+                              ? 'Küçük ve düzenli adımlar, kalıcı öğrenmenin en iyi yolu.'
+                              : 'Her gün öğrendiğin kelimelerle hafıza oyununu hatırlatalım.',
                       style: TextStyle(
                           color: context.appOnSurfaceVariant, height: 1.5)),
                   const SizedBox(height: 22),
@@ -151,66 +170,143 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                                 );
                               },
                             )
-                          : Column(
-                              key: const ValueKey('pace'),
-                              children: [
-                                _ChoiceTile(
-                                    icon: Icons.bolt_rounded,
-                                    title: 'Hafif',
-                                    subtitle: 'Günde 5 kelime · yaklaşık 5 dk',
-                                    selected: _dailyGoal == 5,
-                                    onTap: () =>
-                                        setState(() => _dailyGoal = 5)),
-                                const SizedBox(height: 10),
-                                _ChoiceTile(
-                                    icon: Icons.local_fire_department_rounded,
-                                    title: 'Dengeli',
-                                    subtitle:
-                                        'Günde 10 kelime · yaklaşık 10 dk',
-                                    selected: _dailyGoal == 10,
-                                    onTap: () =>
-                                        setState(() => _dailyGoal = 10)),
-                                const SizedBox(height: 10),
-                                _ChoiceTile(
-                                    icon: Icons.rocket_launch_rounded,
-                                    title: 'Hızlı',
-                                    subtitle:
-                                        'Günde 15 kelime · yaklaşık 15 dk',
-                                    selected: _dailyGoal == 15,
-                                    onTap: () =>
-                                        setState(() => _dailyGoal = 15)),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.all(18),
-                                  decoration: BoxDecoration(
-                                      gradient: LinearGradient(colors: [
-                                        Theme.of(context)
-                                            .colorScheme
-                                            .primary
-                                            .withValues(alpha: .12),
-                                        Theme.of(context)
-                                            .colorScheme
-                                            .primaryContainer
-                                            .withValues(alpha: .7)
+                          : _step == 1
+                              ? Column(
+                                  key: const ValueKey('pace'),
+                                  children: [
+                                    _ChoiceTile(
+                                        icon: Icons.bolt_rounded,
+                                        title: 'Hafif',
+                                        subtitle:
+                                            'Günde 5 kelime · yaklaşık 5 dk',
+                                        selected: _dailyGoal == 5,
+                                        onTap: () =>
+                                            setState(() => _dailyGoal = 5)),
+                                    const SizedBox(height: 10),
+                                    _ChoiceTile(
+                                        icon:
+                                            Icons.local_fire_department_rounded,
+                                        title: 'Dengeli',
+                                        subtitle:
+                                            'Günde 10 kelime · yaklaşık 10 dk',
+                                        selected: _dailyGoal == 10,
+                                        onTap: () =>
+                                            setState(() => _dailyGoal = 10)),
+                                    const SizedBox(height: 10),
+                                    _ChoiceTile(
+                                        icon: Icons.rocket_launch_rounded,
+                                        title: 'Hızlı',
+                                        subtitle:
+                                            'Günde 15 kelime · yaklaşık 15 dk',
+                                        selected: _dailyGoal == 15,
+                                        onTap: () =>
+                                            setState(() => _dailyGoal = 15)),
+                                    const Spacer(),
+                                    Container(
+                                      padding: const EdgeInsets.all(18),
+                                      decoration: BoxDecoration(
+                                          gradient: LinearGradient(colors: [
+                                            Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                                .withValues(alpha: .12),
+                                            Theme.of(context)
+                                                .colorScheme
+                                                .primaryContainer
+                                                .withValues(alpha: .7)
+                                          ]),
+                                          borderRadius:
+                                              BorderRadius.circular(18)),
+                                      child: Row(children: [
+                                        Icon(Icons.auto_awesome_rounded,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                            child: Text(
+                                                'Planın hazırlanıyor: ${_purpose.toLowerCase()} için günde $_dailyGoal kelime.',
+                                                style: TextStyle(
+                                                    color: context.appOnSurface,
+                                                    height: 1.4,
+                                                    fontWeight:
+                                                        FontWeight.w600))),
                                       ]),
-                                      borderRadius: BorderRadius.circular(18)),
-                                  child: Row(children: [
-                                    Icon(Icons.auto_awesome_rounded,
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  key: const ValueKey('reminder'),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      padding: const EdgeInsets.all(20),
+                                      decoration: BoxDecoration(
                                         color: Theme.of(context)
                                             .colorScheme
-                                            .primary),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                        child: Text(
-                                            'Planın hazırlanıyor: ${_purpose.toLowerCase()} için günde $_dailyGoal kelime.',
+                                            .primary
+                                            .withValues(alpha: .08),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                                .withValues(alpha: .22)),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Icon(
+                                              Icons
+                                                  .notifications_active_rounded,
+                                              size: 38,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .primary),
+                                          const SizedBox(height: 12),
+                                          Text(
+                                            'Günlük hafıza oyunu',
                                             style: TextStyle(
-                                                color: context.appOnSurface,
-                                                height: 1.4,
-                                                fontWeight: FontWeight.w600))),
-                                  ]),
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w800,
+                                              color: context.appOnSurface,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            'O gün öğrendiğin kelimeleri eşleştir. Seçtiğin saatte bildirim gönderelim; oyunu atlarsan ana sayfada hatırlatalım.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              height: 1.45,
+                                              color:
+                                                  context.appOnSurfaceVariant,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 20),
+                                          OutlinedButton.icon(
+                                            onPressed: _pickGameReminderTime,
+                                            icon: const Icon(
+                                                Icons.schedule_rounded),
+                                            label: Text(
+                                                'Her gün ${_gameReminderTime.format(context)}'),
+                                            style: OutlinedButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 20,
+                                                      vertical: 14),
+                                              shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          15)),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                  ],
                                 ),
-                              ],
-                            ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -228,7 +324,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                         child: _saving
                             ? CircularProgressIndicator(
                                 color: Theme.of(context).colorScheme.onPrimary)
-                            : Text(_step == 0 ? 'Devam et' : 'Planımı hazırla',
+                            : Text(_step < 2 ? 'Devam et' : 'Planımı hazırla',
                                 style: TextStyle(
                                     fontSize: 16, fontWeight: FontWeight.w700)),
                       )),
@@ -239,6 +335,15 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _pickGameReminderTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: _gameReminderTime,
+      helpText: 'Hafıza oyunu hatırlatma saati',
+    );
+    if (selected != null) setState(() => _gameReminderTime = selected);
   }
 }
 

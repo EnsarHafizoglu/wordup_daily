@@ -12,7 +12,7 @@ class WordRepository {
     final rows = await _client
         .from('user_word_progress')
         .select(
-            'word_id,status,correct_count,incorrect_count,last_reviewed_at,next_review_at,interval_days,ease_factor,review_streak')
+            'word_id,status,correct_count,incorrect_count,last_reviewed_at,next_review_at,interval_days,ease_factor,review_streak,created_at,words(id,word)')
         .eq('user_id', userId);
     return {
       for (final row in rows as List)
@@ -123,6 +123,20 @@ class WordRepository {
         })
         .map((row) => (row as Map<String, dynamic>)['activity_date'] as String)
         .toSet();
+  }
+
+  Future<int> fetchTodayNewWordCount(String userId) async {
+    final now = DateTime.now();
+    final today = '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final row = await _client
+        .from('daily_activity')
+        .select('new_words_count')
+        .eq('user_id', userId)
+        .eq('activity_date', today)
+        .maybeSingle();
+    return (row?['new_words_count'] as num?)?.toInt() ?? 0;
   }
 
   // Kullanıcı istatistikleri

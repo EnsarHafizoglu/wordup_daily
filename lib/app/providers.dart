@@ -71,13 +71,8 @@ final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
   }
 
   final wordRepo = ref.watch(wordRepositoryProvider);
-  final localProgress =
-      await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
   try {
-    return await wordRepo.fetchUserStats(
-      user.id,
-      localProgress: localProgress,
-    );
+    return await wordRepo.fetchUserStats(user.id);
   } catch (_) {
     final local =
         await ref.watch(vocabularyRepositoryProvider).getLocalProgress();
@@ -104,7 +99,16 @@ final dueWordsProvider =
 final todayStudyCountProvider = FutureProvider<int>((ref) async {
   final repository = DailyReviewRepository(DatabaseHelper());
   await repository.syncWidgetExposures();
-  return repository.getTodayNewWordCount();
+  final localCount = await repository.getTodayNewWordCount();
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return localCount;
+  try {
+    return await ref
+        .watch(wordRepositoryProvider)
+        .fetchTodayNewWordCount(user.id);
+  } catch (_) {
+    return localCount;
+  }
 });
 
 final dailyStudyStreakProvider =

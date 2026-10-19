@@ -88,16 +88,6 @@ class AuthRepository {
             .select()
             .single();
 
-    if (displayName != null) {
-      try {
-        await _client.auth.updateUser(
-          UserAttributes(data: {'full_name': displayName, 'name': displayName}),
-        );
-      } catch (_) {
-        // The profile row is the app's source of truth; metadata is a fallback.
-      }
-    }
-
     return UserProfile.fromJson(profileRow);
   }
 }
