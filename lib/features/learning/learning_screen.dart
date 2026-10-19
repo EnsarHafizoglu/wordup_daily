@@ -18,6 +18,8 @@ import '../../data/repositories/vocabulary_repository.dart';
 import '../../data/models/vocabulary_word.dart';
 import '../../data/models/user_word_progress.dart';
 import '../../database/database_helper.dart';
+import 'answer_controls.dart';
+import 'study_session_plan.dart';
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Ã–ÄŸrenme Modu
@@ -51,6 +53,7 @@ class _SessionState {
   final bool showAnswer;
   final Map<String, WordAnswer> answers; // wordId → answer
   final Set<String> failedWordIds; // Oturumda en az bir kez bilemedim denenler
+  final Set<String> retriedWordIds;
   final bool isComplete;
 
   const _SessionState({
@@ -60,6 +63,7 @@ class _SessionState {
     this.showAnswer = false,
     this.answers = const {},
     this.failedWordIds = const {},
+    this.retriedWordIds = const {},
     this.isComplete = false,
   });
 
@@ -81,6 +85,7 @@ class _SessionState {
     bool? showAnswer,
     Map<String, WordAnswer>? answers,
     Set<String>? failedWordIds,
+    Set<String>? retriedWordIds,
     bool? isComplete,
   }) {
     return _SessionState(
@@ -90,6 +95,7 @@ class _SessionState {
       showAnswer: showAnswer ?? this.showAnswer,
       answers: answers ?? this.answers,
       failedWordIds: failedWordIds ?? this.failedWordIds,
+      retriedWordIds: retriedWordIds ?? this.retriedWordIds,
       isComplete: isComplete ?? this.isComplete,
     );
   }
@@ -131,52 +137,185 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
   String _level = 'B1';
   _SessionState _session = const _SessionState();
   bool _loading = false;
+  bool _initializing = true;
+  bool _answerInProgress = false;
+  String? _sessionDate;
 
   @override
   void initState() {
     super.initState();
-    _loadUserLevel();
+    unawaited(_loadUserLevel());
   }
 
   Future<void> _loadUserLevel() async {
-    // Ã–nce profil, yoksa SharedPreferences
-    final profile = ref.read(userProfileProvider).valueOrNull;
-    if (profile != null) {
-      if (mounted) setState(() => _level = profile.level);
-    } else {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString('user_level');
-      if (saved != null && mounted) setState(() => _level = saved);
-    }
-    if (!mounted) return;
-    final wordId = widget.initialWordId;
-    if (wordId != null && wordId.isNotEmpty) {
-      final word = await ref.read(vocabularyRepositoryProvider).getWord(wordId);
-      if (!mounted) return;
-      if (word != null) {
-        setState(() {
-          _level = word.level;
-          _mode = LearningMode.mixed;
-          _session = _SessionState(queue: [word]);
-        });
+    try {
+      // Ã–nce profil, yoksa SharedPreferences
+      final profile = ref.read(userProfileProvider).valueOrNull;
+      if (profile != null) {
+        if (mounted) setState(() => _level = profile.level);
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        final saved = prefs.getString('user_level');
+        if (saved != null && mounted) setState(() => _level = saved);
       }
-      return;
+      if (!mounted) return;
+      final wordId = widget.initialWordId;
+      if (wordId != null && wordId.isNotEmpty) {
+        final word =
+            await ref.read(vocabularyRepositoryProvider).getWord(wordId);
+        if (!mounted) return;
+        if (word != null) {
+          await _persistNewSession([word], LearningMode.mixed);
+          setState(() {
+            _level = word.level;
+            _mode = LearningMode.mixed;
+            _session = _SessionState(queue: [word]);
+          });
+        }
+        return;
+      }
+      if (await _restoreSession()) return;
+      if (!mounted) return;
+      if (widget.startInReview) {
+        await _startSession(LearningMode.review);
+      }
+    } finally {
+      if (mounted) setState(() => _initializing = false);
     }
-    if (widget.startInReview) {
-      await _startSession(LearningMode.review);
+  }
+
+  Future<bool> _restoreSession() async {
+    try {
+      final dailyReview = DailyReviewRepository(DatabaseHelper());
+      final saved = await dailyReview.latestUnfinishedSession();
+      if (saved == null || !mounted) return false;
+      final ids = (saved['word_ids'] as List).cast<String>();
+      if (ids.isEmpty) return false;
+      final words = await dailyReview.getWords(ids);
+      if (words.isEmpty || !mounted) return false;
+      final answers = Map<String, bool>.from(saved['answers'] as Map);
+      final restoredAnswers = <String, WordAnswer>{};
+      for (final entry in answers.entries) {
+        final word = words.where((item) =>
+            item.id == entry.key ||
+            item.word.trim().toLowerCase() == entry.key.toLowerCase());
+        if (word.isNotEmpty) {
+          restoredAnswers[word.first.id] =
+              entry.value ? WordAnswer.remembered : WordAnswer.forgot;
+        }
+      }
+      final failedWordIds = restoredAnswers.entries
+          .where((entry) => entry.value == WordAnswer.forgot)
+          .map((entry) => entry.key)
+          .toSet();
+      final seen = <String>{};
+      final retriedWordIds = <String>{};
+      for (final word in words) {
+        if (!seen.add(word.id)) retriedWordIds.add(word.id);
+      }
+      final savedIndex = (saved['current_index'] as int?) ?? 0;
+      final currentIndex = savedIndex.clamp(0, words.length - 1);
+      final matchingModes =
+          LearningMode.values.where((mode) => mode.name == saved['mode']);
+      final savedMode = matchingModes.isEmpty ? null : matchingModes.first;
+      setState(() {
+        _sessionDate = saved['quiz_date'] as String?;
+        _mode = savedMode ?? LearningMode.newWords;
+        _session = _SessionState(
+          queue: words,
+          currentIndex: currentIndex.toInt(),
+          showAnswer: saved['answer_revealed'] == true,
+          answers: restoredAnswers,
+          failedWordIds: failedWordIds,
+          retriedWordIds: retriedWordIds,
+        );
+      });
+      return true;
+    } catch (_) {
+      return false;
     }
+  }
+
+  Future<void> _persistNewSession(
+    List<VocabularyWord> words,
+    LearningMode mode,
+  ) async {
+    try {
+      final saved = await DailyReviewRepository(DatabaseHelper())
+          .createTodaySession(words, mode: mode.name);
+      _sessionDate = saved['quiz_date'] as String?;
+    } catch (_) {
+      _sessionDate = null;
+    }
+  }
+
+  Map<String, dynamic>? _sessionSnapshot({
+    required List<VocabularyWord> queue,
+    required int currentIndex,
+    required bool answerRevealed,
+    required Map<String, WordAnswer> answers,
+    required String status,
+  }) {
+    final quizDate = _sessionDate;
+    if (quizDate == null) return null;
+    return {
+      'quiz_date': quizDate,
+      'word_ids': queue.map(_sessionWordKey).toList(),
+      'answers': {
+        for (final entry in answers.entries)
+          _sessionWordKey(queue.firstWhere((word) => word.id == entry.key)):
+              entry.value == WordAnswer.remembered,
+      },
+      'current_index': currentIndex,
+      'answer_revealed': answerRevealed,
+      'mode': _mode?.name ?? LearningMode.newWords.name,
+      'status': status,
+    };
+  }
+
+  String _sessionWordKey(VocabularyWord word) => word.word.trim().toLowerCase();
+
+  Future<void> _persistCurrentSession() async {
+    final snapshot = _sessionSnapshot(
+      queue: _session.queue,
+      currentIndex: _session.currentIndex,
+      answerRevealed: _session.showAnswer,
+      answers: _session.answers,
+      status: 'in_progress',
+    );
+    if (snapshot == null) return;
+    try {
+      await DailyReviewRepository(DatabaseHelper()).saveSession(snapshot);
+    } catch (_) {
+      // Study remains available if optional session resume storage fails.
+    }
+  }
+
+  void _revealCurrentAnswer() {
+    if (_session.showAnswer) return;
+    setState(() => _session = _session.copyWith(showAnswer: true));
+    unawaited(_persistCurrentSession());
   }
 
   Future<void> _startSession(
     LearningMode mode, {
+    StudySessionPlan? plan,
     List<VocabularyWord>? customWords,
     int? customLimit,
   }) async {
-    if (customWords != null && customWords.isNotEmpty) {
+    if (plan != null || (customWords != null && customWords.isNotEmpty)) {
+      final selectedWords = plan?.words ??
+          StudySessionPlan.fromWords(
+            customWords!,
+            requestedCount: customWords.length,
+          ).words;
+      if (selectedWords.isEmpty) return;
+      await _persistNewSession(selectedWords, mode);
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _mode = mode;
-        _session = _SessionState(queue: List.from(customWords));
+        _session = _SessionState(queue: List.from(selectedWords));
       });
       return;
     }
@@ -203,7 +342,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         unseenWords.shuffle();
 
         final dailyReview = DailyReviewRepository(DatabaseHelper());
-        final studiedToday = await dailyReview.getTodayNewWordCount();
+        final studiedToday = await dailyReview.getTodayStudyWordCount();
         final dailyGoal =
             ref.read(userProfileProvider).valueOrNull?.dailyGoal ??
                 (await SharedPreferences.getInstance()).getInt('daily_goal') ??
@@ -212,23 +351,22 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         final sessionLimit =
             customLimit ?? (remainingGoal > 0 ? remainingGoal : 10);
 
-        // Önce bilemediklerin / tekrar bekleyenler, ardından yeni kelimeler
-        var combined = [...dueWords, ...unseenWords];
-        if (combined.isEmpty) {
-          final allLevelWords = await repo.getWords(level: _level);
-          allLevelWords.shuffle();
-          combined = allLevelWords;
-        }
-        if (combined.isEmpty) {
-          final allWords = await repo.getWords();
-          allWords.shuffle();
-          combined = allWords;
-        }
-        words = combined.take(sessionLimit.clamp(1, 25).toInt()).toList();
+        // Seçilen seans planı, başlangıç ekranındaki sayaçla aynı kaynaktan
+        // üretilebilir; seviye dışına sessizce taşılmaz.
+        final fallbackWords = await repo.getWords(level: _level);
+        words = StudySessionPlan.newWords(
+          dueWords: dueWords,
+          unseenWords: unseenWords,
+          fallbackWords: fallbackWords,
+          requestedCount: sessionLimit,
+        ).words;
       case LearningMode.review:
         final dueWords = await repo.getWordsForGroup('review');
         dueWords.shuffle();
-        words = dueWords.take(customLimit ?? 15).toList();
+        words = StudySessionPlan.fromWords(
+          dueWords,
+          requestedCount: customLimit ?? 15,
+        ).words;
       case LearningMode.mixed:
         final candidateLists = await Future.wait([
           repo.getWords(dueOnly: true),
@@ -244,7 +382,10 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           all.shuffle();
           combined = all;
         }
-        words = combined.take(customLimit ?? 15).toList();
+        words = StudySessionPlan.fromWords(
+          combined,
+          requestedCount: customLimit ?? 15,
+        ).words;
     }
 
     if (!mounted) return;
@@ -259,6 +400,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     }
 
     if (words.length > 25) words = words.sublist(0, 25);
+
+    await _persistNewSession(words, mode);
+    if (!mounted) return;
 
     setState(() {
       _loading = false;
@@ -290,141 +434,166 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
   }
 
   Future<void> _onAnswer(WordAnswer answer) async {
+    if (_answerInProgress) return;
     final word = _session.current;
     if (word == null) return;
 
-    final quality = SM2Algorithm.qualityFromAnswer(answer);
-    final user = ref.read(currentUserProvider);
-    final vocabularyRepo = ref.read(vocabularyRepositoryProvider);
-    final localPrevious = (await vocabularyRepo.getLocalProgress())[word.id];
-    UserWordProgress? previous;
-    final wordRepo = user == null ? null : ref.read(wordRepositoryProvider);
-    if (user != null && localPrevious == null) {
-      try {
-        previous =
-            await wordRepo!.fetchProgress(userId: user.id, wordId: word.id);
-      } catch (_) {
-        // Keep learning available offline using the device's saved progress.
+    setState(() => _answerInProgress = true);
+    try {
+      final quality = SM2Algorithm.qualityFromAnswer(answer);
+      final user = ref.read(currentUserProvider);
+      final vocabularyRepo = ref.read(vocabularyRepositoryProvider);
+      final localPrevious = (await vocabularyRepo.getLocalProgress())[word.id];
+      UserWordProgress? previous;
+      final wordRepo = user == null ? null : ref.read(wordRepositoryProvider);
+      if (user != null && localPrevious == null) {
+        try {
+          previous =
+              await wordRepo!.fetchProgress(userId: user.id, wordId: word.id);
+        } catch (_) {
+          // Keep learning available offline using the device's saved progress.
+        }
       }
-    }
-    final useLocalProgress = localPrevious != null;
-    final oldCorrect = useLocalProgress
-        ? localPrevious!['correct_count'] as int
-        : previous?.correctCount ?? 0;
-    final oldIncorrect = useLocalProgress
-        ? localPrevious!['incorrect_count'] as int
-        : previous?.incorrectCount ?? 0;
-    final oldInterval = useLocalProgress
-        ? localPrevious!['interval_days'] as int
-        : previous?.intervalDays ?? 0;
-    final oldEase = useLocalProgress
-        ? (localPrevious!['ease_factor'] as num).toDouble()
-        : previous?.easeFactor ?? 2.5;
-    final oldReviewStreak = useLocalProgress
-        ? (localPrevious!['review_streak'] as int? ?? oldCorrect)
-        : previous?.reviewStreak ?? 0;
-    final oldStatus = useLocalProgress
-        ? localPrevious!['status'] as String
-        : previous?.status ?? 'new';
-    final now = DateTime.now().toUtc();
-    final result = SM2Algorithm.calculate(
-      quality: quality,
-      currentInterval: oldInterval,
-      currentEaseFactor: oldEase,
-      correctCount: oldCorrect,
-      incorrectCount: oldIncorrect,
-      currentStatus: oldStatus,
-      currentReviewStreak: oldReviewStreak,
-      reviewedAt: now,
-    );
-    final correctCount = oldCorrect + (quality >= 3 ? 1 : 0);
-    final incorrectCount = oldIncorrect + (quality < 3 ? 1 : 0);
-    final dailyReview = DailyReviewRepository(DatabaseHelper());
-    await dailyReview.recordStudyEvent(
-      wordId: word.id,
-      isNew: oldStatus == 'new',
-      wordText: word.word,
-    );
-    final reminderPrefs = await SharedPreferences.getInstance();
-    final reminderHour =
-        reminderPrefs.getInt(MemoryGameReminderService.hourKey);
-    final reminderMinute =
-        reminderPrefs.getInt(MemoryGameReminderService.minuteKey);
-    if (reminderHour != null && reminderMinute != null) {
-      try {
-        await MemoryGameReminderService.scheduleDaily(
-          hour: reminderHour,
-          minute: reminderMinute,
-          completedToday: await dailyReview.hasPlayedMemoryGameToday(),
-        );
-      } catch (_) {
-        // Study progress is saved even if the reminder can't be updated.
-      }
-    }
-    await vocabularyRepo.saveLocalProgress(
-      wordId: word.id,
-      status: result.status,
-      correctCount: correctCount,
-      incorrectCount: incorrectCount,
-      lastReviewedAt: now,
-      nextReviewAt: result.nextReviewAt,
-      intervalDays: result.intervalDays,
-      easeFactor: result.easeFactor,
-      reviewStreak: result.reviewStreak,
-    );
-    ref.invalidate(todayStudyCountProvider);
-    ref.invalidate(dailyStudyStreakProvider);
-
-    final wasForgot = answer == WordAnswer.forgot;
-    final newFailedWordIds = Set<String>.from(_session.failedWordIds);
-    if (wasForgot) {
-      newFailedWordIds.add(word.id);
-    }
-
-    final newQueue = List<VocabularyWord>.from(_session.queue);
-    final nextRetryQueue = List<VocabularyWord>.from(_session.retryQueue);
-    if (wasForgot) {
-      // Yanlış cevapları mevcut turun sonuna kadar beklet.
-      nextRetryQueue.add(word);
-    }
-
-    final newAnswers = Map<String, WordAnswer>.from(_session.answers)
-      ..[word.id] = answer;
-
-    final isLast = _session.currentIndex >= newQueue.length - 1;
-    final shouldAskToRetry = isLast && nextRetryQueue.isNotEmpty;
-
-    setState(() {
-      _session = _session.copyWith(
-        retryQueue: nextRetryQueue,
-        answers: newAnswers,
-        failedWordIds: newFailedWordIds,
-        currentIndex:
-            isLast ? _session.currentIndex : _session.currentIndex + 1,
-        showAnswer: false,
-        isComplete: isLast,
+      final useLocalProgress = localPrevious != null;
+      final oldCorrect = useLocalProgress
+          ? localPrevious['correct_count'] as int
+          : previous?.correctCount ?? 0;
+      final oldIncorrect = useLocalProgress
+          ? localPrevious['incorrect_count'] as int
+          : previous?.incorrectCount ?? 0;
+      final oldInterval = useLocalProgress
+          ? localPrevious['interval_days'] as int
+          : previous?.intervalDays ?? 0;
+      final oldEase = useLocalProgress
+          ? (localPrevious['ease_factor'] as num).toDouble()
+          : previous?.easeFactor ?? 2.5;
+      final oldReviewStreak = useLocalProgress
+          ? (localPrevious['review_streak'] as int? ?? oldCorrect)
+          : previous?.reviewStreak ?? 0;
+      final oldStatus = useLocalProgress
+          ? localPrevious['status'] as String
+          : previous?.status ?? 'new';
+      final now = DateTime.now().toUtc();
+      final result = SM2Algorithm.calculate(
+        quality: quality,
+        currentInterval: oldInterval,
+        currentEaseFactor: oldEase,
+        correctCount: oldCorrect,
+        incorrectCount: oldIncorrect,
+        currentStatus: oldStatus,
+        currentReviewStreak: oldReviewStreak,
+        reviewedAt: now,
       );
-    });
+      final correctCount = oldCorrect + (quality >= 3 ? 1 : 0);
+      final incorrectCount = oldIncorrect + (quality < 3 ? 1 : 0);
+      final dailyReview = DailyReviewRepository(DatabaseHelper());
+      final wasForgot = answer == WordAnswer.forgot;
+      final newFailedWordIds = Set<String>.from(_session.failedWordIds);
+      if (wasForgot) {
+        newFailedWordIds.add(word.id);
+      }
 
-    unawaited(_syncAnswerInBackground(
-      userId: user?.id,
-      wordId: word.id,
-      status: result.status,
-      correctCount: correctCount,
-      incorrectCount: incorrectCount,
-      nextReviewAt: result.nextReviewAt,
-      intervalDays: result.intervalDays,
-      easeFactor: result.easeFactor,
-      reviewStreak: result.reviewStreak,
-      correct: quality >= 3,
-      isNew: oldStatus == 'new',
-      dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-      vocabularyRepo: vocabularyRepo,
-      dailyReview: dailyReview,
-    ));
+      final newQueue = List<VocabularyWord>.from(_session.queue);
+      final nextRetryQueue = List<VocabularyWord>.from(_session.retryQueue);
+      if (wasForgot &&
+          !_session.retriedWordIds.contains(word.id) &&
+          !nextRetryQueue.any((item) => item.id == word.id)) {
+        // Yanlış cevapları mevcut turun sonuna kadar beklet.
+        nextRetryQueue.add(word);
+      }
 
-    if (shouldAskToRetry) {
-      await _askToRetry(nextRetryQueue);
+      final newAnswers = Map<String, WordAnswer>.from(_session.answers);
+      newAnswers.putIfAbsent(word.id, () => answer);
+
+      final isLast = _session.currentIndex >= newQueue.length - 1;
+      final shouldAskToRetry = isLast && nextRetryQueue.isNotEmpty;
+      final nextIndex =
+          isLast ? _session.currentIndex : _session.currentIndex + 1;
+      final snapshot = _sessionSnapshot(
+        queue: newQueue,
+        currentIndex: nextIndex,
+        answerRevealed: false,
+        answers: newAnswers,
+        status: isLast ? 'completed' : 'in_progress',
+      );
+      await dailyReview.saveStudyAnswer(
+        wordId: word.id,
+        status: result.status,
+        correctCount: correctCount,
+        incorrectCount: incorrectCount,
+        lastReviewedAt: now,
+        nextReviewAt: result.nextReviewAt,
+        intervalDays: result.intervalDays,
+        easeFactor: result.easeFactor,
+        reviewStreak: result.reviewStreak,
+        isNew: oldStatus == 'new',
+        wordText: word.word,
+        session: snapshot,
+      );
+      final reminderPrefs = await SharedPreferences.getInstance();
+      final reminderHour =
+          reminderPrefs.getInt(MemoryGameReminderService.hourKey);
+      final reminderMinute =
+          reminderPrefs.getInt(MemoryGameReminderService.minuteKey);
+      if (reminderHour != null && reminderMinute != null) {
+        try {
+          await MemoryGameReminderService.scheduleDaily(
+            hour: reminderHour,
+            minute: reminderMinute,
+            completedToday: await dailyReview.hasPlayedMemoryGameToday(),
+          );
+        } catch (_) {
+          // Study progress is saved even if the reminder can't be updated.
+        }
+      }
+      ref.invalidate(todayNewWordCountProvider);
+      ref.invalidate(todayStudiedWordCountProvider);
+      ref.invalidate(dailyStudyStreakProvider);
+      ref.read(todayStudyWordsRevisionProvider.notifier).state++;
+      ref.invalidate(wordGroupCountsProvider);
+
+      setState(() {
+        _session = _session.copyWith(
+          retryQueue: nextRetryQueue,
+          answers: newAnswers,
+          failedWordIds: newFailedWordIds,
+          currentIndex: nextIndex,
+          showAnswer: false,
+          isComplete: isLast,
+        );
+      });
+
+      unawaited(_syncAnswerInBackground(
+        userId: user?.id,
+        wordId: word.id,
+        status: result.status,
+        correctCount: correctCount,
+        incorrectCount: incorrectCount,
+        nextReviewAt: result.nextReviewAt,
+        intervalDays: result.intervalDays,
+        easeFactor: result.easeFactor,
+        reviewStreak: result.reviewStreak,
+        correct: quality >= 3,
+        isNew: oldStatus == 'new',
+        dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
+        vocabularyRepo: vocabularyRepo,
+        dailyReview: dailyReview,
+      ));
+
+      if (shouldAskToRetry) {
+        await _askToRetry(nextRetryQueue);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cevap kaydedilemedi. Lütfen tekrar dene.'),
+          ),
+        );
+      }
+    } finally {
+      _answerInProgress = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -459,11 +628,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       _session = _session.copyWith(
         queue: queue,
         retryQueue: const [],
+        retriedWordIds: {
+          ..._session.retriedWordIds,
+          ...missedWords.map((word) => word.id),
+        },
         currentIndex: queue.length - missedWords.length,
         showAnswer: false,
         isComplete: false,
       );
     });
+    await _persistCurrentSession();
   }
 
   Future<void> _syncAnswerInBackground({
@@ -498,6 +672,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         );
         await wordRepo.recordStudyActivity(
           userId: userId,
+          wordId: wordId,
           correct: correct,
           isNew: isNew,
           dailyGoal: dailyGoal,
@@ -553,7 +728,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
+    if (_loading || _initializing) {
       return Scaffold(
         backgroundColor: context.appBackground,
         body: Center(
@@ -582,8 +757,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         session: _session,
         level: _level,
         mode: _mode!,
-        onShowAnswer: () =>
-            setState(() => _session = _session.copyWith(showAnswer: true)),
+        answering: _answerInProgress,
+        onShowAnswer: _revealCurrentAnswer,
         onAnswer: _onAnswer,
         onQuit: _resetSession,
       );
@@ -592,7 +767,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     // Başlangıç ekranı
     return _LobbyScreen(
       level: _level,
-      onStart: (mode, {limit}) => _startSession(mode, customLimit: limit),
+      onStart: (mode, {plan, limit}) =>
+          _startSession(mode, plan: plan, customLimit: limit),
     );
   }
 }
@@ -601,16 +777,39 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 // Lobby (Mod Seçim) Ekranı
 // ─────────────────────────────────────────────────────────────────────────────
 
-final _dueWordsCountProvider =
-    FutureProvider.autoDispose.family<int, String>((ref, level) async {
+final _newWordsSessionPlanProvider = FutureProvider.autoDispose
+    .family<StudySessionPlan, String>((ref, level) async {
   final repo = ref.watch(vocabularyRepositoryProvider);
-  final dueWords = await repo.getWords(level: level, dueOnly: true);
-  return dueWords.length;
+  final prefs = await SharedPreferences.getInstance();
+  final goal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ??
+      prefs.getInt('daily_goal') ??
+      10;
+  final wordsStudiedToday =
+      await ref.watch(todayStudiedWordCountProvider.future);
+  final remaining = goal - wordsStudiedToday;
+  final requestedCount = remaining > 0 ? remaining : 10;
+  final candidates = await Future.wait([
+    repo.getWords(level: level, dueOnly: true),
+    repo.getWords(level: level, unseenOnly: true),
+  ]);
+  final dueWords = candidates[0];
+  final unseenWords = candidates[1];
+  final fallbackWords = await repo.getWords(level: level);
+  return StudySessionPlan.newWords(
+    dueWords: dueWords,
+    unseenWords: unseenWords,
+    fallbackWords: fallbackWords,
+    requestedCount: requestedCount,
+  );
 });
 
 class _LobbyScreen extends ConsumerStatefulWidget {
   final String level;
-  final void Function(LearningMode mode, {int? limit}) onStart;
+  final void Function(
+    LearningMode mode, {
+    StudySessionPlan? plan,
+    int? limit,
+  }) onStart;
 
   const _LobbyScreen({
     required this.level,
@@ -628,17 +827,19 @@ class _LobbyScreenState extends ConsumerState<_LobbyScreen> {
   Widget build(BuildContext context) {
     final meta = _cefrMeta[widget.level];
     final scheme = Theme.of(context).colorScheme;
-    final todayCountAsync = ref.watch(todayStudyCountProvider);
+    final todayStudiedWordCountAsync = ref.watch(todayStudiedWordCountProvider);
     final streakAsync = ref.watch(dailyStudyStreakProvider);
-    final dueCountAsync = ref.watch(_dueWordsCountProvider(widget.level));
+    final planAsync = ref.watch(_newWordsSessionPlanProvider(widget.level));
     final profile = ref.watch(userProfileProvider).valueOrNull;
     final dailyGoal = (profile?.dailyGoal ?? 10).clamp(1, 30);
-    final todayCount = todayCountAsync.valueOrNull ?? 0;
-    final dueCount = dueCountAsync.valueOrNull ?? 0;
+    final todayStudiedWordCount = todayStudiedWordCountAsync.valueOrNull ?? 0;
+    final plan = planAsync.valueOrNull;
+    final sessionSize = plan?.wordCount ?? 0;
+    final dueCount = plan?.dueWordCount ?? 0;
     final streak = streakAsync.valueOrNull;
-    final goalReached = todayCount >= dailyGoal;
-    final sessionSize = goalReached ? 10 : dailyGoal - todayCount;
-    final progress = (todayCount / dailyGoal).clamp(0.0, 1.0).toDouble();
+    final goalReached = todayStudiedWordCount >= dailyGoal;
+    final progress =
+        (todayStudiedWordCount / dailyGoal).clamp(0.0, 1.0).toDouble();
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -816,7 +1017,7 @@ class _LobbyScreenState extends ConsumerState<_LobbyScreen> {
                                   fontWeight: FontWeight.w700,
                                   fontSize: 12,
                                 )),
-                            Text('$todayCount / $dailyGoal kelime',
+                            Text('$todayStudiedWordCount / $dailyGoal kelime',
                                 style: TextStyle(
                                   color: scheme.onPrimary,
                                   fontWeight: FontWeight.w900,
@@ -841,15 +1042,37 @@ class _LobbyScreenState extends ConsumerState<_LobbyScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.icon(
-                            onPressed: () => widget.onStart(
-                              LearningMode.newWords,
-                              limit: sessionSize,
-                            ),
-                            icon: const Icon(Icons.play_arrow_rounded),
+                            onPressed: planAsync.isLoading ||
+                                    planAsync.hasError ||
+                                    sessionSize == 0
+                                ? (planAsync.hasError
+                                    ? () => ref.invalidate(
+                                        _newWordsSessionPlanProvider(
+                                            widget.level))
+                                    : null)
+                                : () => widget.onStart(
+                                      LearningMode.newWords,
+                                      plan: plan,
+                                    ),
+                            icon: planAsync.isLoading
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : Icon(planAsync.hasError
+                                    ? Icons.refresh_rounded
+                                    : Icons.play_arrow_rounded),
                             label: Text(
-                              goalReached
-                                  ? 'Ek çalışma başlat · 10 kelime'
-                                  : 'Çalışmaya başla · $sessionSize kelime',
+                              planAsync.isLoading
+                                  ? 'Kelimeler hazırlanıyor…'
+                                  : planAsync.hasError
+                                      ? 'Tekrar dene'
+                                      : sessionSize == 0
+                                          ? 'Bu seviyede kelime yok'
+                                          : goalReached
+                                              ? 'Ek çalışma başlat · $sessionSize kelime'
+                                              : 'Çalışmaya başla · $sessionSize kelime',
                             ),
                             style: FilledButton.styleFrom(
                               backgroundColor: scheme.surface,
@@ -1064,6 +1287,7 @@ class _ActiveSessionScreen extends ConsumerStatefulWidget {
   final _SessionState session;
   final String level;
   final LearningMode mode;
+  final bool answering;
   final VoidCallback onShowAnswer;
   final ValueChanged<WordAnswer> onAnswer;
   final VoidCallback onQuit;
@@ -1072,6 +1296,7 @@ class _ActiveSessionScreen extends ConsumerStatefulWidget {
     required this.session,
     required this.level,
     required this.mode,
+    required this.answering,
     required this.onShowAnswer,
     required this.onAnswer,
     required this.onQuit,
@@ -1101,6 +1326,10 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
       parent: _flipController,
       curve: Curves.easeInOutCubic,
     ));
+    if (widget.session.showAnswer) {
+      _isFront = false;
+      _flipController.value = 1;
+    }
   }
 
   @override
@@ -1135,6 +1364,7 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
   }
 
   void _handleTap() {
+    if (widget.answering) return;
     if (_isFront) {
       _flipFront();
       if (!widget.session.showAnswer) {
@@ -1147,10 +1377,7 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
 
   void _finishSwipe(WordAnswer answer) {
     setState(() => _dragDx = 0.0);
-    if (!widget.session.showAnswer) {
-      _handleTap();
-      return;
-    }
+    if (widget.answering) return;
     widget.onAnswer(answer);
   }
 
@@ -1253,7 +1480,7 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final cardHeight = math
-                          .min(constraints.maxHeight * 0.76, 420.0)
+                          .min(constraints.maxHeight * 0.68, 390.0)
                           .toDouble();
                       final cardWidth =
                           math.min(constraints.maxWidth - 40, 460.0).toDouble();
@@ -1267,12 +1494,14 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                               if (_dragDx != 0) setState(() => _dragDx = 0);
                             },
                             onHorizontalDragUpdate: (details) {
+                              if (widget.answering) return;
                               final maxDrag = cardWidth * 0.42;
                               setState(() => _dragDx =
                                   (_dragDx + (details.primaryDelta ?? 0))
                                       .clamp(-maxDrag, maxDrag));
                             },
                             onHorizontalDragEnd: (details) {
+                              if (widget.answering) return;
                               final threshold =
                                   math.max(64.0, cardWidth * 0.22);
                               final velocity = details.primaryVelocity ?? 0;
@@ -1419,8 +1648,11 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                   _ShowAnswerButton(onTap: _handleTap)
                 else
                   const SizedBox(height: 16),
-
-                const SizedBox(height: 16),
+                LearningAnswerControls(
+                  enabled: !widget.answering,
+                  onForgot: () => widget.onAnswer(WordAnswer.forgot),
+                  onRemembered: () => widget.onAnswer(WordAnswer.remembered),
+                ),
               ],
             ),
           ),

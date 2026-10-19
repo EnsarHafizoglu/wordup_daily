@@ -69,7 +69,7 @@ class WordRepository {
         .select()
         .single();
 
-    return UserWordProgress.fromJson(data as Map<String, dynamic>);
+    return UserWordProgress.fromJson(data);
   }
 
   Future<UserWordProgress?> fetchProgress({
@@ -82,26 +82,27 @@ class WordRepository {
         .eq('user_id', userId)
         .eq('word_id', wordId)
         .maybeSingle();
-    return data == null
-        ? null
-        : UserWordProgress.fromJson(data as Map<String, dynamic>);
+    return data == null ? null : UserWordProgress.fromJson(data);
   }
 
   Future<void> recordStudyActivity({
     required String userId,
+    required String wordId,
     required bool correct,
     required bool isNew,
     required int dailyGoal,
   }) async {
     try {
       await _client.rpc('record_daily_activity', params: {
+        'p_word_id': wordId,
         'p_correct': correct,
         'p_is_new': isNew,
         'p_daily_goal': dailyGoal,
       });
-    } on PostgrestException {
+    } on PostgrestException catch (error) {
       // Keep activity syncing with projects that have not applied the new
       // goal-tracking migration yet. Local events remain authoritative there.
+      if (error.code != 'PGRST202' && error.code != '42883') rethrow;
       await _client.rpc('record_daily_activity', params: {
         'p_correct': correct,
       });
@@ -111,15 +112,15 @@ class WordRepository {
   Future<Set<String>> fetchGoalCompletedStudyDateKeys(String userId) async {
     final rows = await _client
         .from('daily_activity')
-        .select('activity_date,new_words_count,daily_goal')
+        .select('activity_date,studied_count,daily_goal')
         .eq('user_id', userId);
     return (rows as List)
         .where((row) {
           final activity = row as Map<String, dynamic>;
-          final newWordsCount =
-              (activity['new_words_count'] as num?)?.toInt() ?? 0;
+          final studiedCount =
+              (activity['studied_count'] as num?)?.toInt() ?? 0;
           final dailyGoal = (activity['daily_goal'] as num?)?.toInt() ?? 10;
-          return newWordsCount >= dailyGoal;
+          return studiedCount >= dailyGoal;
         })
         .map((row) => (row as Map<String, dynamic>)['activity_date'] as String)
         .toSet();
@@ -130,13 +131,32 @@ class WordRepository {
     final today = '${now.year.toString().padLeft(4, '0')}-'
         '${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')}';
-    final row = await _client
-        .from('daily_activity')
-        .select('new_words_count')
+    final rows = await _client
+        .from('daily_word_activity')
+        .select('word_id')
         .eq('user_id', userId)
         .eq('activity_date', today)
-        .maybeSingle();
-    return (row?['new_words_count'] as num?)?.toInt() ?? 0;
+        .eq('is_new', true);
+    return (rows as List).length;
+  }
+
+  Future<int> fetchTodayStudyWordCount(String userId) async {
+    return (await fetchTodayStudyWordIds(userId)).length;
+  }
+
+  Future<Set<String>> fetchTodayStudyWordIds(String userId) async {
+    final now = DateTime.now();
+    final today = '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final rows = await _client
+        .from('daily_word_activity')
+        .select('word_id')
+        .eq('user_id', userId)
+        .eq('activity_date', today);
+    return (rows as List)
+        .map((row) => (row as Map<String, dynamic>)['word_id'] as String)
+        .toSet();
   }
 
   // Kullanıcı istatistikleri

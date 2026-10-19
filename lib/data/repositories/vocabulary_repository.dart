@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../database/database_helper.dart';
+import '../../core/utils/study_word_match.dart';
 import 'daily_review_repository.dart';
 import 'word_repository.dart';
 import '../models/vocabulary_word.dart';
@@ -310,12 +311,19 @@ class VocabularyRepository {
     String group, {
     String search = '',
   }) async {
-    await DailyReviewRepository(_databaseHelper).syncWidgetExposures();
+    final dailyReview = DailyReviewRepository(_databaseHelper);
+    await dailyReview.syncWidgetExposures();
     final words = await getWords(search: search);
     final progress = await _getCurrentAccountProgress();
     final seenIds = await getExposedWordIds();
-    final todayIds =
-        await DailyReviewRepository(_databaseHelper).getTodaySeenWordIds();
+    final todayIds = group == 'daily'
+        ? await _getTodayStudyWordIds(dailyReview)
+        : const <String>{};
+    final todayWordTexts = group == 'daily'
+        ? (await dailyReview.getTodayStudyWords())
+            .map((word) => word.word)
+            .toSet()
+        : const <String>{};
     final now = DateTime.now().toUtc();
 
     return words.where((word) {
@@ -326,7 +334,12 @@ class VocabularyRepository {
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
       return switch (group) {
-        'daily' => todayIds.contains(word.id),
+        'daily' => matchesTodayStudyWord(
+            wordId: word.id,
+            word: word.word,
+            studiedWordIds: todayIds,
+            studiedWordTexts: todayWordTexts,
+          ),
         'review' => status == 'review' || due,
         'learned' || 'all' => status == 'learning' || status == 'mastered',
         'new' => !seen,
@@ -340,8 +353,11 @@ class VocabularyRepository {
     final words = await getWords();
     final progress = await _getCurrentAccountProgress();
     final seenIds = await getExposedWordIds();
-    final todayIds =
-        await DailyReviewRepository(_databaseHelper).getTodaySeenWordIds();
+    final dailyReview = DailyReviewRepository(_databaseHelper);
+    final todayIds = await _getTodayStudyWordIds(dailyReview);
+    final todayWordTexts = (await dailyReview.getTodayStudyWords())
+        .map((word) => word.word)
+        .toSet();
     final now = DateTime.now().toUtc();
     final counts = {'daily': 0, 'review': 0, 'learned': 0, 'new': 0};
 
@@ -352,7 +368,14 @@ class VocabularyRepository {
       final dueAt =
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
-      if (todayIds.contains(word.id)) counts['daily'] = counts['daily']! + 1;
+      if (matchesTodayStudyWord(
+        wordId: word.id,
+        word: word.word,
+        studiedWordIds: todayIds,
+        studiedWordTexts: todayWordTexts,
+      )) {
+        counts['daily'] = counts['daily']! + 1;
+      }
       if (status == 'review' || due) {
         counts['review'] = counts['review']! + 1;
       }
@@ -362,6 +385,22 @@ class VocabularyRepository {
       if (!seen) counts['new'] = counts['new']! + 1;
     }
     return counts;
+  }
+
+  Future<Set<String>> _getTodayStudyWordIds(
+    DailyReviewRepository dailyReview,
+  ) async {
+    final ids = await dailyReview.getTodayStudyWordIds();
+    final userId = _client?.auth.currentUser?.id;
+    if (userId == null || _client == null) return ids;
+    try {
+      return {
+        ...ids,
+        ...await WordRepository(_client).fetchTodayStudyWordIds(userId),
+      };
+    } catch (_) {
+      return ids;
+    }
   }
 
   Future<Map<String, Map<String, dynamic>>> _getCurrentAccountProgress() async {

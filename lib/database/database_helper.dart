@@ -23,7 +23,7 @@ class DatabaseHelper {
     final path = join(docsDir.path, 'app_data.db');
     return await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onCreate: (Database db, int version) async {
         await _createVocabularyTables(db);
         await _createDailyReviewTables(db);
@@ -53,6 +53,7 @@ class DatabaseHelper {
         if (oldVersion < 8) await _createMatchingGameResultsTable(db);
         if (oldVersion < 9) await _createDailyMemoryGameTable(db);
         if (oldVersion < 10) await _createAccountScopedTables(db);
+        if (oldVersion < 11) await _addStudySessionModeColumns(db);
       },
     );
   }
@@ -124,6 +125,7 @@ class DatabaseHelper {
         answers_json TEXT NOT NULL DEFAULT '{}',
         current_index INTEGER NOT NULL DEFAULT 0,
         answer_revealed INTEGER NOT NULL DEFAULT 0,
+        mode TEXT NOT NULL DEFAULT 'newWords',
         status TEXT NOT NULL DEFAULT 'in_progress',
         updated_at TEXT NOT NULL
       )
@@ -140,6 +142,20 @@ class DatabaseHelper {
         PRIMARY KEY(study_date, word_id)
       )
     ''');
+  }
+
+  Future<void> _addStudySessionModeColumns(DatabaseExecutor db) async {
+    for (final table in [
+      'daily_quiz_sessions',
+      'account_daily_quiz_sessions'
+    ]) {
+      final columns = await db.rawQuery('PRAGMA table_info($table)');
+      if (!columns.any((column) => column['name'] == 'mode')) {
+        await db.execute(
+          "ALTER TABLE $table ADD COLUMN mode TEXT NOT NULL DEFAULT 'newWords'",
+        );
+      }
+    }
   }
 
   Future<void> _createMatchingGameResultsTable(DatabaseExecutor db) async {
@@ -209,6 +225,7 @@ class DatabaseHelper {
         answers_json TEXT NOT NULL DEFAULT '{}',
         current_index INTEGER NOT NULL DEFAULT 0,
         answer_revealed INTEGER NOT NULL DEFAULT 0,
+        mode TEXT NOT NULL DEFAULT 'newWords',
         status TEXT NOT NULL DEFAULT 'in_progress',
         updated_at TEXT NOT NULL,
         PRIMARY KEY(user_id, quiz_date)

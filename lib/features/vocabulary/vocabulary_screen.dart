@@ -51,6 +51,7 @@ class _VocabFilter {
 
 final _wordListProvider = FutureProvider.autoDispose
     .family<List<VocabularyWord>, String>((ref, initialGroup) async {
+  ref.watch(todayStudyWordsRevisionProvider);
   final filter = ref.watch(_vocabFilterProvider(initialGroup));
   final repo = ref.watch(vocabularyRepositoryProvider);
   var words = await repo.getWordsForGroup(filter.group, search: filter.search);
@@ -313,7 +314,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                   Expanded(
                       child: Text(
                     filter.group == 'daily'
-                        ? 'Bugün gördüklerin'
+                        ? 'Bugün çalıştıkların'
                         : filter.group == 'review'
                             ? 'Tekrar zamanı gelen kelimeler'
                             : 'Öğrendiğin kelimeler',
@@ -390,7 +391,6 @@ class _GroupTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final selectedGroup = group == 'daily'
         ? 'daily'
         : group == 'review'
@@ -532,7 +532,6 @@ class _WordList extends ConsumerWidget {
   final ValueChanged<VocabularyWord> onToggleFavorite;
 
   const _WordList({
-    super.key,
     required this.words,
     required this.onTap,
     required this.onToggleFavorite,
@@ -945,7 +944,7 @@ class _EmptyState extends StatelessWidget {
       emoji = '🔍';
     } else {
       final label = switch (filter.group) {
-        'daily' => 'Bugün gösterilen kelime',
+        'daily' => 'Bugün çalıştığın kelime',
         'review' => 'Tekrar bekleyen kelime',
         'learned' || 'all' => 'Öğrendiğin kelime',
         'new' => 'Yeni kelime',

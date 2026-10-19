@@ -80,12 +80,11 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
       selected.shuffle();
       final rounds = <List<VocabularyWord>>[];
       for (var start = 0; start < selected.length; start += _wordsPerRound) {
-        rounds.add(selected
-            .skip(start)
-            .take(_wordsPerRound)
-            .toList(growable: false));
+        rounds.add(
+            selected.skip(start).take(_wordsPerRound).toList(growable: false));
       }
-      final meanings = rounds.isEmpty ? <VocabularyWord>[] : [...rounds.first]..shuffle();
+      final meanings = rounds.isEmpty ? <VocabularyWord>[] : [...rounds.first]
+        ..shuffle();
       if (!mounted) return;
       setState(() {
         _words = selected;
@@ -135,7 +134,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
       final word = _words.firstWhere((item) => item.id == englishId);
       await _saveReview(word, remembered: !_missed.contains(englishId));
       if (!mounted) return;
-      final roundComplete = _roundWords.every((item) => _matched.contains(item.id));
+      final roundComplete =
+          _roundWords.every((item) => _matched.contains(item.id));
       final complete = _matched.length == _words.length;
       if (complete && !_resultSaved) {
         final finishedAt = DateTime.now();
@@ -267,6 +267,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
             );
         await ref.read(wordRepositoryProvider).recordStudyActivity(
               userId: user.id,
+              wordId: word.id,
               correct: remembered,
               isNew: false,
               dailyGoal:
@@ -289,7 +290,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
       dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
       additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
     );
-    ref.invalidate(todayStudyCountProvider);
+    ref.invalidate(todayNewWordCountProvider);
+    ref.invalidate(todayStudiedWordCountProvider);
     ref.invalidate(dailyStudyStreakProvider);
     ref.invalidate(userStatsProvider);
     ref.invalidate(dueWordsProvider);
@@ -310,7 +312,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
     if (_words.isEmpty) return _emptyState();
     if (_finishedAt != null) return _resultScreen();
 
-    final remaining = _roundWords.where((word) => !_matched.contains(word.id)).length;
+    final remaining =
+        _roundWords.where((word) => !_matched.contains(word.id)).length;
     return Scaffold(
       backgroundColor: context.appBackground,
       appBar: AppBar(title: const Text('Günlük hafıza oyunu')),
@@ -360,7 +363,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                              'Tur ${_roundIndex + 1}/${_rounds.length} · $remaining eşleşme kaldı',
+                                'Tur ${_roundIndex + 1}/${_rounds.length} · $remaining eşleşme kaldı',
                                 style: TextStyle(
                                   color: context.appOnSurface,
                                   fontSize: 16,

@@ -103,7 +103,7 @@ final dueWordsProvider =
   return wordRepo.fetchDueWords(user.id);
 });
 
-final todayStudyCountProvider = FutureProvider<int>((ref) async {
+final todayNewWordCountProvider = FutureProvider<int>((ref) async {
   final user = ref.watch(currentUserProvider) ??
       ref.watch(supabaseClientProvider).auth.currentUser;
   final repository = DailyReviewRepository(DatabaseHelper());
@@ -121,6 +121,23 @@ final todayStudyCountProvider = FutureProvider<int>((ref) async {
   }
   await repository.syncWidgetExposures();
   return repository.getTodayNewWordCount();
+});
+
+final todayStudiedWordCountProvider = FutureProvider<int>((ref) async {
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
+  final repository = DailyReviewRepository(DatabaseHelper());
+  final localCount = await repository.getTodayStudyWordCount();
+  if (user == null) return localCount;
+  try {
+    final remoteCount = await ref
+        .watch(wordRepositoryProvider)
+        .fetchTodayStudyWordCount(user.id);
+    return remoteCount > localCount ? remoteCount : localCount;
+  } catch (_) {
+    // Keep the account-scoped device count available when sync is offline.
+    return localCount;
+  }
 });
 
 final dailyStudyStreakProvider =
@@ -149,5 +166,8 @@ final wordGroupCountsProvider =
     FutureProvider.autoDispose<Map<String, int>>((ref) async {
   return ref.watch(vocabularyRepositoryProvider).getWordGroupCounts();
 });
+
+/// Refreshes the vocabulary list after a study answer is saved locally.
+final todayStudyWordsRevisionProvider = StateProvider<int>((ref) => 0);
 
 // Selected CEFR Level Provider (Learning ekranı için)

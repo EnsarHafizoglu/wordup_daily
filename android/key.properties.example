@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties and set values for your private upload key.
+# Keep android/key.properties and the referenced .jks file out of version control.
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=upload
+storeFile=app/wordup-upload-key.jks

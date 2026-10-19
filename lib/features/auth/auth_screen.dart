@@ -218,7 +218,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     ref.invalidate(userProfileProvider);
     ref.invalidate(userStatsProvider);
     ref.invalidate(wordGroupCountsProvider);
-    ref.invalidate(todayStudyCountProvider);
+    ref.invalidate(todayNewWordCountProvider);
+    ref.invalidate(todayStudiedWordCountProvider);
     ref.invalidate(dailyStudyStreakProvider);
   }
 

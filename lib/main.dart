@@ -22,7 +22,7 @@ Future<void> main() async {
   await dotenv.load(fileName: '.env');
   await Supabase.initialize(
     url: AppConstants.supabaseUrl,
-    anonKey: AppConstants.supabaseAnonKey,
+    publishableKey: AppConstants.supabaseAnonKey,
   );
 
   final prefs = await SharedPreferences.getInstance();
@@ -145,13 +145,13 @@ Future<void> _initializeCatalogAndWidgets({
       level: activeLevel,
       dailyGoal: activeDailyGoal,
     );
-    var studyCount = await dailyReviewRepository.getTodayNewWordCount();
+    var studiedWordCount = await dailyReviewRepository.getTodayStudyWordCount();
     var goalCompletedDates = <String>{};
     if (user != null) {
       try {
         final remoteCount =
-            await wordRepository.fetchTodayNewWordCount(user.id);
-        if (remoteCount > studyCount) studyCount = remoteCount;
+            await wordRepository.fetchTodayStudyWordCount(user.id);
+        if (remoteCount > studiedWordCount) studiedWordCount = remoteCount;
         goalCompletedDates =
             await wordRepository.fetchGoalCompletedStudyDateKeys(user.id);
       } catch (_) {}
@@ -159,7 +159,7 @@ Future<void> _initializeCatalogAndWidgets({
     await dailyReviewRepository.syncWidgetProgress(
       dailyGoal: activeDailyGoal,
       additionalGoalCompletedDateKeys: goalCompletedDates,
-      studyCountOverride: studyCount,
+      studyCountOverride: studiedWordCount,
     );
   } catch (_) {}
 }
@@ -176,25 +176,27 @@ class WordUpApp extends ConsumerWidget {
         final dailyReviewRepository = DailyReviewRepository(DatabaseHelper());
         await dailyReviewRepository.syncWidgetExposures();
         var remoteGoalCompletedDates = <String>{};
-        var studyCount = 0;
+        var studiedWordCount = 0;
         final user = ref.read(currentUserProvider);
         if (user == null) {
-          studyCount = await dailyReviewRepository.getTodayNewWordCount();
+          studiedWordCount =
+              await dailyReviewRepository.getTodayStudyWordCount();
         } else {
           try {
             final wordRepository = ref.read(wordRepositoryProvider);
             remoteGoalCompletedDates =
                 await wordRepository.fetchGoalCompletedStudyDateKeys(user.id);
-            studyCount = await wordRepository.fetchTodayNewWordCount(user.id);
+            studiedWordCount =
+                await wordRepository.fetchTodayStudyWordCount(user.id);
           } catch (_) {
             // Don't publish the previous account's local count to the widget.
-            studyCount = 0;
+            studiedWordCount = 0;
           }
         }
         await dailyReviewRepository.syncWidgetProgress(
           dailyGoal: profile.dailyGoal,
           additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-          studyCountOverride: studyCount,
+          studyCountOverride: studiedWordCount,
         );
         await DailyWordWidgetService.configure(
           level: profile.level,

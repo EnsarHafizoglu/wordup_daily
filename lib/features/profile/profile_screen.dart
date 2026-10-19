@@ -3,13 +3,17 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
+import 'dart:io';
 import '../../app/providers.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/daily_word_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/display_name.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../../database/database_helper.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -17,7 +21,6 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(userProfileProvider);
-    final statsAsync = ref.watch(userStatsProvider);
     final user = ref.watch(currentUserProvider);
     final themeMode = ref.watch(appThemeModeProvider);
 
@@ -49,23 +52,6 @@ class ProfileScreen extends ConsumerWidget {
                       _ProfileHeader(name: name, email: user?.email ?? ''),
                       const SizedBox(height: 20),
                       _LevelCard(level: profile.level),
-                      const SizedBox(height: 22),
-                      const _ProfileSectionHeading(
-                        title: 'Öğrenme özeti',
-                        subtitle: 'Kelime çalışmalarındaki ilerlemen',
-                      ),
-                      const SizedBox(height: 12),
-                      statsAsync.when(
-                        loading: () => Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: CircularProgressIndicator(
-                                color: Theme.of(context).colorScheme.primary),
-                          ),
-                        ),
-                        error: (_, __) => const SizedBox.shrink(),
-                        data: (stats) => _StatsRow(stats: stats),
-                      ),
                       const SizedBox(height: 26),
                       const _ProfileSectionHeading(
                         title: 'Öğrenme tercihleri',
@@ -121,9 +107,9 @@ class ProfileScreen extends ConsumerWidget {
                                 time.minute);
                             await MemoryGameReminderService.initialize(
                                 requestPermission: true);
-                            final completed = await DailyReviewRepository(
-                                    DatabaseHelper())
-                                .hasPlayedMemoryGameToday();
+                            final completed =
+                                await DailyReviewRepository(DatabaseHelper())
+                                    .hasPlayedMemoryGameToday();
                             await MemoryGameReminderService.scheduleDaily(
                               hour: time.hour,
                               minute: time.minute,
@@ -161,7 +147,8 @@ class ProfileScreen extends ConsumerWidget {
                           icon: Icons.widgets_outlined,
                           color: Theme.of(context).colorScheme.primary,
                           title: 'Kurulum rehberi',
-                          subtitle: 'Ana ekran widget’ı kurulum adımlarını görüntüle',
+                          subtitle:
+                              'Ana ekran widget’ı kurulum adımlarını görüntüle',
                           onTap: () =>
                               context.push('/widget-onboarding?from=settings'),
                         ),
@@ -232,13 +219,16 @@ class ProfileScreen extends ConsumerWidget {
     controller.dispose();
     if (!context.mounted) return;
     if (name == null) return;
-    if (name.isEmpty) {
+    late final String normalizedName;
+    try {
+      normalizedName = DisplayName.normalize(name);
+    } on FormatException catch (error) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ad soyad boş bırakılamaz.')),
+        SnackBar(content: Text(error.message)),
       );
       return;
     }
-    await _saveProfile(context, ref, displayName: name);
+    await _saveProfile(context, ref, displayName: normalizedName);
   }
 
   Future<void> _editDailyGoal(
@@ -406,9 +396,15 @@ class ProfileScreen extends ConsumerWidget {
       }
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Kaydedilemedi: $error')),
-        );
+        final message = error is SocketException || error is TimeoutException
+            ? 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.'
+            : error is PostgrestException
+                ? 'Profil güncellenemedi. Biraz sonra tekrar dene.'
+                : error is StateError
+                    ? 'Profil güncellemesi doğrulanamadı. Ekranı yenileyip tekrar dene.'
+                    : 'Profil güncellenemedi. Girdiğini kontrol edip tekrar dene.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }
@@ -610,68 +606,6 @@ class _LevelCard extends StatelessWidget {
       ]),
     ).animate().fadeIn(delay: 80.ms, duration: 350.ms);
   }
-}
-
-class _StatsRow extends StatelessWidget {
-  const _StatsRow({required this.stats});
-  final Map<String, int> stats;
-
-  @override
-  Widget build(BuildContext context) => Row(children: [
-        _StatChip(
-            label: 'Toplam',
-            value: stats['total'] ?? 0,
-            icon: Icons.menu_book_rounded,
-            color: Theme.of(context).colorScheme.primary),
-        const SizedBox(width: 8),
-        _StatChip(
-            label: 'Öğrenildi',
-            value: stats['mastered'] ?? 0,
-            icon: Icons.check_circle_rounded,
-            color: AppTheme.teal),
-        const SizedBox(width: 8),
-        _StatChip(
-            label: 'Çalışılıyor',
-            value: (stats['learning'] ?? 0) + (stats['review'] ?? 0),
-            icon: Icons.autorenew_rounded,
-            color: AppTheme.coral),
-      ]);
-}
-
-class _StatChip extends StatelessWidget {
-  const _StatChip(
-      {required this.label,
-      required this.value,
-      required this.icon,
-      required this.color});
-  final String label;
-  final int value;
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .1),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: .3)),
-          ),
-          child: Column(children: [
-            Icon(icon, color: color, size: 17),
-            const SizedBox(height: 5),
-            Text('$value',
-                style: TextStyle(
-                    color: color, fontSize: 22, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 2),
-            Text(label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: context.appOnSurfaceVariant, fontSize: 11)),
-          ]),
-        ),
-      );
 }
 
 class _ProfileSectionHeading extends StatelessWidget {

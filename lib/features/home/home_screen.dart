@@ -18,7 +18,7 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(userProfileProvider);
-    final todayCountAsync = ref.watch(todayStudyCountProvider);
+    final todayStudiedWordCountAsync = ref.watch(todayStudiedWordCountProvider);
     final streakAsync = ref.watch(dailyStudyStreakProvider);
     final groupCountsAsync = ref.watch(wordGroupCountsProvider);
     final profile = profileAsync.valueOrNull;
@@ -30,10 +30,10 @@ class HomeScreen extends ConsumerWidget {
             : 'İyi akşamlar';
     final firstName = profile?.firstName.trim() ?? '';
     final userLevel = profile?.level ?? 'A1';
-    final todayCount = todayCountAsync.valueOrNull ?? 0;
+    final todayStudiedWordCount = todayStudiedWordCountAsync.valueOrNull ?? 0;
     final streak = streakAsync.valueOrNull;
     final dailyGoal = profile?.dailyGoal ?? 10;
-    final isGoalReached = todayCount >= dailyGoal;
+    final isGoalReached = todayStudiedWordCount >= dailyGoal;
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -166,7 +166,7 @@ class HomeScreen extends ConsumerWidget {
                   sliver: SliverToBoxAdapter(
                     child: _StatsRow(
                       dailyGoal: dailyGoal,
-                      todayStudyCount: todayCount,
+                      todayStudiedWordCount: todayStudiedWordCount,
                       streakCount: streak?.count ?? 0,
                       goalCompletedToday: streak?.goalCompletedToday ?? false,
                       studyDateKeys: streak?.studyDateKeys ?? const {},
@@ -202,7 +202,7 @@ class HomeScreen extends ConsumerWidget {
                               ? 'İstersen birkaç kelime daha çalışabilirsin.'
                               : 'Kısa bir seansla yeni kelimeleri öğren ve tekrar et.',
                           progressText:
-                              '$todayCount / $dailyGoal kelime tamamlandı',
+                              '$todayStudiedWordCount / $dailyGoal kelime çalışıldı',
                           buttonText: isGoalReached
                               ? 'Ekstra Kelime Çalış'
                               : 'Kelimeleri Çalışmaya Başla',
@@ -221,7 +221,7 @@ class HomeScreen extends ConsumerWidget {
                   sliver: SliverToBoxAdapter(
                     child: _WordQueueSummary(
                       reviewCount: groupCountsAsync.valueOrNull?['review'],
-                      todayWordsCount: todayCount,
+                      todayStudiedWordCount: todayStudiedWordCount,
                       onReviewTap: () => context.go('/learn?mode=review'),
                       onNewTap: () => context.go('/words?group=daily'),
                       onAllTap: () => context.go('/words'),
@@ -595,6 +595,7 @@ class _MemoryGameCardState extends State<_MemoryGameCard> {
       hour: prefs.getInt(MemoryGameReminderService.hourKey) ?? 20,
       minute: prefs.getInt(MemoryGameReminderService.minuteKey) ?? 0,
     );
+    if (!mounted) return;
     final selected = await showTimePicker(
       context: context,
       initialTime: initial,
@@ -748,14 +749,14 @@ class _MemoryGameCardState extends State<_MemoryGameCard> {
 class _WordQueueSummary extends StatelessWidget {
   const _WordQueueSummary({
     required this.reviewCount,
-    required this.todayWordsCount,
+    required this.todayStudiedWordCount,
     required this.onReviewTap,
     required this.onNewTap,
     required this.onAllTap,
   });
 
   final int? reviewCount;
-  final int todayWordsCount;
+  final int todayStudiedWordCount;
   final VoidCallback onReviewTap;
   final VoidCallback onNewTap;
   final VoidCallback onAllTap;
@@ -826,8 +827,8 @@ class _WordQueueSummary extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: _WordQueueTile(
-                  count: todayWordsCount,
-                  title: 'Bugün öğrendiğin',
+                  count: todayStudiedWordCount,
+                  title: 'Bugün çalıştığın',
                   icon: Icons.today_rounded,
                   color: Theme.of(context).colorScheme.primary,
                   onTap: onNewTap,
@@ -929,14 +930,14 @@ class _WordQueueTile extends StatelessWidget {
 class _StatsRow extends StatelessWidget {
   const _StatsRow({
     required this.dailyGoal,
-    required this.todayStudyCount,
+    required this.todayStudiedWordCount,
     required this.streakCount,
     required this.goalCompletedToday,
     required this.studyDateKeys,
   });
 
   final int dailyGoal;
-  final int todayStudyCount;
+  final int todayStudiedWordCount;
   final int streakCount;
   final bool goalCompletedToday;
   final Set<String> studyDateKeys;
@@ -945,7 +946,7 @@ class _StatsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final progress = dailyGoal <= 0
         ? 0.0
-        : (todayStudyCount / dailyGoal).clamp(0.0, 1.0).toDouble();
+        : (todayStudiedWordCount / dailyGoal).clamp(0.0, 1.0).toDouble();
     final today = DateTime.now();
     final weekStart =
         DateTime(today.year, today.month, today.day - today.weekday + 1);
@@ -1051,9 +1052,9 @@ class _StatsRow extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Yeni kelime hedefi',
+              Text('Günlük çalışma hedefi',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-              Text('$todayStudyCount / $dailyGoal',
+              Text('$todayStudiedWordCount / $dailyGoal',
                   style: TextStyle(
                       color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.w800)),

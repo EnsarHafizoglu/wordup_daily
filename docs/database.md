@@ -12,6 +12,7 @@ erDiagram
     profiles ||--|| app_settings : "1-e-1 ayarlar"
     auth_users ||--o{ user_roles : "roller"
     profiles ||--o{ user_word_progress : "öğrenme kayıtları"
+    profiles ||--o{ daily_word_activity : "günlük benzersiz çalışılan kelimeler"
     words ||--o{ user_word_progress : "kelime ilerleme"
     profiles ||--o{ favorites : "favoriler"
     words ||--o{ favorites : "favorilenen kelime"
@@ -54,6 +55,15 @@ erDiagram
         float ease_factor
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    daily_word_activity {
+        uuid user_id PK, FK
+        date activity_date PK
+        uuid word_id PK, FK
+        boolean is_new
+        boolean correct
+        timestamptz studied_at
     }
 
     favorites {
@@ -144,6 +154,7 @@ erDiagram
 | **profiles** | Erişim Yok | Kendi Profilini Oku / Güncelle | Tüm Profilleri Oku |
 | **app_settings** | Erişim Yok | Kendi Ayarlarını Oku / Güncelle | - |
 | **user_word_progress** | Erişim Yok | Sadece Kendi Kayıtları (CRUD) | - |
+| **daily_word_activity** | Erişim Yok | Yalnızca kendi günlük kayıtlarını oku; yazma doğrulanmış RPC üzerinden | - |
 | **favorites** | Erişim Yok | Sadece Kendi Favorileri (CRUD) | - |
 | **custom_word_lists** | Erişim Yok | Sadece Kendi Listeleri (CRUD) | - |
 | **custom_word_list_items** | Erişim Yok | Sadece Kendi Listesindeki Kelimeler | - |
@@ -161,17 +172,21 @@ erDiagram
 
 Uygulama kelime kataloğunu, kategorileri ve favorileri Supabase'ten okur; bağlantı kurulamadığında kelime listesi yerel SQLite kataloğuna döner. Öğrenme ilerlemesi, profil ve günlük çalışma serisi hesap bazında Supabase'te tutulur.
 
-İlk kurulumda Supabase SQL Editor'de [setup.sql](../supabase/setup.sql) dosyasının tamamını tek seferde çalıştırın. Dosya migration'ları ve seed verisini doğru sırada içerir; migration'lar tekrar çalıştırılabilir şekilde yazılmıştır. Yalnızca `seed.sql` çalıştırılırsa `public.categories does not exist` hatası alınır.
+İlk kurulumda Supabase SQL Editor'de [setup.sql](../supabase/setup.sql) dosyasının tamamını tek seferde çalıştırın. Dosya migration'ları ve seed verisini doğru sırada içerir; migration'lar tekrar çalıştırılabilir şekilde yazılmıştır. Yalnızca `seed.sql` çalıştırılırsa `public.categories does not exist` hatası alınır. Mevcut kurulumu güncelleyenler yalnızca uygulanmamış migration dosyalarını zaman sırasıyla çalıştırmalıdır.
 
 İsterseniz aynı kurulumu üç ayrı dosyayla da yapabilirsiniz; bu durumda sıralamayı koruyun:
 
 1. `supabase/migrations/20261013000000_initial_schema.sql`
 2. `supabase/migrations/20261014000000_vocabulary_sync.sql`
 3. `supabase/migrations/20261014010000_turkey_daily_goal_dates.sql`
-3. `supabase/seed.sql`
+4. `supabase/migrations/20261015000000_profile_insert_policy.sql`
+5. `supabase/migrations/20261015010000_widget_learning_preferences.sql`
+6. `supabase/migrations/20261018010000_daily_goal_streak.sql`
+7. `supabase/migrations/20261019000000_idempotent_daily_word_activity.sql`
+8. `supabase/seed.sql`
 
 Seed dosyası uygulamanın 100 başlangıç kelimesini ve 10 kategorisini ekler. Tekrar çalıştırılması güvenlidir; kelimeler `word`, kategoriler `id` alanına göre güncellenir. Daha önce eklenmiş seed kelimeleri veritabanında kalır.
 
 Uygulama `.env` dosyasında yalnızca `SUPABASE_URL` ve istemci tarafı için güvenli `SUPABASE_ANON_KEY` değerlerini kullanır. `service_role` anahtarı mobil uygulamaya konmamalıdır. Bu depo için migration ve seed dosyaları hazırdır; uzak Supabase projesine otomatik uygulama yapılmadı.
 
-`daily_activity` kayıtları RLS ile kullanıcıya özel tutulur. Öğrenme ekranı mevcut kelime ilerlemesini yükleyerek SM-2 aralığını ve sayaçları günceller; her yanıt kullanıcıya ait günlük aktivite toplamına eklenir.
+`daily_activity` ve `daily_word_activity` kayıtları RLS ile kullanıcıya özel tutulur. `daily_word_activity` her kullanıcı, Türkiye takvim günü ve kelime için tek kayıt tutar; günlük hedef sayısı bu tablodan okunur. Migration, bugünkü eski toplamları benzersiz cevap kayıtlarından yeniden hesaplar; geçmiş günleri değiştirmez. Yanıt kaydı `record_daily_activity` RPC'si içinden idempotent biçimde yapılır. Kelimenin yalnızca ekranda/widget'ta görülmesi günlük çalışılmış ya da öğrenilmiş sayısına eklenmez. İlerleme, kullanıcı gerçekten cevap verdiğinde yerel bir işlem içinde kaydedilir; oturum yeniden açıldığında yerel oturum kuyruğundan devam edilir.

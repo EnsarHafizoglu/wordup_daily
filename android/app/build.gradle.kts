@@ -1,13 +1,49 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseSigningPropertiesFile = rootProject.file("key.properties")
+val releaseSigningProperties = Properties().apply {
+    if (releaseSigningPropertiesFile.exists()) {
+        releaseSigningPropertiesFile.inputStream().use { stream -> load(stream) }
+    }
+}
+val requiredSigningProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val releaseSigningConfigured = releaseSigningPropertiesFile.exists() &&
+    requiredSigningProperties.all { !releaseSigningProperties.getProperty(it).isNullOrBlank() }
+val useDebugReleaseSigningForLocalTesting =
+    providers.gradleProperty("useDebugReleaseSigningForLocalTesting").orNull == "true"
+val releaseBuildRequested = gradle.startParameter.taskNames.any {
+    it.contains("release", ignoreCase = true)
+}
+
+if (releaseBuildRequested && !releaseSigningConfigured && !useDebugReleaseSigningForLocalTesting) {
+    throw GradleException(
+        "Release signing is not configured. Add android/key.properties using " +
+            "android/key.properties.example. For local-only QA, explicitly pass " +
+            "-PuseDebugReleaseSigningForLocalTesting=true."
+    )
+}
+
 android {
     namespace = "com.wordupdaily.wordup_daily"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "28.2.13676358"
+
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                keyAlias = releaseSigningProperties.getProperty("keyAlias")
+                keyPassword = releaseSigningProperties.getProperty("keyPassword")
+                storeFile = rootProject.file(releaseSigningProperties.getProperty("storeFile"))
+                storePassword = releaseSigningProperties.getProperty("storePassword")
+            }
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -31,15 +67,11 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
-        }
-    }
-
-    packaging {
-        jniLibs {
-            keepDebugSymbols += "**/*.so"
+            signingConfig = when {
+                releaseSigningConfigured -> signingConfigs.getByName("release")
+                useDebugReleaseSigningForLocalTesting -> signingConfigs.getByName("debug")
+                else -> null
+            }
         }
     }
 }
