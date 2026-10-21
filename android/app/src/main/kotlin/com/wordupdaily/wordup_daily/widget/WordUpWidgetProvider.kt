@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.net.Uri
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetProvider
@@ -71,14 +72,15 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
             val item = if (words.length() > 0) words.optJSONObject(selected ?: index) else null
             val word = item?.optString("word")?.takeIf { it.isNotBlank() } ?: "WordUp Daily"
             val level = item?.optString("level")?.takeIf { it.isNotBlank() } ?: "A1"
+            val darkTheme = prefs.getString("widget_theme_mode", "light") == "dark"
             val levelColor = when (level.uppercase(Locale.ROOT)) {
-                "A1" -> android.graphics.Color.rgb(125, 154, 112)
-                "A2" -> android.graphics.Color.rgb(113, 139, 104)
-                "B1" -> android.graphics.Color.rgb(86, 135, 127)
-                "B2" -> android.graphics.Color.rgb(63, 107, 101)
-                "C1" -> android.graphics.Color.rgb(189, 112, 87)
-                "C2" -> android.graphics.Color.rgb(184, 135, 67)
-                else -> android.graphics.Color.rgb(119, 122, 88)
+                "A1" -> if (darkTheme) Color.rgb(190, 169, 255) else Color.rgb(128, 98, 221)
+                "A2" -> if (darkTheme) Color.rgb(177, 170, 255) else Color.rgb(110, 99, 199)
+                "B1" -> if (darkTheme) Color.rgb(155, 190, 235) else Color.rgb(89, 123, 170)
+                "B2" -> if (darkTheme) Color.rgb(144, 180, 226) else Color.rgb(70, 105, 147)
+                "C1" -> if (darkTheme) Color.rgb(215, 174, 255) else Color.rgb(155, 112, 211)
+                "C2" -> if (darkTheme) Color.rgb(225, 188, 255) else Color.rgb(170, 121, 200)
+                else -> if (darkTheme) Color.rgb(190, 169, 255) else Color.rgb(93, 72, 168)
             }
             val count = prefs.getInt("widget_study_count", 0)
             val goal = prefs.getInt("widget_daily_goal", 10).coerceAtLeast(1)
@@ -89,7 +91,6 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
                 WidgetStyle.LARGE -> R.layout.wordup_widget_large
                 WidgetStyle.RECALL -> R.layout.wordup_widget_recall
             }
-
             ids.forEach { id ->
                 val views = RemoteViews(context.packageName, layout)
                 views.setTextViewText(R.id.widget_word, word)
@@ -98,13 +99,27 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
                 views.setTextColor(R.id.widget_level, levelColor)
                 views.setTextViewText(R.id.widget_streak, "🔥 $streak gün")
                 if (style == WidgetStyle.LARGE) {
-                    views.setTextViewText(R.id.widget_date, SimpleDateFormat("EEEE, MMM d", Locale.ENGLISH).format(Calendar.getInstance().time))
-                    views.setTextViewText(R.id.widget_progress_text, "$count / $goal Words")
+                    views.setTextViewText(R.id.widget_date, SimpleDateFormat("EEEE, d MMMM", Locale.forLanguageTag("tr-TR")).format(Calendar.getInstance().time))
+                    views.setTextViewText(R.id.widget_progress_text, "$count / $goal kelime")
                     views.setProgressBar(R.id.widget_progress, 100, (count * 100 / goal).coerceIn(0, 100), false)
                 }
                 if (style == WidgetStyle.DAILY) {
                     views.setTextViewText(R.id.widget_example_en, item?.optString("example_en") ?: "")
                     views.setTextViewText(R.id.widget_example_tr, item?.optString("example_tr") ?: "")
+                    val revealed = prefs.getBoolean("widget_surprise_revealed", false)
+                    views.setViewVisibility(R.id.widget_meaning, if (revealed) android.view.View.VISIBLE else android.view.View.GONE)
+                    views.setViewVisibility(R.id.widget_example_tr, if (revealed) android.view.View.VISIBLE else android.view.View.GONE)
+                    views.setTextViewText(R.id.widget_reveal_button, if (revealed) "Anlamı gizle" else "Anlamı göster")
+                    views.setContentDescription(R.id.widget_reveal_button, if (revealed) "Kelime anlamını ve cümle çevirisini gizle" else "Kelime anlamını ve cümle çevirisini göster")
+                    views.setViewVisibility(R.id.widget_reveal_button, android.view.View.VISIBLE)
+                }
+                if (style == WidgetStyle.MINI) {
+                    views.setTextViewText(R.id.widget_example_en, item?.optString("example_en") ?: "")
+                    val revealed = prefs.getBoolean("widget_surprise_revealed", false)
+                    views.setViewVisibility(R.id.widget_meaning, if (revealed) android.view.View.VISIBLE else android.view.View.GONE)
+                    views.setTextViewText(R.id.widget_reveal_button, if (revealed) "Anlamı gizle" else "Anlamı göster")
+                    views.setContentDescription(R.id.widget_reveal_button, if (revealed) "Kelime anlamını gizle" else "Kelime anlamını göster")
+                    views.setViewVisibility(R.id.widget_reveal_button, android.view.View.VISIBLE)
                 }
                 if (style == WidgetStyle.LARGE) {
                     views.setTextViewText(R.id.widget_example, item?.optString("example_en") ?: "")
@@ -114,8 +129,8 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
                     views.setViewVisibility(R.id.widget_meaning, if (revealed) android.view.View.VISIBLE else android.view.View.GONE)
                     views.setViewVisibility(R.id.widget_example_tr, if (revealed) android.view.View.VISIBLE else android.view.View.GONE)
                     views.setTextViewText(R.id.widget_surprise_prompt, if (revealed) "Anlamı ve çevirisi gösterildi." else "Örnek cümleden anlamını tahmin et!")
-                    views.setTextViewText(R.id.widget_reveal_button, if (revealed) "Cevap Açıldı ✓" else "Sürprizi Aç ✨")
-                    views.setViewVisibility(R.id.widget_reveal_button, if (revealed) android.view.View.GONE else android.view.View.VISIBLE)
+                    views.setTextViewText(R.id.widget_reveal_button, if (revealed) "Anlamı gizle" else "Anlamı göster")
+                    views.setViewVisibility(R.id.widget_reveal_button, android.view.View.VISIBLE)
                 }
                 if (style == WidgetStyle.RECALL) {
                     val revealed = prefs.getBoolean("widget_recall_revealed", false)
@@ -123,13 +138,14 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
                         R.id.widget_recall_answer,
                         if (revealed) item?.optString("meaning_tr") ?: "" else "••••••••••••"
                     )
-                    views.setTextViewText(R.id.widget_recall_action_text, if (revealed) "Tekrarla" else "Cevabı gör")
+                    views.setTextViewText(R.id.widget_recall_action_text, if (revealed) "Cevabı gizle" else "Cevabı göster")
                     views.setContentDescription(R.id.widget_recall_action_text, if (revealed) "Cevabı gizle" else "Cevabı göster")
                     views.setTextViewText(R.id.widget_recall_example, item?.optString("example_en") ?: "")
                     views.setTextViewText(R.id.widget_recall_example_tr, item?.optString("example_tr") ?: "")
                     views.setViewVisibility(R.id.widget_recall_example_tr, if (revealed) android.view.View.VISIBLE else android.view.View.GONE)
-                    views.setTextViewText(R.id.widget_recall_feedback, if (revealed) "Tekrar kaydı için uygulamada çalış." else "Önce anlamı tahmin et, sonra cevabı aç!")
+                    views.setTextViewText(R.id.widget_recall_feedback, if (revealed) "Tekrar etmek için uygulamada çalış." else "Önce anlamı tahmin et, sonra cevabı aç!")
                 }
+                if (darkTheme) applyDarkTheme(views, style)
                 views.setOnClickPendingIntent(
                     R.id.widget_root,
                     openLearnIntent(context, id, item?.optString("id").orEmpty())
@@ -140,10 +156,22 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
                         R.id.widget_speak_example,
                         speakIntent(context, id + 100000, item?.optString("example_en").orEmpty())
                     )
+                    views.setOnClickPendingIntent(R.id.widget_reveal_button, surpriseIntent(context, id))
+                }
+                if (style == WidgetStyle.MINI) {
+                    views.setOnClickPendingIntent(
+                        R.id.widget_speak_example,
+                        speakIntent(context, id + 100000, item?.optString("example_en").orEmpty())
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_reveal_button, surpriseIntent(context, id))
                 }
                 views.setOnClickPendingIntent(R.id.widget_next, nextIntent(context, id))
                 if (style == WidgetStyle.RECALL) {
                     views.setOnClickPendingIntent(R.id.widget_recall_action_text, recallIntent(context, id))
+                    views.setOnClickPendingIntent(
+                        R.id.widget_speak_example,
+                        speakIntent(context, id + 100000, item?.optString("example_en").orEmpty())
+                    )
                 }
                 if (style == WidgetStyle.LARGE) {
                     views.setOnClickPendingIntent(
@@ -153,6 +181,62 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
                     views.setOnClickPendingIntent(R.id.widget_reveal_button, surpriseIntent(context, id))
                 }
                 manager.updateAppWidget(id, views)
+            }
+        }
+
+        private fun applyDarkTheme(views: RemoteViews, style: WidgetStyle) {
+            val mainText = Color.rgb(243, 240, 255)
+            val secondaryText = Color.rgb(197, 190, 221)
+            val mutedText = Color.rgb(164, 154, 191)
+            val lavender = Color.rgb(231, 221, 255)
+            val mint = Color.rgb(86, 201, 165)
+
+            views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.wordup_widget_dark_background)
+            views.setInt(R.id.widget_example_card, "setBackgroundResource", R.drawable.wordup_widget_dark_example)
+            views.setInt(R.id.widget_level, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
+            views.setInt(R.id.widget_streak, "setBackgroundResource", R.drawable.wordup_widget_dark_success)
+            views.setInt(R.id.widget_speak, "setBackgroundResource", R.drawable.wordup_widget_dark_action)
+            views.setInt(R.id.widget_speak_example, "setBackgroundResource", R.drawable.wordup_widget_dark_action)
+            views.setInt(R.id.widget_next, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
+
+            views.setTextColor(R.id.widget_title, secondaryText)
+            views.setTextColor(R.id.widget_word, mainText)
+            views.setTextColor(R.id.widget_meaning, lavender)
+            views.setTextColor(R.id.widget_streak, mint)
+            views.setTextColor(R.id.widget_example_label, Color.rgb(167, 139, 250))
+            views.setTextColor(R.id.widget_next, Color.rgb(231, 221, 255))
+
+            when (style) {
+                WidgetStyle.MINI -> {
+                    views.setTextColor(R.id.widget_example_en, mainText)
+                    views.setInt(R.id.widget_reveal_button, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
+                    views.setTextColor(R.id.widget_reveal_button, lavender)
+                }
+                WidgetStyle.DAILY -> {
+                    views.setTextColor(R.id.widget_example_en, mainText)
+                    views.setTextColor(R.id.widget_example_tr, secondaryText)
+                    views.setInt(R.id.widget_reveal_button, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
+                    views.setTextColor(R.id.widget_reveal_button, lavender)
+                }
+                WidgetStyle.LARGE -> {
+                    views.setTextColor(R.id.widget_date, mutedText)
+                    views.setTextColor(R.id.widget_pronunciation, secondaryText)
+                    views.setTextColor(R.id.widget_example, mainText)
+                    views.setTextColor(R.id.widget_example_tr, secondaryText)
+                    views.setTextColor(R.id.widget_surprise_prompt, secondaryText)
+                    views.setTextColor(R.id.widget_progress_text, secondaryText)
+                    views.setInt(R.id.widget_reveal_button, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
+                    views.setTextColor(R.id.widget_reveal_button, lavender)
+                }
+                WidgetStyle.RECALL -> {
+                    views.setTextColor(R.id.widget_recall_prompt, secondaryText)
+                    views.setTextColor(R.id.widget_recall_answer, lavender)
+                    views.setTextColor(R.id.widget_recall_example, mainText)
+                    views.setTextColor(R.id.widget_recall_example_tr, secondaryText)
+                    views.setTextColor(R.id.widget_recall_feedback, mutedText)
+                    views.setInt(R.id.widget_recall_action_text, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
+                    views.setTextColor(R.id.widget_recall_action_text, lavender)
+                }
             }
         }
 
@@ -191,15 +275,40 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
             val order = runCatching {
                 JSONArray(prefs.getString("widget_selection_order", "[]"))
             }.getOrDefault(JSONArray())
-            if (order.length() == 0) return
             val currentId = prefs.getString("widget_current_word_id", "").orEmpty()
             val currentIndex = (0 until order.length()).firstOrNull {
                 order.optString(it) == currentId
             } ?: -1
-            val nextId = order.optString((currentIndex + 1) % order.length())
+            var nextId = if (order.length() > 1 && currentIndex >= 0) {
+                order.optString((currentIndex + 1) % order.length())
+            } else {
+                ""
+            }
             val recent = runCatching {
                 JSONArray(prefs.getString("widget_recent_ids", "[]"))
             }.getOrDefault(JSONArray())
+            if (nextId.isBlank() || nextId == currentId) {
+                val catalog = runCatching {
+                    JSONArray(prefs.getString("widget_word_catalog", "[]"))
+                }.getOrDefault(JSONArray())
+                val catalogWords = (0 until catalog.length())
+                    .mapNotNull { catalog.optJSONObject(it) }
+                val selectedLevel = prefs.getString("widget_level", "A1")
+                val levelWords = catalogWords.filter {
+                    it.optString("level") == selectedLevel
+                }.ifEmpty { catalogWords }
+                val recentIds = (0 until recent.length()).map { recent.optString(it) }.toSet()
+                val unseen = levelWords.filter {
+                    it.optString("id") != currentId && it.optString("id") !in recentIds
+                }
+                val fallback = if (unseen.isNotEmpty()) unseen else levelWords.filter {
+                    it.optString("id") != currentId
+                }
+                if (fallback.isEmpty()) return
+                nextId = fallback[kotlin.random.Random.nextInt(fallback.size)]
+                    .optString("id")
+            }
+            if (nextId.isBlank() || nextId == currentId) return
             val updatedRecent = JSONArray()
             for (index in 0 until recent.length()) {
                 val id = recent.optString(index)

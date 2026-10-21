@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../data/models/vocabulary_word.dart';
 
 /// Ranks widget candidates independently of presentation/platform code.
@@ -34,6 +36,10 @@ class WidgetWordSelector {
     final pool = levelWords.isEmpty ? words : levelWords;
     final recent = recentlyShownIds.toSet();
     final goalAllowsNew = studiedToday < dailyGoal;
+    final random = Random(now.microsecondsSinceEpoch);
+    final randomTieBreakers = {
+      for (final word in pool) word.id: random.nextInt(1 << 32),
+    };
 
     int bucket(VocabularyWord word) {
       final row = progress[word.id];
@@ -71,10 +77,14 @@ class WidgetWordSelector {
       final bDue = DateTime.tryParse(
         progress[b.id]?['next_review_at'] as String? ?? '',
       );
-      if (aDue != null && bDue != null) return aDue.compareTo(bDue);
+      if (aDue != null && bDue != null) {
+        final dueOrder = aDue.compareTo(bDue);
+        if (dueOrder != 0) return dueOrder;
+        return randomTieBreakers[a.id]!.compareTo(randomTieBreakers[b.id]!);
+      }
       if (aDue != null) return -1;
       if (bDue != null) return 1;
-      return a.word.toLowerCase().compareTo(b.word.toLowerCase());
+      return randomTieBreakers[a.id]!.compareTo(randomTieBreakers[b.id]!);
     }
 
     final ranked = pool.where((word) => bucket(word) < 8).toList()

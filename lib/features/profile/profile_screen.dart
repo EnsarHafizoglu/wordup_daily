@@ -186,6 +186,9 @@ class ProfileScreen extends ConsumerWidget {
       'theme_mode',
       mode == ThemeMode.dark ? 'dark' : 'light',
     );
+    await DailyWordWidgetService.updateThemeMode(
+      mode == ThemeMode.dark ? 'dark' : 'light',
+    );
   }
 
   Future<void> _editName(

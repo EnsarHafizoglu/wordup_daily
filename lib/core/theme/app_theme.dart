@@ -4,45 +4,45 @@ import 'package:google_fonts/google_fonts.dart';
 class AppTheme {
   AppTheme._();
 
-  static const Color primaryLight = Color(0xFFEADBC5);
-  static const Color primary = Color(0xFF896847);
-  static const Color primaryDark = Color(0xFF62492F);
-  static const Color accentLight = Color(0xFFECE2D2);
-  static const Color accent = Color(0xFFA27B52);
-  static const Color accentDark = Color(0xFF775735);
-  static const Color coralLight = Color(0xFFF2E0D4);
-  static const Color coral = Color(0xFFB87356);
-  static const Color coralDark = Color(0xFF90543C);
-  static const Color tealLight = Color(0xFFE8E2D5);
-  static const Color teal = Color(0xFF777666);
-  static const Color tealDark = Color(0xFF5D5B4D);
-  static const Color amberLight = Color(0xFFF2E5CC);
-  static const Color amber = Color(0xFFB18447);
-  static const Color amberDark = Color(0xFF805D31);
-  static const Color bgLight = Color(0xFFF5F0E7);
-  static const Color bgCardLight = Color(0xFFFFFCF6);
-  static const Color bgSurfaceLight = Color(0xFFEDE4D7);
-  static const Color border = Color(0xFFDED3C2);
-  static const Color textPrimaryLight = Color(0xFF332A20);
-  static const Color textSecondaryLight = Color(0xFF766B5D);
-  static const Color textMutedLight = Color(0xFF918575);
-  static const Color error = Color(0xFFB4614E);
-  static const Color success = Color(0xFF718266);
+  static const Color primaryLight = Color(0xFFE9E2FB);
+  static const Color primary = Color(0xFF7652D4);
+  static const Color primaryDark = Color(0xFF5437A8);
+  static const Color accentLight = Color(0xFFE8E2FA);
+  static const Color accent = Color(0xFF8169D2);
+  static const Color accentDark = Color(0xFF5D48A8);
+  static const Color coralLight = Color(0xFFF0E5FB);
+  static const Color coral = Color(0xFF9B70D3);
+  static const Color coralDark = Color(0xFF7047AA);
+  static const Color tealLight = Color(0xFFDDF4EC);
+  static const Color teal = Color(0xFF278C72);
+  static const Color tealDark = Color(0xFF176650);
+  static const Color amberLight = Color(0xFFFFF0D7);
+  static const Color amber = Color(0xFFAC772B);
+  static const Color amberDark = Color(0xFF79511D);
+  static const Color bgLight = Color(0xFFF5F3FA);
+  static const Color bgCardLight = Color(0xFFFFFEFF);
+  static const Color bgSurfaceLight = Color(0xFFEDEAF5);
+  static const Color border = Color(0xFFDDD7EA);
+  static const Color textPrimaryLight = Color(0xFF28233A);
+  static const Color textSecondaryLight = Color(0xFF625C72);
+  static const Color textMutedLight = Color(0xFF837D92);
+  static const Color error = Color(0xFFB94F70);
+  static const Color success = Color(0xFF278C72);
   static const Color warning = amber;
 
-  static const Color levelA1 = Color(0xFF899275);
-  static const Color levelA2 = Color(0xFF8B8462);
-  static const Color levelB1 = Color(0xFF777666);
-  static const Color levelB2 = Color(0xFF625E4E);
-  static const Color levelC1 = Color(0xFFB87356);
-  static const Color levelC2 = Color(0xFFB18447);
+  static const Color levelA1 = Color(0xFF8062DD);
+  static const Color levelA2 = Color(0xFF6E63C7);
+  static const Color levelB1 = Color(0xFF597BAA);
+  static const Color levelB2 = Color(0xFF466993);
+  static const Color levelC1 = Color(0xFF9B70D3);
+  static const Color levelC2 = Color(0xFFAA79C8);
 
-  static const Color bgDark = bgLight;
-  static const Color bgCard = bgCardLight;
-  static const Color bgSurface = bgSurfaceLight;
-  static const Color textPrimary = textPrimaryLight;
-  static const Color textSecondary = textSecondaryLight;
-  static const Color textMuted = textMutedLight;
+  static const Color bgDark = Color(0xFF151421);
+  static const Color bgCard = Color(0xFF25213A);
+  static const Color bgSurface = Color(0xFF302A47);
+  static const Color textPrimary = Color(0xFFF3F0FF);
+  static const Color textSecondary = Color(0xFFC5BEDD);
+  static const Color textMuted = Color(0xFFA49ABF);
 
   static ThemeData get lightTheme {
     final base = ThemeData.light(useMaterial3: true);
@@ -202,30 +202,31 @@ class AppTheme {
   }
 
   static ThemeData get darkTheme {
-    const background = Color(0xFF171819);
-    const surface = Color(0xFF202224);
-    const surfaceRaised = Color(0xFF2A2C2F);
-    const outline = Color(0xFF48443E);
-    const onSurface = Color(0xFFF4EEE5);
-    const onSurfaceVariant = Color(0xFFC2B7A7);
-    const warmGold = Color(0xFFD4A968);
-    const warmGoldDark = Color(0xFF493720);
-    const warmGoldText = Color(0xFFF2DDB8);
+    const background = Color(0xFF151421);
+    const surface = Color(0xFF25213A);
+    const surfaceRaised = Color(0xFF302A47);
+    const outline = Color(0xFF47405F);
+    const onSurface = Color(0xFFF3F0FF);
+    const onSurfaceVariant = Color(0xFFC5BEDD);
+    const lavender = Color(0xFFA78BFA);
+    const lavenderDark = Color(0xFF40325F);
+    const lavenderText = Color(0xFFE7DDFF);
+    const mint = Color(0xFF56C9A5);
     final base = ThemeData.dark(useMaterial3: true);
     final scheme = ColorScheme.fromSeed(
-      seedColor: warmGold,
+      seedColor: lavender,
       brightness: Brightness.dark,
     ).copyWith(
-      primary: warmGold,
-      onPrimary: const Color(0xFF211A10),
-      primaryContainer: warmGoldDark,
-      onPrimaryContainer: warmGoldText,
-      secondary: const Color(0xFFB89A6A),
-      onSecondary: const Color(0xFF211A10),
-      secondaryContainer: const Color(0xFF382C1B),
-      onSecondaryContainer: const Color(0xFFE7D1AA),
-      tertiary: const Color(0xFFA88D69),
-      onTertiary: const Color(0xFF211A10),
+      primary: lavender,
+      onPrimary: const Color(0xFF201934),
+      primaryContainer: lavenderDark,
+      onPrimaryContainer: lavenderText,
+      secondary: const Color(0xFFB9A5FF),
+      onSecondary: const Color(0xFF201934),
+      secondaryContainer: const Color(0xFF382F53),
+      onSecondaryContainer: const Color(0xFFE5DDFF),
+      tertiary: mint,
+      onTertiary: const Color(0xFF10251F),
       surface: surface,
       surfaceContainerLowest: background,
       surfaceContainerLow: surface,
@@ -234,8 +235,8 @@ class AppTheme {
       onSurfaceVariant: onSurfaceVariant,
       outline: outline,
       outlineVariant: outline,
-      surfaceTint: warmGold,
-      error: const Color(0xFFF2A596),
+      surfaceTint: lavender,
+      error: const Color(0xFFFF9AAF),
     );
 
     return base.copyWith(
@@ -280,15 +281,15 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: warmGold, width: 1.5),
+          borderSide: BorderSide(color: lavender, width: 1.5),
         ),
         hintStyle: GoogleFonts.nunito(color: onSurfaceVariant),
         labelStyle: GoogleFonts.nunito(color: onSurfaceVariant),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: warmGold,
-          foregroundColor: const Color(0xFF211A10),
+          backgroundColor: lavender,
+          foregroundColor: const Color(0xFF201934),
           elevation: 0,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -300,18 +301,18 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         elevation: 0,
-        indicatorColor: warmGoldDark,
+        indicatorColor: lavenderDark,
         labelTextStyle:
             WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: states.contains(WidgetState.selected)
-                      ? warmGoldText
+                      ? lavenderText
                       : onSurfaceVariant,
                 )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
-                  ? warmGold
+                  ? lavender
                   : onSurfaceVariant,
               size: 24,
             )),

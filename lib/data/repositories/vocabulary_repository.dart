@@ -22,6 +22,13 @@ class VocabularyRepository {
 
   Future<void> initialize() => _sharedInitialization ??= _initializeCatalog();
 
+  /// Drops cached Supabase pages so newly added words are included in the next
+  /// learning session and widget catalog refresh.
+  void refreshRemoteCatalog() {
+    _remoteWordRows.clear();
+    _localCatalogSynced = false;
+  }
+
   Future<void> _initializeCatalog() async {
     final database = await _databaseHelper.db;
     final seed = jsonDecode(

@@ -823,13 +823,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     );
   }
 
-  void _selectTheme(bool dark) {
+  Future<void> _selectTheme(bool dark) async {
     setState(() => _darkThemeSelected = dark);
     ref.read(appThemeModeProvider.notifier).state =
         dark ? ThemeMode.dark : ThemeMode.light;
-    SharedPreferences.getInstance().then((prefs) {
-      prefs.setString('theme_mode', dark ? 'dark' : 'light');
-    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('theme_mode', dark ? 'dark' : 'light');
+    await DailyWordWidgetService.updateThemeMode(dark ? 'dark' : 'light');
   }
 
   Widget _buildToggleButton() {

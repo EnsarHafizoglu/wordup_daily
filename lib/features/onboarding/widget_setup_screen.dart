@@ -346,13 +346,18 @@ class _WidgetPreview extends StatelessWidget {
                   children: [
                     _PreviewAction(
                         icon: Icons.volume_up_rounded,
-                        label: 'Dinle',
+                        label: 'Kelime',
                         color: AppTheme.teal),
                     SizedBox(width: 7),
                     _PreviewAction(
-                        icon: Icons.arrow_forward_rounded,
-                        label: 'Yeni kelime',
+                        icon: Icons.record_voice_over_rounded,
+                        label: 'Cümle',
                         color: AppTheme.coral),
+                    SizedBox(width: 7),
+                    _PreviewAction(
+                        icon: Icons.refresh_rounded,
+                        label: 'Sonraki',
+                        color: AppTheme.teal),
                   ],
                 ),
               ],

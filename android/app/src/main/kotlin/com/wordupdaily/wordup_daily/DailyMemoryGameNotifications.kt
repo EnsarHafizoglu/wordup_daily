@@ -61,8 +61,9 @@ internal object DailyMemoryGameAlarm {
 
     fun rescheduleFromPreferences(context: Context) {
         val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        val hour = prefs.getInt("flutter.memory_game_reminder_hour", -1)
-        val minute = prefs.getInt("flutter.memory_game_reminder_minute", -1)
+        // Flutter's SharedPreferences plugin may persist integer values as Long.
+        val hour = (prefs.all["flutter.memory_game_reminder_hour"] as? Number)?.toInt() ?: -1
+        val minute = (prefs.all["flutter.memory_game_reminder_minute"] as? Number)?.toInt() ?: -1
         if (hour !in 0..23 || minute !in 0..59) return
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
             .format(Calendar.getInstance().time)
