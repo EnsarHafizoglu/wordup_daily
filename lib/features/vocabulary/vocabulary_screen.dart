@@ -71,7 +71,7 @@ final _wordListProvider = FutureProvider.autoDispose
 final _ttsProvider = Provider<FlutterTts>((ref) {
   final tts = FlutterTts();
   tts.setLanguage('en-US');
-  tts.setSpeechRate(0.45);
+  tts.setSpeechRate(0.5);
   tts.setVolume(1.0);
   ref.onDispose(tts.stop);
   return tts;

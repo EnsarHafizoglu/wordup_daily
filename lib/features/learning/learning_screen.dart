@@ -108,7 +108,7 @@ class _SessionState {
 final _learningTtsProvider = Provider<FlutterTts>((ref) {
   final tts = FlutterTts();
   tts.setLanguage('en-US');
-  tts.setSpeechRate(0.42);
+  tts.setSpeechRate(0.5);
   ref.onDispose(tts.stop);
   return tts;
 });
@@ -326,6 +326,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     });
 
     final repo = ref.read(vocabularyRepositoryProvider);
+    repo.refreshRemoteCatalog();
 
     List<VocabularyWord> words;
     switch (mode) {

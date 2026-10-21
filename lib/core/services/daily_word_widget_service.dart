@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:home_widget/home_widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/models/vocabulary_word.dart';
 import 'widget_word_selector.dart';
@@ -23,9 +24,14 @@ class DailyWordWidgetService {
 
   static Future<void> _prepare() async {
     if (Platform.isIOS) await HomeWidget.setAppGroupId(appGroup);
+    final appPreferences = await SharedPreferences.getInstance();
     await HomeWidget.saveWidgetData<String>(
       'widget_mode',
       await HomeWidget.getWidgetData<String>('widget_mode') ?? defaultMode,
+    );
+    await HomeWidget.saveWidgetData<String>(
+      'widget_theme_mode',
+      appPreferences.getString('theme_mode') ?? 'light',
     );
     await HomeWidget.saveWidgetData<int>(
       'widget_interval_hours',
@@ -36,6 +42,15 @@ class DailyWordWidgetService {
       'widget_daily_goal',
       await HomeWidget.getWidgetData<int>('widget_daily_goal') ?? 10,
     );
+  }
+
+  static Future<void> updateThemeMode(String mode) async {
+    await _prepare();
+    await HomeWidget.saveWidgetData<String>(
+      'widget_theme_mode',
+      mode == 'dark' ? 'dark' : 'light',
+    );
+    await _refreshWidgets();
   }
 
   static Future<void> initialize(

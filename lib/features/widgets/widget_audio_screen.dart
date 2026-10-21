@@ -21,7 +21,7 @@ class _WidgetAudioScreenState extends State<WidgetAudioScreen> {
   void initState() {
     super.initState();
     _tts = FlutterTts();
-    _tts.setSpeechRate(0.42);
+    _tts.setSpeechRate(0.72);
     WidgetsBinding.instance.addPostFrameCallback((_) => _speak());
   }
 
