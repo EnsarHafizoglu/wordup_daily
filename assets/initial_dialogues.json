@@ -1,0 +1,255 @@
+{
+  "dialogues": [
+    {
+      "id": "dlg_seat_taken",
+      "title_en": "Is this seat taken?",
+      "title_tr": "Burası dolu mu?",
+      "scenario": "Bir kafede veya trende yanındaki boş sandalyeye oturmak için izin istersin.",
+      "level": "A1",
+      "linked_word_ids": ["pv_go_ahead", "a1_please"],
+      "lines": [
+        {
+          "speaker": "A",
+          "text_en": "Hi, is this seat taken?",
+          "text_tr": "Merhaba, burası dolu mu?",
+          "usage_note": "Nazikçe yer sorulurken doğal bir açılış cümlesi."
+        },
+        {
+          "speaker": "B",
+          "text_en": "No, go ahead.",
+          "text_tr": "Hayır, buyur.",
+          "usage_note": "Bu bağlamda “go ahead” = “devam et / oturabilirsin”; izin vermek."
+        },
+        {
+          "speaker": "A",
+          "text_en": "Thanks! Are you waiting for someone?",
+          "text_tr": "Teşekkürler! Birini mi bekliyorsun?"
+        },
+        {
+          "speaker": "B",
+          "text_en": "No, I am just reading. Please sit down.",
+          "text_tr": "Hayır, sadece okuyorum. Lütfen otur."
+        }
+      ],
+      "quiz": [
+        {
+          "prompt": "“Go ahead” bu diyalogda ne anlama gelir?",
+          "options": ["Vazgeç", "Buyur, oturabilirsin", "İlerle ve koş", "Yolu kapat"],
+          "correct_index": 1,
+          "explanation": "Burada “go ahead” izin verir: sandalyeye oturabilirsin."
+        },
+        {
+          "prompt": "A neden soru soruyor?",
+          "options": ["Hesabı istemek için", "Boş yer olup olmadığını öğrenmek için", "Yemek sipariş etmek için", "Saati sormak için"],
+          "correct_index": 1,
+          "explanation": "“Is this seat taken?” boş koltuk kontrolüdür."
+        }
+      ]
+    },
+    {
+      "id": "dlg_restaurant",
+      "title_en": "Ordering at a Restaurant",
+      "title_tr": "Restoranda sipariş verme",
+      "scenario": "Bir restoranda garsonla sipariş verirsin.",
+      "level": "A2",
+      "linked_word_ids": ["a2_delicious", "col_still_or_sparkling"],
+      "lines": [
+        {"speaker": "Waiter", "text_en": "Hi, are you ready to order?", "text_tr": "Merhaba, sipariş vermeye hazır mısınız?"},
+        {"speaker": "You", "text_en": "Yes. I’d like the chicken, please.", "text_tr": "Evet. Tavuk istiyorum, lütfen."},
+        {"speaker": "Waiter", "text_en": "Would you like still or sparkling water?", "text_tr": "Düz mü gazlı su mu istersiniz?"},
+        {"speaker": "You", "text_en": "Still water, please. And the soup of the day.", "text_tr": "Düz su, lütfen. Bir de günün çorbası."},
+        {"speaker": "Waiter", "text_en": "Great choice. It will be ready soon.", "text_tr": "Güzel seçim. Kısa sürede hazır olacak."}
+      ],
+      "quiz": [
+        {
+          "prompt": "“I’d like the chicken” ne ifade eder?",
+          "options": ["Tavuğu beğenmedim", "Tavuk sipariş etmek istiyorum", "Tavuğu iade ediyorum", "Hesabı istiyorum"],
+          "correct_index": 1,
+          "explanation": "“I’d like…” nazik sipariş kalıbıdır."
+        },
+        {
+          "prompt": "Still water nedir?",
+          "options": ["Gazlı su", "Sıcak su", "Düz / gazsız su", "Meyve suyu"],
+          "correct_index": 2,
+          "explanation": "Still = gazsız, sparkling = gazlı."
+        }
+      ]
+    },
+    {
+      "id": "dlg_meeting",
+      "title_en": "Meeting Someone New",
+      "title_tr": "Yeni biriyle tanışma",
+      "scenario": "Bir etkinlikte ilk kez tanışıyorsunuz.",
+      "level": "A1",
+      "linked_word_ids": ["a1_name", "id_break_the_ice"],
+      "lines": [
+        {"speaker": "A", "text_en": "Hi, I’m Emma. What’s your name?", "text_tr": "Merhaba, ben Emma. Adın ne?"},
+        {"speaker": "B", "text_en": "I’m Omar. Nice to meet you.", "text_tr": "Ben Omar. Tanıştığımıza memnun oldum."},
+        {"speaker": "A", "text_en": "Nice to meet you too. Are you new here?", "text_tr": "Ben de memnun oldum. Burası yeni misin?"},
+        {"speaker": "B", "text_en": "Yes, I started this week.", "text_tr": "Evet, bu hafta başladım."}
+      ],
+      "quiz": [
+        {
+          "prompt": "“Nice to meet you” ne zaman kullanılır?",
+          "options": ["Vedalaşırken", "İlk tanışmada", "Sipariş verirken", "Özür dilerken"],
+          "correct_index": 1,
+          "explanation": "İlk tanışmada nazik bir kalıptır."
+        }
+      ]
+    },
+    {
+      "id": "dlg_shopping",
+      "title_en": "Shopping for Clothes",
+      "title_tr": "Alışveriş",
+      "scenario": "Bir mağazada beden ve fiyat soruyorsun.",
+      "level": "A2",
+      "linked_word_ids": ["a2_choose"],
+      "lines": [
+        {"speaker": "You", "text_en": "Excuse me, do you have this shirt in a medium?", "text_tr": "Affedersiniz, bu gömlek medium bedende var mı?"},
+        {"speaker": "Clerk", "text_en": "Let me check. Yes, here you are.", "text_tr": "Bakayım. Evet, buyurun."},
+        {"speaker": "You", "text_en": "Thanks. Can I try it on?", "text_tr": "Teşekkürler. Deneyebilir miyim?"},
+        {"speaker": "Clerk", "text_en": "Of course. The fitting room is over there.", "text_tr": "Tabii. Deneme kabini şurada."}
+      ],
+      "quiz": [
+        {
+          "prompt": "“Can I try it on?” ne anlama gelir?",
+          "options": ["Fiyatını sorabilir miyim?", "Bunu deneyebilir miyim?", "Bunu hediye edebilir miyim?", "İndirim var mı?"],
+          "correct_index": 1,
+          "explanation": "try on = giysiyi denemek."
+        }
+      ]
+    },
+    {
+      "id": "dlg_travel",
+      "title_en": "At the Airport Desk",
+      "title_tr": "Havalimanı check-in",
+      "scenario": "Uçuş için check-in yapıyorsun.",
+      "level": "A2",
+      "linked_word_ids": ["a2_luggage", "a2_journey"],
+      "lines": [
+        {"speaker": "Agent", "text_en": "Good morning. Passport, please.", "text_tr": "Günaydın. Pasaportunuzu alabilir miyim?"},
+        {"speaker": "You", "text_en": "Here you are. I have one suitcase.", "text_tr": "Buyurun. Bir bavulum var."},
+        {"speaker": "Agent", "text_en": "Window or aisle seat?", "text_tr": "Cam kenarı mı koridor mu?"},
+        {"speaker": "You", "text_en": "A window seat, please.", "text_tr": "Cam kenarı, lütfen."}
+      ],
+      "quiz": [
+        {
+          "prompt": "Aisle seat nedir?",
+          "options": ["Cam kenarı koltuk", "Koridor tarafı koltuk", "Acil çıkış", "Bagaj kaydı"],
+          "correct_index": 1,
+          "explanation": "aisle = koridor."
+        }
+      ]
+    },
+    {
+      "id": "dlg_interview",
+      "title_en": "A Job Interview",
+      "title_tr": "İş görüşmesi",
+      "scenario": "Kısa bir iş görüşmesinin başlangıcı.",
+      "level": "B1",
+      "linked_word_ids": ["a2_interview", "b1_opportunity", "col_make_a_decision"],
+      "lines": [
+        {"speaker": "Interviewer", "text_en": "Thanks for coming in today. Tell me about yourself.", "text_tr": "Bugün geldiğiniz için teşekkürler. Kendinizden bahseder misiniz?"},
+        {"speaker": "You", "text_en": "I have three years of experience in customer service.", "text_tr": "Müşteri hizmetlerinde üç yıllık deneyimim var."},
+        {"speaker": "Interviewer", "text_en": "Why do you want this opportunity?", "text_tr": "Bu fırsatı neden istiyorsunuz?"},
+        {"speaker": "You", "text_en": "I want to grow and take on more responsibility.", "text_tr": "Gelişmek ve daha fazla sorumluluk almak istiyorum."}
+      ],
+      "quiz": [
+        {
+          "prompt": "“Tell me about yourself” görüşmede ne ister?",
+          "options": ["Ailenin adresini", "Kısa ve ilgili bir tanıtım", "Hobilerin tam listesini", "Maaş talebini hemen"],
+          "correct_index": 1,
+          "explanation": "Kısa, işle ilgili bir özet beklenir."
+        }
+      ]
+    },
+    {
+      "id": "dlg_phone",
+      "title_en": "A Phone Call",
+      "title_tr": "Telefon konuşması",
+      "scenario": "Bir ofisi arayıp randevu değiştiriyorsun.",
+      "level": "B1",
+      "linked_word_ids": ["a2_appointment"],
+      "lines": [
+        {"speaker": "You", "text_en": "Hello, this is Maya. Could I speak to Mr. Lewis?", "text_tr": "Merhaba, ben Maya. Bay Lewis ile görüşebilir miyim?"},
+        {"speaker": "Clerk", "text_en": "He’s in a meeting. Can I take a message?", "text_tr": "Toplantıda. Mesaj bırakabilir miyim?"},
+        {"speaker": "You", "text_en": "Yes. I need to change my appointment to Friday.", "text_tr": "Evet. Randevumu cumaya almam gerekiyor."},
+        {"speaker": "Clerk", "text_en": "I’ll let him know. Thanks for calling.", "text_tr": "Ona ileteceğim. Aradığınız için teşekkürler."}
+      ],
+      "quiz": [
+        {
+          "prompt": "“Can I take a message?” ne anlama gelir?",
+          "options": ["Telefonu kapatabilir miyim?", "Mesajınızı iletebilir miyim?", "Sizi arayabilir miyim?", "Toplantıya katılabilir miyim?"],
+          "correct_index": 1,
+          "explanation": "Karşı taraf yokken mesaj almak için kullanılır."
+        }
+      ]
+    },
+    {
+      "id": "dlg_small_talk",
+      "title_en": "Small Talk at Work",
+      "title_tr": "Günlük sohbet",
+      "scenario": "İş yerinde kahve arasında kısa sohbet.",
+      "level": "A2",
+      "linked_word_ids": ["id_break_the_ice", "a2_excited"],
+      "lines": [
+        {"speaker": "A", "text_en": "The weather is lovely today, isn’t it?", "text_tr": "Bugün hava çok güzel, değil mi?"},
+        {"speaker": "B", "text_en": "It is! I might walk home after work.", "text_tr": "Öyle! İşten sonra yürüyerek gidebilirim."},
+        {"speaker": "A", "text_en": "Good idea. Do you have a busy afternoon?", "text_tr": "İyi fikir. Öğleden sonra yoğun musun?"},
+        {"speaker": "B", "text_en": "A few meetings, then I’m free.", "text_tr": "Birkaç toplantı, sonra boşum."}
+      ],
+      "quiz": [
+        {
+          "prompt": "Bu konuşmanın amacı nedir?",
+          "options": ["Resmi şikayet", "Günlük sohbet / small talk", "İşten kovulmak", "Sipariş vermek"],
+          "correct_index": 1,
+          "explanation": "Hava ve gün planı, ortamı yumuşatan small talk’tır."
+        }
+      ]
+    },
+    {
+      "id": "dlg_negotiate",
+      "title_en": "Negotiating a Deadline",
+      "title_tr": "Teslim tarihi müzakeresi",
+      "scenario": "Bir projede teslim tarihini nazikçe yeniden konuşuyorsun.",
+      "level": "B2",
+      "linked_word_ids": ["b1_deadline", "b2_negotiate", "pv_put_off"],
+      "lines": [
+        {"speaker": "You", "text_en": "Could we look at the deadline again?", "text_tr": "Teslim tarihine bir daha bakabilir miyiz?"},
+        {"speaker": "Manager", "text_en": "What’s the issue?", "text_tr": "Sorun nedir?"},
+        {"speaker": "You", "text_en": "If we don’t put off the launch, the quality may drop.", "text_tr": "Lansmanı ertelemezsek kalite düşebilir."},
+        {"speaker": "Manager", "text_en": "Let’s not delay it. Can you come up with a shorter plan?", "text_tr": "Ertelemeyelim. Daha kısa bir plan bulabilir misin?"}
+      ],
+      "quiz": [
+        {
+          "prompt": "Bu diyalogda “put off” ne anlama gelir?",
+          "options": ["Kapatmak", "Ertelemek", "Vazgeçmek", "Teslim etmek"],
+          "correct_index": 1,
+          "explanation": "put off = ertelemek."
+        }
+      ]
+    },
+    {
+      "id": "dlg_feedback",
+      "title_en": "Giving Careful Feedback",
+      "title_tr": "Dikkatli geri bildirim",
+      "scenario": "Bir meslektaşına raporu hakkında nazik ama net yorum yapıyorsun.",
+      "level": "C1",
+      "linked_word_ids": ["c1_articulate", "col_raise_awareness"],
+      "lines": [
+        {"speaker": "You", "text_en": "The report is compelling, but a few claims feel a bit ambiguous.", "text_tr": "Rapor ikna edici, ama birkaç iddia biraz muğlak duruyor."},
+        {"speaker": "Colleague", "text_en": "Which parts should I scrutinize?", "text_tr": "Hangi kısımları titizlikle incelemeliyim?"},
+        {"speaker": "You", "text_en": "The conclusion. If you articulate the evidence more clearly, it will land better.", "text_tr": "Sonuç bölümü. Kanıtı daha net ifade edersen daha iyi oturur."},
+        {"speaker": "Colleague", "text_en": "That’s fair. I’ll revise it this afternoon.", "text_tr": "Haklısın. Öğleden sonra düzelteceğim."}
+      ],
+      "quiz": [
+        {
+          "prompt": "“Articulate the evidence” burada ne ister?",
+          "options": ["Kanıtı gizlemek", "Kanıtı açık ve net ifade etmek", "Kanıtı silmek", "Toplantıyı iptal etmek"],
+          "correct_index": 1,
+          "explanation": "articulate = açık seçik ifade etmek."
+        }
+      ]
+    }
+  ]
+}

@@ -5,10 +5,14 @@ import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../database/database_helper.dart';
+import '../../core/utils/cefr.dart';
 import '../../core/utils/study_word_match.dart';
+import '../catalog/word_extras.dart';
+import '../models/learning_content_type.dart';
+import '../models/vocabulary_word.dart';
+import '../models/word_sense.dart';
 import 'daily_review_repository.dart';
 import 'word_repository.dart';
-import '../models/vocabulary_word.dart';
 
 class VocabularyRepository {
   static Future<void>? _sharedInitialization;
@@ -52,7 +56,15 @@ class VocabularyRepository {
         await txn.insert(
           'words',
           {
-            ...word,
+            'id': word['id'],
+            'word': word['word'],
+            'meaning_tr': word['meaning_tr'],
+            'example_en': word['example_en'],
+            'example_tr': word['example_tr'],
+            'pronunciation': word['pronunciation'],
+            'part_of_speech': word['part_of_speech'],
+            'category_id': word['category_id'],
+            'level': word['level'],
             'is_favorite': 0,
             'created_at': now,
             'updated_at': now,
@@ -85,6 +97,8 @@ class VocabularyRepository {
     String search = '',
     String? categoryId,
     String? level,
+    String? maxLevel,
+    LearningContentType? contentType,
     bool favoritesOnly = false,
     bool descending = false,
     bool unseenOnly = false,
@@ -161,32 +175,93 @@ class VocabularyRepository {
         }
         final normalizedSearch = normalizeSearchText(search.trim());
         final remoteWords = rows
-            .map((row) => _fromRemote(
+            .map((row) => _withExtras(_fromRemote(
                   row,
                   favoriteIds.contains(row['id'] as String),
+                )))
+            .where((word) => _matchesFilters(
+                  word,
+                  search: normalizedSearch,
+                  contentType: contentType,
+                  maxLevel: maxLevel,
+                  unseenOnly: unseenOnly,
+                  dueOnly: dueOnly,
+                  favoritesOnly: favoritesOnly,
+                  seenIds: seenIds,
+                  dueIds: dueIds,
+                  localProgress: localProgress,
+                  userId: userId,
+                  now: now,
                 ))
-            .where((word) =>
-                (!unseenOnly || !seenIds.contains(word.id)) &&
-                (!dueOnly ||
-                    (userId == null
-                        ? _isDue(localProgress[word.id], now)
-                        : dueIds.contains(word.id))) &&
-                (!favoritesOnly || word.isFavorite) &&
-                (normalizedSearch.isEmpty ||
-                    normalizeSearchText('${word.word} ${word.meaningTr}')
-                        .contains(normalizedSearch)))
             .toList();
-        return remoteWords;
+        final localOnly = await _queryLocalWords(
+          search: search,
+          categoryId: categoryId,
+          level: level,
+          maxLevel: maxLevel,
+          contentType: contentType,
+          favoritesOnly: favoritesOnly,
+          descending: descending,
+          unseenOnly: unseenOnly,
+          dueOnly: dueOnly,
+        );
+        final remoteKeys = {
+          for (final word in remoteWords) word.word.trim().toLowerCase(),
+        };
+        return [
+          ...remoteWords,
+          ...localOnly.where(
+            (word) => !remoteKeys.contains(word.word.trim().toLowerCase()),
+          ),
+        ];
       } catch (_) {
         // Keep the vocabulary usable offline or until Supabase is configured.
       }
     }
+    return _queryLocalWords(
+      search: search,
+      categoryId: categoryId,
+      level: level,
+      maxLevel: maxLevel,
+      contentType: contentType,
+      favoritesOnly: favoritesOnly,
+      descending: descending,
+      unseenOnly: unseenOnly,
+      dueOnly: dueOnly,
+    );
+  }
+
+  Future<List<VocabularyWord>> _queryLocalWords({
+    String search = '',
+    String? categoryId,
+    String? level,
+    String? maxLevel,
+    LearningContentType? contentType,
+    bool favoritesOnly = false,
+    bool descending = false,
+    bool unseenOnly = false,
+    bool dueOnly = false,
+  }) async {
+    final exposedIds =
+        (unseenOnly || dueOnly) ? await getExposedWordIds() : <String>{};
     final database = await _databaseHelper.db;
     final where = <String>[];
     final whereArgs = <Object>[];
+    final typeCategory = contentType?.categoryId;
     if (categoryId != null) {
       where.add('w.category_id = ?');
       whereArgs.add(categoryId);
+    } else if (typeCategory != null) {
+      if (contentType == LearningContentType.collocation) {
+        where.add("w.category_id IN ('collocations', 'phrasal_verbs')");
+      } else {
+        where.add('w.category_id = ?');
+        whereArgs.add(typeCategory);
+      }
+    } else if (contentType == LearningContentType.vocabulary) {
+      where.add(
+        "w.category_id NOT IN ('phrasal_verbs', 'idioms', 'collocations')",
+      );
     }
     if (level != null) {
       where.add('w.level = ?');
@@ -207,15 +282,21 @@ class VocabularyRepository {
     final now = DateTime.now().toUtc();
     final normalizedSearch = normalizeSearchText(search.trim());
     return rows
-        .map(VocabularyWord.fromMap)
-        .where((word) =>
-            (!unseenOnly ||
-                (!progress.containsKey(word.id) &&
-                    !exposedIds.contains(word.id))) &&
-            (!dueOnly || _isDue(progress[word.id], now)) &&
-            (normalizedSearch.isEmpty ||
-                normalizeSearchText('${word.word} ${word.meaningTr}')
-                    .contains(normalizedSearch)))
+        .map((row) => _withExtras(VocabularyWord.fromMap(row)))
+        .where((word) => _matchesFilters(
+              word,
+              search: normalizedSearch,
+              contentType: contentType,
+              maxLevel: maxLevel,
+              unseenOnly: unseenOnly,
+              dueOnly: dueOnly,
+              favoritesOnly: favoritesOnly,
+              seenIds: exposedIds,
+              dueIds: const {},
+              localProgress: progress,
+              userId: null,
+              now: now,
+            ))
         .toList();
   }
 
@@ -317,10 +398,16 @@ class VocabularyRepository {
   Future<List<VocabularyWord>> getWordsForGroup(
     String group, {
     String search = '',
+    LearningContentType? contentType,
+    String? maxLevel,
   }) async {
     final dailyReview = DailyReviewRepository(_databaseHelper);
     await dailyReview.syncWidgetExposures();
-    final words = await getWords(search: search);
+    final words = await getWords(
+      search: search,
+      contentType: contentType,
+      maxLevel: maxLevel,
+    );
     final progress = await _getCurrentAccountProgress();
     final seenIds = await getExposedWordIds();
     final todayIds = group == 'daily'
@@ -355,9 +442,12 @@ class VocabularyRepository {
     }).toList();
   }
 
-  Future<Map<String, int>> getWordGroupCounts() async {
+  Future<Map<String, int>> getWordGroupCounts({
+    LearningContentType? contentType,
+    String? maxLevel,
+  }) async {
     await DailyReviewRepository(_databaseHelper).syncWidgetExposures();
-    final words = await getWords();
+    final words = await getWords(contentType: contentType, maxLevel: maxLevel);
     final progress = await _getCurrentAccountProgress();
     final seenIds = await getExposedWordIds();
     final dailyReview = DailyReviewRepository(_databaseHelper);
@@ -447,6 +537,61 @@ class VocabularyRepository {
 
   Future<Set<String>> getExposedWordIds() async {
     return DailyReviewRepository(_databaseHelper).getSeenWordIds();
+  }
+
+  VocabularyWord _withExtras(VocabularyWord word) {
+    final extra = wordExtrasById[word.catalogKey ?? word.id];
+    if (extra == null) return word;
+    return word.copyWith(
+      synonyms: word.synonyms.isEmpty ? extra.synonyms : word.synonyms,
+      senses: word.senses.isEmpty ? extra.senses : word.senses,
+      grammarNote: word.grammarNote ?? extra.grammarNote,
+      usageNote: word.usageNote ?? extra.usageNote,
+    );
+  }
+
+  bool _matchesFilters(
+    VocabularyWord word, {
+    required String search,
+    required LearningContentType? contentType,
+    required String? maxLevel,
+    required bool unseenOnly,
+    required bool dueOnly,
+    required bool favoritesOnly,
+    required Set<String> seenIds,
+    required Set<String> dueIds,
+    required Map<String, Map<String, dynamic>> localProgress,
+    required String? userId,
+    required DateTime now,
+  }) {
+    if (contentType != null &&
+        contentType != LearningContentType.dialogue &&
+        word.contentType != contentType &&
+        !(contentType == LearningContentType.collocation &&
+            word.contentType == LearningContentType.phrasalVerb)) {
+      return false;
+    }
+    if (maxLevel != null && !isLevelAtOrBelow(word.level, maxLevel)) {
+      return false;
+    }
+    if (unseenOnly &&
+        (seenIds.contains(word.id) || localProgress.containsKey(word.id))) {
+      return false;
+    }
+    if (dueOnly) {
+      final isDue = userId == null
+          ? _isDue(localProgress[word.id], now)
+          : dueIds.contains(word.id);
+      if (!isDue) return false;
+    }
+    if (favoritesOnly && !word.isFavorite) return false;
+    if (search.isNotEmpty) {
+      final haystack = normalizeSearchText(
+        '${word.word} ${word.meaningTr} ${word.exampleEn} ${word.synonyms.join(' ')}',
+      );
+      if (!haystack.contains(search)) return false;
+    }
+    return true;
   }
 
   bool _isDue(Map<String, dynamic>? progress, DateTime now) {
@@ -585,7 +730,12 @@ class VocabularyRepository {
   Future<VocabularyWord?> getWord(String id) async {
     if (_client != null) {
       try {
-        final row = await _client
+        var row = await _client
+            .from('words')
+            .select('*, categories(name)')
+            .eq('catalog_key', id)
+            .maybeSingle();
+        row ??= await _client
             .from('words')
             .select('*, categories(name)')
             .eq('id', id)
@@ -602,7 +752,7 @@ class VocabularyRepository {
                 .maybeSingle();
             isFavorite = favorite != null;
           }
-          return _fromRemote(row, isFavorite);
+          return _withExtras(_fromRemote(row, isFavorite));
         }
       } catch (_) {
         // Fall back to the local catalog below.
@@ -616,12 +766,25 @@ class VocabularyRepository {
       WHERE w.id = ?
       LIMIT 1
     ''', [id]);
-    return rows.isEmpty ? null : VocabularyWord.fromMap(rows.first);
+    return rows.isEmpty
+        ? null
+        : _withExtras(VocabularyWord.fromMap(rows.first));
   }
 
   Future<void> setFavorite(String id, bool isFavorite) async {
+    final database = await _databaseHelper.db;
+    await database.update(
+      'words',
+      {
+        'is_favorite': isFavorite ? 1 : 0,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     final userId = _client?.auth.currentUser?.id;
-    if (_client != null && userId != null) {
+    if (_client == null || userId == null) return;
+    try {
       if (isFavorite) {
         await _client.from('favorites').upsert(
           {'user_id': userId, 'word_id': id},
@@ -634,17 +797,24 @@ class VocabularyRepository {
             .eq('user_id', userId)
             .eq('word_id', id);
       }
-      return;
+    } catch (_) {
+      // Local-only catalog items are not in the remote words table yet.
     }
-    final database = await _databaseHelper.db;
-    await database.update(
-      'words',
-      {
-        'is_favorite': isFavorite ? 1 : 0,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      where: 'id = ?',
-      whereArgs: [id],
+  }
+
+  Future<void> markRemembered(String wordId) async {
+    final previous = (await getLocalProgress())[wordId];
+    final now = DateTime.now().toUtc();
+    await saveLocalProgress(
+      wordId: wordId,
+      status: 'learning',
+      correctCount: ((previous?['correct_count'] as int?) ?? 0) + 1,
+      incorrectCount: (previous?['incorrect_count'] as int?) ?? 0,
+      lastReviewedAt: now,
+      nextReviewAt: now.add(const Duration(days: 1)),
+      intervalDays: 1,
+      easeFactor: (previous?['ease_factor'] as num?)?.toDouble() ?? 2.5,
+      reviewStreak: ((previous?['review_streak'] as int?) ?? 0) + 1,
     );
   }
 
@@ -670,8 +840,10 @@ class VocabularyRepository {
         ? category['name'] as String? ?? 'Diğer'
         : 'Diğer';
     final now = DateTime.now().toUtc();
+    final rawSenses = row['senses'];
     return VocabularyWord(
       id: row['id'] as String,
+      catalogKey: row['catalog_key'] as String?,
       word: row['word'] as String,
       meaningTr: row['meaning_tr'] as String,
       exampleEn: row['example_en'] as String,
@@ -684,6 +856,17 @@ class VocabularyRepository {
       isFavorite: isFavorite,
       createdAt: DateTime.tryParse(row['created_at'] as String? ?? '') ?? now,
       updatedAt: DateTime.tryParse(row['updated_at'] as String? ?? '') ?? now,
+      synonyms: ((row['synonyms'] as List?) ?? const [])
+          .map((item) => item.toString())
+          .toList(),
+      senses: ((rawSenses as List?) ?? const [])
+          .whereType<Map>()
+          .map((sense) => WordSense.fromMap(
+                sense.map((key, value) => MapEntry(key.toString(), value)),
+              ))
+          .toList(),
+      grammarNote: row['grammar_note'] as String?,
+      usageNote: row['usage_note'] as String?,
     );
   }
 }

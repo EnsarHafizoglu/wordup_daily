@@ -9,6 +9,7 @@ class MemoryGameReminderService {
 
   static const hourKey = 'memory_game_reminder_hour';
   static const minuteKey = 'memory_game_reminder_minute';
+  static const enabledKey = 'memory_game_reminder_enabled';
   static const _channel = MethodChannel('wordup_daily/memory_game_reminder');
 
   static Future<void> initialize({bool requestPermission = false}) async {
@@ -22,9 +23,13 @@ class MemoryGameReminderService {
     required int minute,
     bool completedToday = false,
   }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(enabledKey) == false) {
+      await cancel();
+      return;
+    }
     final studyWordCount =
         await DailyReviewRepository(DatabaseHelper()).getTodayStudyWordCount();
-    final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       'memory_game_words_date',
       DailyReviewRepository.dateKey(),

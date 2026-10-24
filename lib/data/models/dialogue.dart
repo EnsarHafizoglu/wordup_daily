@@ -1,0 +1,111 @@
+class DialogueLine {
+  final String speaker;
+  final String textEn;
+  final String textTr;
+  final String? usageNote;
+
+  const DialogueLine({
+    required this.speaker,
+    required this.textEn,
+    required this.textTr,
+    this.usageNote,
+  });
+
+  factory DialogueLine.fromMap(Map<String, dynamic> map) {
+    return DialogueLine(
+      speaker: map['speaker'] as String? ?? 'A',
+      textEn: map['text_en'] as String? ?? '',
+      textTr: map['text_tr'] as String? ?? '',
+      usageNote: map['usage_note'] as String?,
+    );
+  }
+}
+
+class DialogueQuizQuestion {
+  final String prompt;
+  final List<String> options;
+  final int correctIndex;
+  final String explanation;
+
+  const DialogueQuizQuestion({
+    required this.prompt,
+    required this.options,
+    required this.correctIndex,
+    required this.explanation,
+  });
+
+  factory DialogueQuizQuestion.fromMap(Map<String, dynamic> map) {
+    return DialogueQuizQuestion(
+      prompt: map['prompt'] as String? ?? '',
+      options: ((map['options'] as List?) ?? const [])
+          .map((item) => item.toString())
+          .toList(),
+      correctIndex: (map['correct_index'] as num?)?.toInt() ?? 0,
+      explanation: map['explanation'] as String? ?? '',
+    );
+  }
+}
+
+class Dialogue {
+  final String id;
+  final String titleEn;
+  final String titleTr;
+  final String scenario;
+  final String level;
+  final List<DialogueLine> lines;
+  final List<String> linkedWordIds;
+  final List<DialogueQuizQuestion> quiz;
+  final bool isFavorite;
+  final bool isCompleted;
+
+  const Dialogue({
+    required this.id,
+    required this.titleEn,
+    required this.titleTr,
+    required this.scenario,
+    required this.level,
+    required this.lines,
+    this.linkedWordIds = const [],
+    this.quiz = const [],
+    this.isFavorite = false,
+    this.isCompleted = false,
+  });
+
+  factory Dialogue.fromMap(Map<String, dynamic> map) {
+    return Dialogue(
+      id: map['id'] as String,
+      titleEn: map['title_en'] as String? ?? '',
+      titleTr: map['title_tr'] as String? ?? '',
+      scenario: map['scenario'] as String? ?? '',
+      level: map['level'] as String? ?? 'A1',
+      lines: ((map['lines'] as List?) ?? const [])
+          .map((item) => DialogueLine.fromMap(item as Map<String, dynamic>))
+          .toList(),
+      linkedWordIds: ((map['linked_word_ids'] as List?) ?? const [])
+          .map((item) => item.toString())
+          .toList(),
+      quiz: ((map['quiz'] as List?) ?? const [])
+          .map((item) =>
+              DialogueQuizQuestion.fromMap(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  Dialogue copyWith({
+    bool? isFavorite,
+    bool? isCompleted,
+  }) {
+    return Dialogue(
+      id: id,
+      titleEn: titleEn,
+      titleTr: titleTr,
+      scenario: scenario,
+      level: level,
+      lines: lines,
+      linkedWordIds: linkedWordIds,
+      quiz: quiz,
+      isFavorite: isFavorite ?? this.isFavorite,
+      isCompleted: isCompleted ?? this.isCompleted,
+    );
+  }
+}

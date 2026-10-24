@@ -202,29 +202,26 @@ class AppTheme {
   }
 
   static ThemeData get darkTheme {
-    const background = Color(0xFF151421);
-    const surface = Color(0xFF25213A);
-    const surfaceRaised = Color(0xFF302A47);
-    const outline = Color(0xFF47405F);
-    const onSurface = Color(0xFFF3F0FF);
-    const onSurfaceVariant = Color(0xFFC5BEDD);
-    const lavender = Color(0xFFA78BFA);
-    const lavenderDark = Color(0xFF40325F);
-    const lavenderText = Color(0xFFE7DDFF);
+    const background = Color(0xFF121920);
+    const surface = Color(0xFF1A252D);
+    const surfaceRaised = Color(0xFF222F38);
+    const outline = Color(0xFF3B4A54);
+    const onSurface = Color(0xFFF0F4F5);
+    const onSurfaceVariant = Color(0xFFB8C4CA);
     const mint = Color(0xFF56C9A5);
     final base = ThemeData.dark(useMaterial3: true);
     final scheme = ColorScheme.fromSeed(
-      seedColor: lavender,
+      seedColor: mint,
       brightness: Brightness.dark,
     ).copyWith(
-      primary: lavender,
-      onPrimary: const Color(0xFF201934),
-      primaryContainer: lavenderDark,
-      onPrimaryContainer: lavenderText,
-      secondary: const Color(0xFFB9A5FF),
-      onSecondary: const Color(0xFF201934),
-      secondaryContainer: const Color(0xFF382F53),
-      onSecondaryContainer: const Color(0xFFE5DDFF),
+      primary: mint,
+      onPrimary: const Color(0xFF10251F),
+      primaryContainer: const Color(0xFF24483E),
+      onPrimaryContainer: const Color(0xFFDDF7EF),
+      secondary: onSurfaceVariant,
+      onSecondary: background,
+      secondaryContainer: const Color(0xFF303C44),
+      onSecondaryContainer: onSurface,
       tertiary: mint,
       onTertiary: const Color(0xFF10251F),
       surface: surface,
@@ -235,7 +232,7 @@ class AppTheme {
       onSurfaceVariant: onSurfaceVariant,
       outline: outline,
       outlineVariant: outline,
-      surfaceTint: lavender,
+      surfaceTint: mint,
       error: const Color(0xFFFF9AAF),
     );
 
@@ -281,15 +278,15 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: lavender, width: 1.5),
+          borderSide: const BorderSide(color: mint, width: 1.5),
         ),
         hintStyle: GoogleFonts.nunito(color: onSurfaceVariant),
         labelStyle: GoogleFonts.nunito(color: onSurfaceVariant),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: lavender,
-          foregroundColor: const Color(0xFF201934),
+          backgroundColor: mint,
+          foregroundColor: const Color(0xFF10251F),
           elevation: 0,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -301,18 +298,18 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         elevation: 0,
-        indicatorColor: lavenderDark,
+        indicatorColor: const Color(0xFF24483E),
         labelTextStyle:
             WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: states.contains(WidgetState.selected)
-                      ? lavenderText
+                      ? const Color(0xFFDDF7EF)
                       : onSurfaceVariant,
                 )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
-                  ? lavender
+                  ? mint
                   : onSurfaceVariant,
               size: 24,
             )),

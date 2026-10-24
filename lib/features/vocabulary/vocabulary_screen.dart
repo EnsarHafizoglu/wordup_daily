@@ -7,18 +7,33 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/english_speech.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/models/dialogue.dart';
+import '../../data/models/learning_content_type.dart';
 import '../../data/models/vocabulary_word.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Four learning groups with level & favorites filtering.
 // ─────────────────────────────────────────────────────────────────────────────
 
+class _LibraryKey {
+  const _LibraryKey(this.group, this.typeId);
+  final String group;
+  final String typeId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _LibraryKey && other.group == group && other.typeId == typeId;
+
+  @override
+  int get hashCode => Object.hash(group, typeId);
+}
+
 final _vocabFilterProvider = StateProvider.autoDispose
-    .family<_VocabFilter, String>((ref, initialGroup) => _VocabFilter(
-          group:
-              const {'daily', 'review', 'learned', 'new'}.contains(initialGroup)
-                  ? initialGroup
-                  : 'daily',
+    .family<_VocabFilter, _LibraryKey>((ref, key) => _VocabFilter(
+          group: const {'daily', 'review', 'learned', 'new'}.contains(key.group)
+              ? key.group
+              : 'daily',
+          contentType: LearningContentTypeX.fromFilterId(key.typeId),
         ));
 
 class _VocabFilter {
@@ -26,12 +41,14 @@ class _VocabFilter {
   final String search;
   final String? level;
   final bool favoritesOnly;
+  final LearningContentType? contentType;
 
   const _VocabFilter({
     this.group = 'daily',
     this.search = '',
     this.level,
     this.favoritesOnly = false,
+    this.contentType,
   });
 
   _VocabFilter copyWith({
@@ -39,29 +56,67 @@ class _VocabFilter {
     String? search,
     String? Function()? level,
     bool? favoritesOnly,
+    LearningContentType? Function()? contentType,
   }) {
     return _VocabFilter(
       group: group ?? this.group,
       search: search ?? this.search,
       level: level != null ? level() : this.level,
       favoritesOnly: favoritesOnly ?? this.favoritesOnly,
+      contentType: contentType != null ? contentType() : this.contentType,
     );
   }
 }
 
-final _wordListProvider = FutureProvider.autoDispose
-    .family<List<VocabularyWord>, String>((ref, initialGroup) async {
+class _LibraryData {
+  const _LibraryData({required this.words, required this.dialogues});
+  final List<VocabularyWord> words;
+  final List<Dialogue> dialogues;
+}
+
+final _libraryProvider = FutureProvider.autoDispose
+    .family<_LibraryData, _LibraryKey>((ref, key) async {
   ref.watch(todayStudyWordsRevisionProvider);
-  final filter = ref.watch(_vocabFilterProvider(initialGroup));
+  final filter = ref.watch(_vocabFilterProvider(key));
+  final profileLevel = ref.watch(userProfileProvider).valueOrNull?.level;
+  final maxLevel = filter.level ?? profileLevel;
+  final isArchive = filter.group == 'learned';
+  final contentType =
+      filter.contentType ?? (isArchive ? null : LearningContentType.vocabulary);
+  final showDialogues = contentType == LearningContentType.dialogue ||
+      (isArchive && contentType == null);
+  final dialogues = showDialogues
+      ? await ref.watch(dialogueRepositoryProvider).getDialogues(
+            search: filter.search,
+            maxLevel: maxLevel,
+            favoritesOnly: filter.favoritesOnly,
+          )
+      : const <Dialogue>[];
+  if (contentType == LearningContentType.dialogue) {
+    final visibleDialogues = isArchive
+        ? dialogues.where((dialogue) => dialogue.isCompleted).toList()
+        : dialogues;
+    return _LibraryData(words: const [], dialogues: visibleDialogues);
+  }
   final repo = ref.watch(vocabularyRepositoryProvider);
-  var words = await repo.getWordsForGroup(filter.group, search: filter.search);
+  var words = await repo.getWordsForGroup(
+    filter.group,
+    search: filter.search,
+    contentType: contentType,
+    maxLevel: maxLevel,
+  );
   if (filter.level != null) {
     words = words.where((w) => w.level == filter.level).toList();
   }
   if (filter.favoritesOnly) {
     words = words.where((w) => w.isFavorite).toList();
   }
-  return words;
+  return _LibraryData(
+    words: words,
+    dialogues: isArchive && contentType == null
+        ? dialogues.where((dialogue) => dialogue.isCompleted).toList()
+        : const [],
+  );
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -97,9 +152,14 @@ Color _levelColor(String level) => _cefrMeta[level]?.color ?? AppTheme.primary;
 // ─────────────────────────────────────────────────────────────────────────────
 
 class VocabularyScreen extends ConsumerStatefulWidget {
-  const VocabularyScreen({super.key, this.initialGroup = 'daily'});
+  const VocabularyScreen({
+    super.key,
+    this.initialGroup = 'daily',
+    this.initialContentType,
+  });
 
   final String initialGroup;
+  final LearningContentType? initialContentType;
 
   @override
   ConsumerState<VocabularyScreen> createState() => _VocabularyScreenState();
@@ -107,6 +167,10 @@ class VocabularyScreen extends ConsumerStatefulWidget {
 
 class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
   final _searchController = TextEditingController();
+  late final _LibraryKey _key = _LibraryKey(
+    widget.initialGroup,
+    widget.initialContentType?.id ?? 'all',
+  );
 
   @override
   void dispose() {
@@ -119,7 +183,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
       await ref
           .read(vocabularyRepositoryProvider)
           .setFavorite(word.id, !word.isFavorite);
-      ref.invalidate(_wordListProvider(widget.initialGroup));
+      ref.invalidate(_libraryProvider(_key));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -223,7 +287,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
       ),
     );
     if (result == null || !mounted) return;
-    ref.read(_vocabFilterProvider(widget.initialGroup).notifier).update(
+    ref.read(_vocabFilterProvider(_key).notifier).update(
           (state) => state.copyWith(
               level: () => result.level, favoritesOnly: result.favoritesOnly),
         );
@@ -231,147 +295,192 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filter = ref.watch(_vocabFilterProvider(widget.initialGroup));
-    final wordsAsync = ref.watch(_wordListProvider(widget.initialGroup));
+    final filter = ref.watch(_vocabFilterProvider(_key));
+    final libraryAsync = ref.watch(_libraryProvider(_key));
+    final counts = ref.watch(wordGroupCountsProvider).valueOrNull ?? const {};
+    final data = libraryAsync.valueOrNull;
+    final itemCount = (data?.words.length ?? 0) + (data?.dialogues.length ?? 0);
     return Scaffold(
       backgroundColor: context.appBackground,
-      appBar: AppBar(title: const Text('Kelime hazinem')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (value) => ref
-                      .read(_vocabFilterProvider(widget.initialGroup).notifier)
-                      .update((state) => state.copyWith(search: value)),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    prefixIcon: Icon(Icons.search_rounded, size: 20),
-                    hintText: 'Kelime veya anlam ara',
-                    suffixIcon: filter.search.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: Icon(Icons.close_rounded, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              ref
-                                  .read(
-                                      _vocabFilterProvider(widget.initialGroup)
-                                          .notifier)
-                                  .update(
-                                    (state) => state.copyWith(search: ''),
-                                  );
-                            },
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 14),
+                    child: Text('Kelimeler',
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w900)),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) => ref
+                              .read(_vocabFilterProvider(_key).notifier)
+                              .update((state) => state.copyWith(search: value)),
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            prefixIcon:
+                                const Icon(Icons.search_rounded, size: 19),
+                            hintText: 'İngilizce veya Türkçe ara',
+                            suffixIcon: filter.search.isEmpty
+                                ? null
+                                : IconButton(
+                                    icon: const Icon(Icons.close_rounded,
+                                        size: 18),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      ref
+                                          .read(_vocabFilterProvider(_key)
+                                              .notifier)
+                                          .update((state) =>
+                                              state.copyWith(search: ''));
+                                    },
+                                  ),
+                            isDense: true,
                           ),
-                    isDense: true,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(children: [
-                  Expanded(
-                    child: _GroupTabs(
-                      group: filter.group,
-                      onSelected: _selectGroup,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _FilterButton(
-                    active: filter.level != null || filter.favoritesOnly,
-                    onPressed: () => _showFilters(filter),
-                  ),
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Row(children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      filter.group == 'daily'
-                          ? Icons.today_rounded
-                          : filter.group == 'review'
-                              ? Icons.replay_rounded
-                              : Icons.check_circle_outline_rounded,
-                      size: 19,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                      child: Text(
-                    filter.group == 'daily'
-                        ? 'Bugün çalıştıkların'
-                        : filter.group == 'review'
-                            ? 'Tekrar zamanı gelen kelimeler'
-                            : 'Öğrendiğin kelimeler',
-                    style: TextStyle(
-                      color: context.appOnSurface,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  )),
-                  if (wordsAsync.valueOrNull case final words?)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: context.appSurface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: context.appOutline),
-                      ),
-                      child: Text(
-                        '${words.length}',
-                        style: TextStyle(
-                          color: context.appOnSurfaceVariant,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      _FilterButton(
+                        active: filter.level != null || filter.favoritesOnly,
+                        onPressed: () => _showFilters(filter),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _GroupTabs(
+                    group: filter.group,
+                    dailyCount: counts['daily'] ?? 0,
+                    reviewCount: counts['review'] ?? 0,
+                    onSelected: _selectGroup,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 14, 0, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text('$itemCount ÖĞE',
+                              style: TextStyle(
+                                  color: context.appOnSurfaceMuted,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: .7)),
+                        ),
+                        if (filter.group == 'learned')
+                          PopupMenuButton<String>(
+                            padding: EdgeInsets.zero,
+                            onSelected: (value) => ref
+                                .read(_vocabFilterProvider(_key).notifier)
+                                .update((state) => state.copyWith(
+                                    contentType: () => value == 'all'
+                                        ? null
+                                        : LearningContentTypeX.fromFilterId(
+                                            value))),
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(value: 'all', child: Text('Tümü')),
+                              PopupMenuItem(
+                                  value: 'vocabulary',
+                                  child: Text('Kelimeler')),
+                              PopupMenuItem(
+                                  value: 'collocation',
+                                  child: Text('Kalıplaşmış cümleler')),
+                              PopupMenuItem(
+                                  value: 'idiom', child: Text('Deyimler')),
+                              PopupMenuItem(
+                                  value: 'dialogue',
+                                  child: Text('Diyaloglarım')),
+                            ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('Tür: ${_typeLabel(filter.contentType)}',
+                                    style: TextStyle(
+                                        color: context.appOnSurfaceVariant,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600)),
+                                Icon(Icons.expand_more_rounded,
+                                    size: 17,
+                                    color: context.appOnSurfaceVariant),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
-                ]),
+                  ),
+                  Expanded(
+                    child: libraryAsync.when(
+                      loading: () => Center(
+                          child: CircularProgressIndicator(
+                              color: Theme.of(context).colorScheme.primary)),
+                      error: (_, __) => _ErrorState(onRetry: () {
+                        ref.invalidate(_libraryProvider(_key));
+                      }),
+                      data: (data) {
+                        if (data.words.isEmpty && data.dialogues.isEmpty) {
+                          return _EmptyState(filter: filter);
+                        }
+                        return _LibraryList(
+                          words: data.words,
+                          dialogues: data.dialogues,
+                          onTapWord: _showDetails,
+                          onTapDialogue: (dialogue) =>
+                              context.push('/dialogues/${dialogue.id}'),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: FilledButton(
+                      onPressed: itemCount == 0 || data == null
+                          ? null
+                          : () {
+                              if (data.words.isNotEmpty) {
+                                context.push(
+                                    '/learn?wordId=${Uri.encodeComponent(data.words.first.id)}');
+                              } else if (data.dialogues.isNotEmpty) {
+                                context.push(
+                                    '/dialogues/${Uri.encodeComponent(data.dialogues.first.id)}');
+                              }
+                            },
+                      child: const Text('Bu listeyi çalış'),
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: wordsAsync.when(
-                  loading: () => Center(
-                      child: CircularProgressIndicator(
-                          color: Theme.of(context).colorScheme.primary)),
-                  error: (_, __) => _ErrorState(onRetry: () {
-                    ref.invalidate(_wordListProvider(widget.initialGroup));
-                  }),
-                  data: (words) {
-                    if (words.isEmpty) return _EmptyState(filter: filter);
-                    return _WordList(
-                      words: words,
-                      onTap: _showDetails,
-                      onToggleFavorite: _toggleFavorite,
-                    );
-                  },
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  String _typeLabel(LearningContentType? type) => switch (type) {
+        null => 'Tümü',
+        LearningContentType.vocabulary => 'Kelime',
+        LearningContentType.phrasalVerb ||
+        LearningContentType.collocation =>
+          'Kalıplaşmış cümle',
+        LearningContentType.idiom => 'Deyim',
+        LearningContentType.dialogue => 'Diyalog',
+      };
+
   void _selectGroup(String group) {
     ref
-        .read(_vocabFilterProvider(widget.initialGroup).notifier)
+        .read(_vocabFilterProvider(_key).notifier)
         .update((state) => state.copyWith(group: group));
   }
 }
@@ -382,10 +491,14 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
 
 class _GroupTabs extends StatelessWidget {
   final String group;
+  final int dailyCount;
+  final int reviewCount;
   final ValueChanged<String> onSelected;
 
   const _GroupTabs({
     required this.group,
+    required this.dailyCount,
+    required this.reviewCount,
     required this.onSelected,
   });
 
@@ -397,29 +510,28 @@ class _GroupTabs extends StatelessWidget {
             ? 'review'
             : 'all';
     return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
+      height: 40,
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: context.appSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.appOutline),
+        borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
         children: [
           _GroupTab(
-              label: 'Bugün',
+              label: 'Bugün · $dailyCount',
               value: 'daily',
               selected: selectedGroup == 'daily',
               onSelected: onSelected),
           _GroupTab(
-              label: 'Tekrar',
+              label: 'Tekrar · $reviewCount',
               value: 'review',
               selected: selectedGroup == 'review',
               onSelected: onSelected),
           _GroupTab(
-              label: 'Öğrendiklerin',
-              value: 'all',
-              selected: selectedGroup == 'all',
+              label: 'Arşivim',
+              value: 'learned',
+              selected: group == 'learned',
               onSelected: onSelected),
         ],
       ),
@@ -458,7 +570,7 @@ class _GroupTab extends StatelessWidget {
             maxLines: 1,
             style: TextStyle(
               color: selected ? scheme.onPrimary : context.appOnSurfaceVariant,
-              fontSize: 13,
+              fontSize: 11,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
             ),
           ),
@@ -526,47 +638,115 @@ class _FilterButton extends StatelessWidget {
 // Word List
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _WordList extends ConsumerWidget {
+class _LibraryList extends StatelessWidget {
   final List<VocabularyWord> words;
-  final ValueChanged<VocabularyWord> onTap;
-  final ValueChanged<VocabularyWord> onToggleFavorite;
+  final List<Dialogue> dialogues;
+  final ValueChanged<VocabularyWord> onTapWord;
+  final ValueChanged<Dialogue> onTapDialogue;
 
-  const _WordList({
+  const _LibraryList({
     required this.words,
-    required this.onTap,
-    required this.onToggleFavorite,
+    required this.dialogues,
+    required this.onTapWord,
+    required this.onTapDialogue,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tts = ref.watch(_ttsProvider);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: context.appOutline),
-      ),
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        itemCount: words.length,
-        separatorBuilder: (context, __) => Divider(
-          height: 1,
-          indent: 48,
-          color: context.appOutline,
-        ),
-        itemBuilder: (context, i) {
-          final word = words[i];
-          return _WordCard(
-            word: word,
-            onTap: () => onTap(word),
-            onToggleFavorite: () => onToggleFavorite(word),
-            onSpeak: () => speakEnglish(tts, word.word),
+  Widget build(BuildContext context) {
+    final itemCount = dialogues.length + words.length;
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(0, 2, 0, 10),
+      itemCount: itemCount,
+      separatorBuilder: (context, __) => const SizedBox(height: 8),
+      itemBuilder: (context, i) {
+        if (i < dialogues.length) {
+          final dialogue = dialogues[i];
+          return _DialogueCard(
+            dialogue: dialogue,
+            onTap: () => onTapDialogue(dialogue),
           );
-        },
+        }
+        final word = words[i - dialogues.length];
+        return _WordCard(
+          word: word,
+          onTap: () => onTapWord(word),
+        );
+      },
+    );
+  }
+}
+
+class _DialogueCard extends StatelessWidget {
+  const _DialogueCard({required this.dialogue, required this.onTap});
+
+  final Dialogue dialogue;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.appSurface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(dialogue.titleEn,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            color: context.appOnSurface)),
+                    const SizedBox(height: 2),
+                    Text(dialogue.titleTr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: context.appOnSurfaceVariant, fontSize: 12)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _LibraryTypeBadge(label: 'Diyalog · ${dialogue.level}'),
+              const SizedBox(width: 2),
+              Icon(Icons.chevron_right_rounded,
+                  color: context.appOnSurfaceMuted, size: 20),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
+
+class _LibraryTypeBadge extends StatelessWidget {
+  const _LibraryTypeBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: context.appBackground,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Text(label,
+            maxLines: 1,
+            style: TextStyle(
+                color: context.appOnSurfaceVariant,
+                fontSize: 10,
+                fontWeight: FontWeight.w700)),
+      );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -576,95 +756,58 @@ class _WordList extends ConsumerWidget {
 class _WordCard extends StatelessWidget {
   final VocabularyWord word;
   final VoidCallback onTap;
-  final VoidCallback onToggleFavorite;
-  final VoidCallback onSpeak;
 
   const _WordCard({
     required this.word,
     required this.onTap,
-    required this.onToggleFavorite,
-    required this.onSpeak,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = _levelColor(word.level);
+    final typeLabel = switch (word.contentType) {
+      LearningContentType.phrasalVerb ||
+      LearningContentType.collocation =>
+        'Kalıplaşmış',
+      LearningContentType.vocabulary => 'Kelime',
+      LearningContentType.idiom => 'Deyim',
+      LearningContentType.dialogue => 'Diyalog',
+    };
     return Material(
-      color: Colors.transparent,
+      color: context.appSurface,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(word.level,
-                    style: TextStyle(
-                        color: color,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(word.word,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            fontSize: 16,
+                            fontSize: 14,
                             color: context.appOnSurface)),
-                    if (word.pronunciation?.isNotEmpty ?? false)
-                      Text(word.pronunciation!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: context.appOnSurfaceMuted,
-                              fontSize: 10.5,
-                              fontStyle: FontStyle.italic)),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(word.meaningTr,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: context.appOnSurfaceVariant, fontSize: 13)),
+                            color: context.appOnSurfaceVariant, fontSize: 12)),
                   ],
                 ),
               ),
-              IconButton(
-                constraints:
-                    const BoxConstraints.tightFor(width: 38, height: 38),
-                padding: EdgeInsets.zero,
-                icon: const Icon(Icons.volume_up_rounded, size: 19),
-                color: context.appOnSurfaceVariant,
-                tooltip: 'Telaffuzu dinle',
-                onPressed: onSpeak,
-              ),
-              IconButton(
-                constraints:
-                    const BoxConstraints.tightFor(width: 38, height: 38),
-                padding: EdgeInsets.zero,
-                icon: Icon(
-                  word.isFavorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  size: 20,
-                  color: word.isFavorite
-                      ? Theme.of(context).colorScheme.primary
-                      : context.appOnSurfaceMuted,
-                ),
-                onPressed: onToggleFavorite,
-              ),
+              const SizedBox(width: 8),
+              _LibraryTypeBadge(label: '$typeLabel · ${word.level}'),
               const SizedBox(width: 2),
+              Icon(Icons.chevron_right_rounded,
+                  color: context.appOnSurfaceMuted, size: 20),
             ],
           ),
         ),
@@ -743,181 +886,234 @@ class _WordDetailSheet extends ConsumerWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Kelime + TTS + Favori
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            word.word,
-                            style: TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: context.appOnSurface,
-                            ),
-                          ),
-                          if (word.pronunciation?.isNotEmpty ?? false)
-                            Text(
-                              word.pronunciation!,
-                              style: TextStyle(
-                                color: context.appOnSurfaceMuted,
-                                fontSize: 14,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    // TTS butonu
-                    IconButton.filled(
-                      onPressed: () => speakEnglish(tts, word.word),
-                      style: IconButton.styleFrom(
-                        backgroundColor: color.withValues(alpha: 0.15),
-                        foregroundColor: color,
-                      ),
-                      icon: Icon(Icons.volume_up_rounded),
-                      tooltip: 'Sesi dinle',
-                    ),
-                    const SizedBox(width: 6),
-                    // Favori butonu
-                    IconButton.filled(
-                      onPressed: onToggleFavorite,
-                      style: IconButton.styleFrom(
-                        backgroundColor: word.isFavorite
-                            ? Theme.of(context).colorScheme.primaryContainer
-                            : context.appSurfaceVariant,
-                        foregroundColor: word.isFavorite
-                            ? Theme.of(context).colorScheme.primary
-                            : context.appOnSurfaceMuted,
-                      ),
-                      icon: Icon(
-                        word.isFavorite
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                      ),
-                      tooltip: word.isFavorite
-                          ? 'Favorilerden çıkar'
-                          : 'Favorilere ekle',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // Türkçe anlam
-                Text(
-                  word.meaningTr,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: context.appOnSurface,
-                  ),
-                ),
-                // Konuşma türü
-                const SizedBox(height: 4),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: context.appSurfaceVariant,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    word.partOfSpeech,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: context.appOnSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                // Örnek cümle
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: context.appSurfaceVariant,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: context.appOutline),
-                  ),
-                  child: Column(
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Kelime + TTS + Favori
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.format_quote_rounded,
-                              size: 16, color: color),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Örnek Cümle',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: color,
-                              letterSpacing: 0.5,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              word.word,
+                              style: TextStyle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
+                                color: context.appOnSurface,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          GestureDetector(
-                            onTap: () => speakEnglish(tts, word.exampleEn),
-                            child: Icon(Icons.volume_up_rounded,
-                                size: 16, color: context.appOnSurfaceMuted),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        word.exampleEn,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: context.appOnSurface,
-                          fontStyle: FontStyle.italic,
-                          height: 1.5,
+                            if (word.pronunciation?.isNotEmpty ?? false)
+                              Text(
+                                word.pronunciation!,
+                                style: TextStyle(
+                                  color: context.appOnSurfaceMuted,
+                                  fontSize: 14,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        word.exampleTr,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: context.appOnSurfaceVariant,
-                          height: 1.4,
+                      // TTS butonu
+                      IconButton.filled(
+                        onPressed: () => speakEnglish(tts, word.word),
+                        style: IconButton.styleFrom(
+                          backgroundColor: color.withValues(alpha: 0.15),
+                          foregroundColor: color,
                         ),
+                        icon: Icon(Icons.volume_up_rounded),
+                        tooltip: 'Sesi dinle',
+                      ),
+                      const SizedBox(width: 6),
+                      // Favori butonu
+                      IconButton.filled(
+                        onPressed: onToggleFavorite,
+                        style: IconButton.styleFrom(
+                          backgroundColor: word.isFavorite
+                              ? Theme.of(context).colorScheme.primaryContainer
+                              : context.appSurfaceVariant,
+                          foregroundColor: word.isFavorite
+                              ? Theme.of(context).colorScheme.primary
+                              : context.appOnSurfaceMuted,
+                        ),
+                        icon: Icon(
+                          word.isFavorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                        ),
+                        tooltip: word.isFavorite
+                            ? 'Favorilerden çıkar'
+                            : 'Favorilere ekle',
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      context.push('/learn?wordId=${word.id}');
-                    },
-                    icon: Icon(Icons.school_rounded, size: 18),
-                    label: Text('Bu Kelimeyi Flaş Kartla Çalış'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          Theme.of(context).brightness == Brightness.dark
-                              ? Theme.of(context).colorScheme.primary
-                              : color,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      elevation: 0,
+                  const SizedBox(height: 8),
+                  // Türkçe anlam
+                  Text(
+                    word.meaningTr,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: context.appOnSurface,
                     ),
                   ),
-                ),
-              ],
+                  // Konuşma türü
+                  const SizedBox(height: 4),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: context.appSurfaceVariant,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      word.partOfSpeech,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.appOnSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  // Örnek cümle
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: context.appSurfaceVariant,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: context.appOutline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.format_quote_rounded,
+                                size: 16, color: color),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Örnek Cümle',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: color,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const Spacer(),
+                            GestureDetector(
+                              onTap: () => speakEnglish(tts, word.exampleEn),
+                              child: Icon(Icons.volume_up_rounded,
+                                  size: 16, color: context.appOnSurfaceMuted),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          word.exampleEn,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: context.appOnSurface,
+                            fontStyle: FontStyle.italic,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          word.exampleTr,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: context.appOnSurfaceVariant,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (word.synonyms.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text('Eş anlamlılar',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: context.appOnSurface)),
+                    const SizedBox(height: 6),
+                    Text(word.synonyms.join(', '),
+                        style: TextStyle(color: context.appOnSurfaceVariant)),
+                  ],
+                  if (word.senses.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text('Anlamlar',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: context.appOnSurface)),
+                    ...word.senses.map(
+                      (sense) => Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          [
+                            sense.meaningTr,
+                            if (sense.exampleEn != null) sense.exampleEn,
+                            if (sense.note != null) sense.note,
+                          ].join('\n'),
+                          style: TextStyle(
+                            color: context.appOnSurfaceVariant,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (word.usageNote != null) ...[
+                    const SizedBox(height: 14),
+                    Text(word.usageNote!,
+                        style: TextStyle(
+                            color: context.appOnSurfaceVariant, height: 1.4)),
+                  ],
+                  if (word.grammarNote != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      word.grammarNote!,
+                      style: TextStyle(
+                        color: context.appOnSurfaceMuted,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        context.push('/learn?wordId=${word.id}');
+                      },
+                      icon: Icon(Icons.school_rounded, size: 18),
+                      label: Text('Bu içeriği çalış'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? Theme.of(context).colorScheme.primary
+                                : color,
+                        foregroundColor:
+                            Theme.of(context).colorScheme.onPrimary,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        elevation: 0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
