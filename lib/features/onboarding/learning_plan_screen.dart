@@ -63,6 +63,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         MemoryGameReminderService.hourKey, _gameReminderTime.hour);
     await prefs.setInt(
         MemoryGameReminderService.minuteKey, _gameReminderTime.minute);
+    await prefs.setBool(MemoryGameReminderService.enabledKey, true);
     try {
       await MemoryGameReminderService.initialize(requestPermission: true);
       await MemoryGameReminderService.scheduleDaily(

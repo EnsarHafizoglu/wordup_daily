@@ -10,6 +10,8 @@ import '../features/learning/learning_screen.dart';
 import '../features/learning/evening_test_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
+import '../features/dialogues/dialogue_detail_screen.dart';
+import '../data/models/learning_content_type.dart';
 import '../features/onboarding/level_selection_screen.dart';
 import '../features/onboarding/widget_setup_screen.dart';
 import '../features/onboarding/learning_plan_screen.dart';
@@ -270,6 +272,19 @@ final routerProvider = Provider<GoRouter>((ref) {
               state: state,
               child: VocabularyScreen(
                 initialGroup: state.uri.queryParameters['group'] ?? 'daily',
+                initialContentType: LearningContentTypeX.fromFilterId(
+                  state.uri.queryParameters['type'],
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/dialogues/:id',
+            name: 'dialogue-detail',
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: DialogueDetailScreen(
+                dialogueId: state.pathParameters['id'] ?? '',
               ),
             ),
           ),
@@ -280,7 +295,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               state: state,
               child: LearningScreen(
                 initialWordId: state.uri.queryParameters['wordId'],
+                initialContentType: LearningContentTypeX.fromFilterId(
+                  state.uri.queryParameters['type'],
+                ),
                 startInReview: state.uri.queryParameters['mode'] == 'review',
+                resumeSession: state.uri.queryParameters['resume'] == 'true',
               ),
             ),
           ),
@@ -330,7 +349,10 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int get _selectedIndex {
-    if (widget.location.startsWith('/words')) return 1;
+    if (widget.location.startsWith('/words') ||
+        widget.location.startsWith('/dialogues')) {
+      return 1;
+    }
     if (widget.location.startsWith('/learn')) return 2;
     if (widget.location.startsWith('/profile')) return 3;
     return 0;

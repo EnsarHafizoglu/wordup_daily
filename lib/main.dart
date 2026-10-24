@@ -40,9 +40,9 @@ Future<void> main() async {
     welcomeDone = true;
     await prefs.setBool('welcome_completed', true);
   }
-  final savedThemeMode = prefs.getString('theme_mode') == 'dark'
-      ? ThemeMode.dark
-      : ThemeMode.light;
+  final savedThemeMode = prefs.getString('theme_mode') == 'light'
+      ? ThemeMode.light
+      : ThemeMode.dark;
 
   runApp(
     ProviderScope(
@@ -73,7 +73,9 @@ Future<void> _initializeMemoryGameReminder(
 ) async {
   final hour = prefs.getInt(MemoryGameReminderService.hourKey);
   final minute = prefs.getInt(MemoryGameReminderService.minuteKey);
-  if (hour == null || minute == null) return;
+  final isEnabled = prefs.getBool(MemoryGameReminderService.enabledKey) ??
+      (hour != null && minute != null);
+  if (!isEnabled || hour == null || minute == null) return;
   try {
     final playedToday =
         await DailyReviewRepository(databaseHelper).hasPlayedMemoryGameToday();

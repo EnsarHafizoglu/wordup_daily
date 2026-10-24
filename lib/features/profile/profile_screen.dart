@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import '../../app/providers.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/services/daily_word_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -23,6 +22,9 @@ class ProfileScreen extends ConsumerWidget {
     final profileAsync = ref.watch(userProfileProvider);
     final user = ref.watch(currentUserProvider);
     final themeMode = ref.watch(appThemeModeProvider);
+    final streak = ref.watch(dailyStudyStreakProvider).valueOrNull?.count ?? 0;
+    final todayCount =
+        ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -43,135 +45,151 @@ class ProfileScreen extends ConsumerWidget {
             final name = profile.displayName?.trim().isNotEmpty == true
                 ? profile.displayName!.trim()
                 : 'Kelime öğrencisi';
-            return CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      _ProfileHeader(name: name, email: user?.email ?? ''),
-                      const SizedBox(height: 20),
-                      _LevelCard(level: profile.level),
-                      const SizedBox(height: 26),
-                      const _ProfileSectionHeading(
-                        title: 'Öğrenme tercihleri',
-                        subtitle: 'Çalışma düzenini kendine göre ayarla',
-                      ),
-                      const SizedBox(height: 12),
-                      _SettingsCard(children: [
-                        _SettingsTile(
-                          icon: Icons.person_outline_rounded,
-                          color: Theme.of(context).colorScheme.primary,
-                          title: 'Adını düzenle',
-                          subtitle: name,
-                          onTap: () => _editName(context, ref, name),
-                        ),
-                        const _TileDivider(),
-                        _SettingsTile(
-                          icon: Icons.flag_outlined,
-                          color: AppTheme.warning,
-                          title: 'Günlük kelime hedefi',
-                          subtitle: '${profile.dailyGoal} kelime',
-                          onTap: () =>
-                              _editDailyGoal(context, ref, profile.dailyGoal),
-                        ),
-                        const _TileDivider(),
-                        _SettingsTile(
-                          icon: Icons.school_outlined,
-                          color: AppTheme.accent,
-                          title: 'İngilizce seviyem',
-                          subtitle: '${profile.level} seviyesini değiştir',
-                          onTap: () => context.push('/level-selection/edit'),
-                        ),
-                        const _TileDivider(),
-                        _SettingsTile(
-                          icon: Icons.widgets_rounded,
-                          color: AppTheme.accent,
-                          title: 'Widget çalışma düzeni',
-                          subtitle: 'Mod ve kelime gösterim aralığı',
-                          onTap: () => _editWidgetBehavior(
-                            context,
-                            ref,
-                            profile.level,
-                            profile.dailyGoal,
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: CustomScrollView(
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 24),
+                      sliver: SliverList(
+                        delegate: SliverChildListDelegate([
+                          _ProfileHeader(
+                            name: name,
+                            email: user?.email ?? '',
+                            level: profile.level,
+                            streak: streak,
+                            todayCount: todayCount,
+                            dailyGoal: profile.dailyGoal,
+                            onEditName: () => _editName(context, ref, name),
+                            onEditLevel: () =>
+                                context.push('/level-selection/edit'),
                           ),
-                        ),
-                        const _TileDivider(),
-                        _MemoryGameReminderSetting(
-                          onChanged: (time) async {
-                            final prefs = await SharedPreferences.getInstance();
-                            await prefs.setInt(
-                                MemoryGameReminderService.hourKey, time.hour);
-                            await prefs.setInt(
-                                MemoryGameReminderService.minuteKey,
-                                time.minute);
-                            await MemoryGameReminderService.initialize(
-                                requestPermission: true);
-                            final completed =
-                                await DailyReviewRepository(DatabaseHelper())
+                          const SizedBox(height: 14),
+                          _DailyGoalCard(
+                            goal: profile.dailyGoal,
+                            completed: todayCount,
+                            onChanged: (goal) =>
+                                _saveProfile(context, ref, dailyGoal: goal),
+                          ),
+                          const SizedBox(height: 14),
+                          _SettingsCard(children: [
+                            _MemoryGameReminderSetting(
+                              onToggle: (enabled, time) async {
+                                final prefs =
+                                    await SharedPreferences.getInstance();
+                                await prefs.setBool(
+                                  MemoryGameReminderService.enabledKey,
+                                  enabled,
+                                );
+                                if (!enabled) {
+                                  await MemoryGameReminderService.cancel();
+                                  return;
+                                }
+                                final reminderTime = time ??
+                                    const TimeOfDay(hour: 20, minute: 0);
+                                await prefs.setInt(
+                                    MemoryGameReminderService.hourKey,
+                                    reminderTime.hour);
+                                await prefs.setInt(
+                                    MemoryGameReminderService.minuteKey,
+                                    reminderTime.minute);
+                                await MemoryGameReminderService.initialize(
+                                    requestPermission: true);
+                                final completed = await DailyReviewRepository(
+                                        DatabaseHelper())
                                     .hasPlayedMemoryGameToday();
-                            await MemoryGameReminderService.scheduleDaily(
-                              hour: time.hour,
-                              minute: time.minute,
-                              completedToday: completed,
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'Hatırlatma saati ${time.format(context)} olarak güncellendi.'),
+                                await MemoryGameReminderService.scheduleDaily(
+                                  hour: reminderTime.hour,
+                                  minute: reminderTime.minute,
+                                  completedToday: completed,
+                                );
+                              },
+                              onChanged: (time) async {
+                                final prefs =
+                                    await SharedPreferences.getInstance();
+                                await prefs.setInt(
+                                    MemoryGameReminderService.hourKey,
+                                    time.hour);
+                                await prefs.setInt(
+                                    MemoryGameReminderService.minuteKey,
+                                    time.minute);
+                                final enabled = prefs.getBool(
+                                        MemoryGameReminderService.enabledKey) ??
+                                    true;
+                                if (!enabled) return;
+                                await MemoryGameReminderService.initialize(
+                                    requestPermission: true);
+                                final completed = await DailyReviewRepository(
+                                        DatabaseHelper())
+                                    .hasPlayedMemoryGameToday();
+                                await MemoryGameReminderService.scheduleDaily(
+                                  hour: time.hour,
+                                  minute: time.minute,
+                                  completedToday: completed,
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          'Hatırlatma saati ${time.format(context)} olarak güncellendi.'),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                            const _TileDivider(),
+                            _SettingsTile(
+                              icon: Icons.grid_view_rounded,
+                              color: const Color(0xFF8B7CF6),
+                              title: 'Widget çalışma düzeni',
+                              subtitle: 'Mod ve kelime gösterim aralığı',
+                              onTap: () => _editWidgetBehavior(
+                                context,
+                                ref,
+                                profile.level,
+                                profile.dailyGoal,
+                              ),
+                            ),
+                            const _TileDivider(),
+                            _ThemeSetting(
+                              themeMode: themeMode,
+                              onChanged: (mode) => _setThemeMode(ref, mode),
+                            ),
+                            const _TileDivider(),
+                            _SettingsTile(
+                              icon: Icons.phone_android_rounded,
+                              color: const Color(0xFF818CF8),
+                              title: 'Kurulum rehberi',
+                              subtitle: 'Widget’ı ana ekrana ekle',
+                              onTap: () => context
+                                  .push('/widget-onboarding?from=settings'),
+                            ),
+                          ]),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: FilledButton.icon(
+                              onPressed: () => _signOut(context, ref),
+                              icon: const Icon(Icons.logout_rounded, size: 18),
+                              label: const Text('Çıkış yap'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor:
+                                    AppTheme.error.withValues(alpha: .12),
+                                foregroundColor: AppTheme.error,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
                                 ),
-                              );
-                            }
-                          },
-                        ),
-                      ]),
-                      const SizedBox(height: 14),
-                      const _ProfileSectionHeading(
-                        title: 'Görünüm',
-                        subtitle: 'Uygulamanın temasını seç',
+                              ),
+                            ),
+                          ),
+                        ]),
                       ),
-                      const SizedBox(height: 12),
-                      _AppearanceCard(
-                        themeMode: themeMode,
-                        onChanged: (mode) => _setThemeMode(ref, mode),
-                      ),
-                      const SizedBox(height: 22),
-                      const _ProfileSectionHeading(
-                        title: 'Uygulama ve hesap',
-                        subtitle: 'Widget, sürüm bilgisi ve oturum',
-                      ),
-                      const SizedBox(height: 12),
-                      _SettingsCard(children: [
-                        _SettingsTile(
-                          icon: Icons.widgets_outlined,
-                          color: Theme.of(context).colorScheme.primary,
-                          title: 'Kurulum rehberi',
-                          subtitle:
-                              'Ana ekran widget’ı kurulum adımlarını görüntüle',
-                          onTap: () =>
-                              context.push('/widget-onboarding?from=settings'),
-                        ),
-                        const _TileDivider(),
-                        _SettingsTile(
-                          icon: Icons.info_outline_rounded,
-                          color: context.appOnSurfaceVariant,
-                          title: 'Uygulama sürümü',
-                          subtitle: AppConstants.appVersion,
-                        ),
-                        const _TileDivider(),
-                        _SettingsTile(
-                          icon: Icons.logout_rounded,
-                          color: AppTheme.error,
-                          title: 'Çıkış yap',
-                          subtitle: 'Hesabından güvenli şekilde çıkış yap',
-                          onTap: () => _signOut(context, ref),
-                        ),
-                      ]),
-                    ]),
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             );
           },
         ),
@@ -232,50 +250,6 @@ class ProfileScreen extends ConsumerWidget {
       return;
     }
     await _saveProfile(context, ref, displayName: normalizedName);
-  }
-
-  Future<void> _editDailyGoal(
-      BuildContext context, WidgetRef ref, int currentGoal) async {
-    var selected =
-        const [5, 10, 15, 20].contains(currentGoal) ? currentGoal : 10;
-    final goal = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: context.appSurface,
-          title: Text('Günlük hedef'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$selected kelime',
-                  style: Theme.of(context).textTheme.headlineMedium),
-              Wrap(
-                spacing: 8,
-                children: [5, 10, 15, 20]
-                    .map((goalOption) => ChoiceChip(
-                          label: Text('$goalOption'),
-                          selected: selected == goalOption,
-                          onSelected: (_) =>
-                              setDialogState(() => selected = goalOption),
-                        ))
-                    .toList(),
-              ),
-              Text('Her gün ulaşmak istediğin kelime hedefini seç.'),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text('Vazgeç')),
-            FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, selected),
-                child: Text('Kaydet')),
-          ],
-        ),
-      ),
-    );
-    if (!context.mounted || goal == null) return;
-    await _saveProfile(context, ref, dailyGoal: goal);
   }
 
   Future<void> _editWidgetBehavior(
@@ -436,299 +410,362 @@ class ProfileScreen extends ConsumerWidget {
 }
 
 class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({required this.name, required this.email});
+  const _ProfileHeader({
+    required this.name,
+    required this.email,
+    required this.level,
+    required this.streak,
+    required this.todayCount,
+    required this.dailyGoal,
+    required this.onEditName,
+    required this.onEditLevel,
+  });
+
   final String name;
   final String email;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final initials = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => part.substring(0, 1).toUpperCase())
-        .join();
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.primary.withValues(alpha: .24)),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: .08),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -28,
-            top: -48,
-            child: Container(
-              width: 142,
-              height: 142,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: scheme.primary.withValues(alpha: .07),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [scheme.primary, scheme.secondary],
-                    ),
-                    borderRadius: BorderRadius.circular(21),
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.primary.withValues(alpha: .24),
-                        blurRadius: 12,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    initials.isEmpty ? 'W' : initials,
-                    style: TextStyle(
-                      color: scheme.onPrimary,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'PROFİLİM',
-                        style: TextStyle(
-                          color: scheme.primary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              color: context.appOnSurface,
-                            ),
-                      ),
-                      if (email.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          email,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: context.appOnSurfaceVariant,
-                                  ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Icon(Icons.auto_awesome_rounded,
-                    color: scheme.primary.withValues(alpha: .7), size: 20),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ).animate().fadeIn(duration: 350.ms).slideY(begin: .08, end: 0);
-  }
-}
-
-class _LevelCard extends StatelessWidget {
-  const _LevelCard({required this.level});
   final String level;
+  final int streak;
+  final int todayCount;
+  final int dailyGoal;
+  final VoidCallback onEditName;
+  final VoidCallback onEditLevel;
 
   @override
   Widget build(BuildContext context) {
-    final levelColor = switch (level.toUpperCase()) {
-      'A1' => AppTheme.levelA1,
-      'A2' => AppTheme.levelA2,
-      'B1' => AppTheme.levelB1,
-      'B2' => AppTheme.levelB2,
-      'C1' => AppTheme.levelC1,
-      'C2' => AppTheme.levelC2,
-      _ => Theme.of(context).colorScheme.primary,
-    };
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: levelColor.withValues(alpha: .14),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: levelColor.withValues(alpha: .28)),
-      ),
-      child: Row(children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('İNGİLİZCE SEVİYEN',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: levelColor,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      )),
-              Text(level,
-                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                        color: levelColor,
-                        fontSize: 42,
-                      )),
-              Text('Her gün küçük adımlarla ilerle.',
-                  style: TextStyle(color: context.appOnSurfaceVariant)),
-            ],
-          ),
-        ),
-        Icon(Icons.auto_awesome_rounded, color: levelColor, size: 30),
-      ]),
-    ).animate().fadeIn(delay: 80.ms, duration: 350.ms);
-  }
-}
-
-class _ProfileSectionHeading extends StatelessWidget {
-  const _ProfileSectionHeading({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: context.appOnSurface,
-                    fontWeight: FontWeight.w900,
-                  ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              style: TextStyle(
-                color: context.appOnSurfaceVariant,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      );
-}
-
-class _AppearanceCard extends StatelessWidget {
-  const _AppearanceCard({required this.themeMode, required this.onChanged});
-
-  final ThemeMode themeMode;
-  final ValueChanged<ThemeMode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = themeMode == ThemeMode.dark;
     final scheme = Theme.of(context).colorScheme;
+    final initial = name.trim().isEmpty ? 'W' : name.trim()[0].toUpperCase();
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: context.appSurface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(21),
         border: Border.all(color: context.appOutline),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
                   color: scheme.primary,
+                  borderRadius: BorderRadius.circular(16),
                 ),
+                child: Text(initial,
+                    style: TextStyle(
+                        color: scheme.onPrimary,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900)),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      isDark ? 'Koyu tema açık' : 'Açık tema açık',
-                      style: TextStyle(
-                        color: context.appOnSurface,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: context.appOnSurface,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900)),
                     const SizedBox(height: 2),
-                    Text(
-                      'Görünüm tercihin bu cihazda saklanır',
-                      style: TextStyle(
-                        color: context.appOnSurfaceVariant,
-                        fontSize: 11,
-                      ),
-                    ),
+                    Text(email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: context.appOnSurfaceVariant, fontSize: 10)),
                   ],
+                ),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Adını düzenle',
+                onPressed: onEditName,
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(42, 42),
+                  backgroundColor: context.appSurfaceVariant,
+                  foregroundColor: context.appOnSurface,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<ThemeMode>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment<ThemeMode>(
-                  value: ThemeMode.light,
-                  icon: Icon(Icons.light_mode_outlined),
-                  label: Text('Açık tema'),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _ProfileStat(
+                    label: 'SEVİYE', value: level, onTap: onEditLevel),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ProfileStat(
+                  label: 'SERİ',
+                  value: '$streak gün',
+                  icon: Icons.local_fire_department_rounded,
                 ),
-                ButtonSegment<ThemeMode>(
-                  value: ThemeMode.dark,
-                  icon: Icon(Icons.dark_mode_outlined),
-                  label: Text('Koyu tema'),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ProfileStat(
+                    label: 'BUGÜN', value: '$todayCount/$dailyGoal'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 300.ms).slideY(begin: .04, end: 0);
+  }
+}
+
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat({
+    required this.label,
+    required this.value,
+    this.icon,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final IconData? icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: context.appSurfaceVariant,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: TextStyle(
+                        color: context.appOnSurfaceVariant,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: .6)),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 14, color: context.appOnSurface),
+                      const SizedBox(width: 2),
+                    ],
+                    Flexible(
+                      child: Text(value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: label == 'SEVİYE'
+                                  ? Theme.of(context).colorScheme.primary
+                                  : context.appOnSurface,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900)),
+                    ),
+                  ],
                 ),
               ],
-              selected: {isDark ? ThemeMode.dark : ThemeMode.light},
-              onSelectionChanged: (selection) {
-                if (selection.isNotEmpty) onChanged(selection.first);
-              },
+            ),
+          ),
+        ),
+      );
+}
+
+class _DailyGoalCard extends StatelessWidget {
+  const _DailyGoalCard({
+    required this.goal,
+    required this.completed,
+    required this.onChanged,
+  });
+
+  final int goal;
+  final int completed;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final progress = (completed / goal).clamp(0.0, 1.0).toDouble();
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: context.appOutline),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Günlük kelime hedefi',
+                        style: TextStyle(
+                            color: context.appOnSurface,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14)),
+                    const SizedBox(height: 2),
+                    Text('Yaklaşık 5 dk / gün',
+                        style: TextStyle(
+                            color: context.appOnSurfaceVariant, fontSize: 10)),
+                  ],
+                ),
+              ),
+              IconButton.filledTonal(
+                onPressed: goal <= 1 ? null : () => onChanged(goal - 1),
+                icon: const Icon(Icons.remove_rounded),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(42, 42),
+                  backgroundColor: context.appSurfaceVariant,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text('$goal',
+                    style: TextStyle(
+                        color: context.appOnSurface,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900)),
+              ),
+              IconButton.filled(
+                onPressed: goal >= 30 ? null : () => onChanged(goal + 1),
+                icon: const Icon(Icons.add_rounded),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(42, 42),
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: context.appSurfaceVariant,
+              valueColor: AlwaysStoppedAnimation(scheme.primary),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Bugün $completed kelime tamamlandı',
+                style: TextStyle(
+                    color: context.appOnSurfaceVariant, fontSize: 10)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeSetting extends StatelessWidget {
+  const _ThemeSetting({required this.themeMode, required this.onChanged});
+
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = themeMode == ThemeMode.dark;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: const Color(0xFF8E6B32).withValues(alpha: .18),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.dark_mode_outlined,
+                color: Color(0xFFE2A940), size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text('Tema',
+                style: TextStyle(
+                    color: context.appOnSurface, fontWeight: FontWeight.w800)),
+          ),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: context.appSurfaceVariant,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                _ThemeChoice(
+                  label: 'Açık',
+                  selected: !selected,
+                  onTap: () => onChanged(ThemeMode.light),
+                ),
+                _ThemeChoice(
+                  label: 'Koyu',
+                  selected: selected,
+                  onTap: () => onChanged(ThemeMode.dark),
+                  activeColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                ),
+              ],
             ),
           ),
         ],
       ),
-    ).animate().fadeIn(delay: 140.ms, duration: 350.ms);
+    );
   }
+}
+
+class _ThemeChoice extends StatelessWidget {
+  const _ThemeChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.activeColor,
+    this.foregroundColor,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color? activeColor;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 36),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? (activeColor ?? context.appSurface)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  color: selected
+                      ? (foregroundColor ?? context.appOnSurface)
+                      : context.appOnSurfaceVariant,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700)),
+        ),
+      );
 }
 
 class _SettingsCard extends StatelessWidget {
@@ -747,9 +784,13 @@ class _SettingsCard extends StatelessWidget {
 }
 
 class _MemoryGameReminderSetting extends StatefulWidget {
-  const _MemoryGameReminderSetting({required this.onChanged});
+  const _MemoryGameReminderSetting({
+    required this.onChanged,
+    required this.onToggle,
+  });
 
   final Future<void> Function(TimeOfDay) onChanged;
+  final Future<void> Function(bool, TimeOfDay?) onToggle;
 
   @override
   State<_MemoryGameReminderSetting> createState() =>
@@ -759,6 +800,7 @@ class _MemoryGameReminderSetting extends StatefulWidget {
 class _MemoryGameReminderSettingState
     extends State<_MemoryGameReminderSetting> {
   TimeOfDay? _time;
+  bool _enabled = false;
 
   @override
   void initState() {
@@ -771,9 +813,12 @@ class _MemoryGameReminderSettingState
     if (!mounted) return;
     final hour = prefs.getInt(MemoryGameReminderService.hourKey);
     final minute = prefs.getInt(MemoryGameReminderService.minuteKey);
-    if (hour != null && minute != null) {
-      setState(() => _time = TimeOfDay(hour: hour, minute: minute));
-    }
+    final hasSavedTime = hour != null && minute != null;
+    setState(() {
+      if (hasSavedTime) _time = TimeOfDay(hour: hour, minute: minute);
+      _enabled =
+          prefs.getBool(MemoryGameReminderService.enabledKey) ?? hasSavedTime;
+    });
   }
 
   Future<void> _editTime() async {
@@ -788,14 +833,50 @@ class _MemoryGameReminderSettingState
   }
 
   @override
-  Widget build(BuildContext context) => _SettingsTile(
-        icon: Icons.schedule_rounded,
-        color: Theme.of(context).colorScheme.primary,
-        title: 'Hafıza oyunu hatırlatması',
-        subtitle: _time == null
-            ? 'Her gün oynama saatini belirle'
-            : 'Her gün saat ${_time!.format(context)}',
-        onTap: _editTime,
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.schedule_rounded,
+                color: Theme.of(context).colorScheme.primary, size: 20),
+          ),
+          title: Text('Hafıza oyunu hatırlatması',
+              style: TextStyle(
+                  color: context.appOnSurface,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800)),
+          subtitle: GestureDetector(
+            onTap: _editTime,
+            child: Text(
+              _time == null
+                  ? 'Her gün oynama saatini belirle'
+                  : 'Her gün saat ${_time!.format(context)}',
+              style:
+                  TextStyle(color: context.appOnSurfaceVariant, fontSize: 11),
+            ),
+          ),
+          trailing: Switch.adaptive(
+            value: _enabled,
+            onChanged: (value) async {
+              setState(() => _enabled = value);
+              try {
+                await widget.onToggle(value, _time);
+              } catch (_) {
+                if (mounted) setState(() => _enabled = !value);
+              }
+            },
+          ),
+          onTap: _editTime,
+        ),
       );
 }
 

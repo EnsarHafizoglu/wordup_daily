@@ -16,6 +16,7 @@ import '../../core/services/memory_game_reminder_service.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../../data/repositories/vocabulary_repository.dart';
 import '../../data/models/vocabulary_word.dart';
+import '../../data/models/learning_content_type.dart';
 import '../../data/models/user_word_progress.dart';
 import '../../database/database_helper.dart';
 import 'answer_controls.dart';
@@ -121,11 +122,15 @@ class LearningScreen extends ConsumerStatefulWidget {
   const LearningScreen({
     super.key,
     this.initialWordId,
+    this.initialContentType,
     this.startInReview = false,
+    this.resumeSession = false,
   });
 
   final String? initialWordId;
+  final LearningContentType? initialContentType;
   final bool startInReview;
+  final bool resumeSession;
 
   @override
   ConsumerState<LearningScreen> createState() => _LearningScreenState();
@@ -174,7 +179,43 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         }
         return;
       }
-      if (await _restoreSession()) return;
+      final contentType = widget.initialContentType;
+      if (contentType != null && contentType != LearningContentType.dialogue) {
+        final repo = ref.read(vocabularyRepositoryProvider);
+        repo.refreshRemoteCatalog();
+        final candidates = await Future.wait([
+          repo.getWords(
+              contentType: contentType, maxLevel: _level, dueOnly: true),
+          repo.getWords(
+              contentType: contentType, maxLevel: _level, unseenOnly: true),
+        ]);
+        final fallbackWords = await repo.getWords(
+          contentType: contentType,
+          maxLevel: _level,
+        );
+        final profileGoal =
+            ref.read(userProfileProvider).valueOrNull?.dailyGoal;
+        final prefs = await SharedPreferences.getInstance();
+        final categoryPlan = StudySessionPlan.newWords(
+          dueWords: candidates[0],
+          unseenWords: candidates[1],
+          fallbackWords: fallbackWords,
+          requestedCount: profileGoal ?? prefs.getInt('daily_goal') ?? 10,
+        );
+        if (!mounted) return;
+        if (categoryPlan.words.isNotEmpty) {
+          await _persistNewSession(categoryPlan.words, LearningMode.newWords);
+          if (!mounted) return;
+          setState(() {
+            _mode = LearningMode.newWords;
+            _session = _SessionState(queue: categoryPlan.words);
+          });
+        } else {
+          _showNoWordsDialog();
+        }
+        return;
+      }
+      if (widget.resumeSession && await _restoreSession()) return;
       if (!mounted) return;
       if (widget.startInReview) {
         await _startSession(LearningMode.review);
@@ -804,7 +845,7 @@ final _newWordsSessionPlanProvider = FutureProvider.autoDispose
   );
 });
 
-class _LobbyScreen extends ConsumerStatefulWidget {
+class _LobbyScreen extends ConsumerWidget {
   final String level;
   final void Function(
     LearningMode mode, {
@@ -812,407 +853,252 @@ class _LobbyScreen extends ConsumerStatefulWidget {
     int? limit,
   }) onStart;
 
-  const _LobbyScreen({
-    required this.level,
-    required this.onStart,
-  });
+  const _LobbyScreen({required this.level, required this.onStart});
 
   @override
-  ConsumerState<_LobbyScreen> createState() => _LobbyScreenState();
-}
-
-class _LobbyScreenState extends ConsumerState<_LobbyScreen> {
-  bool _showOtherModes = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final meta = _cefrMeta[widget.level];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meta = _cefrMeta[level];
     final scheme = Theme.of(context).colorScheme;
-    final todayStudiedWordCountAsync = ref.watch(todayStudiedWordCountProvider);
-    final streakAsync = ref.watch(dailyStudyStreakProvider);
-    final planAsync = ref.watch(_newWordsSessionPlanProvider(widget.level));
+    final planAsync = ref.watch(_newWordsSessionPlanProvider(level));
     final profile = ref.watch(userProfileProvider).valueOrNull;
     final dailyGoal = (profile?.dailyGoal ?? 10).clamp(1, 30);
-    final todayStudiedWordCount = todayStudiedWordCountAsync.valueOrNull ?? 0;
+    final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
     final plan = planAsync.valueOrNull;
     final sessionSize = plan?.wordCount ?? 0;
     final dueCount = plan?.dueWordCount ?? 0;
-    final streak = streakAsync.valueOrNull;
-    final goalReached = todayStudiedWordCount >= dailyGoal;
-    final progress =
-        (todayStudiedWordCount / dailyGoal).clamp(0.0, 1.0).toDouble();
+    final progress = (studied / dailyGoal).clamp(0.0, 1.0).toDouble();
+    final isBeginner = level == 'A1';
 
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 780),
+            constraints: const BoxConstraints(maxWidth: 700),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Öğren',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineMedium
-                                  ?.copyWith(fontWeight: FontWeight.w900),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Kısa bir seansla kelimelerini pekiştir.',
-                              style: TextStyle(
-                                color: context.appOnSurfaceVariant,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
+                        child: Text('Öğren',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(fontWeight: FontWeight.w900)),
+                      ),
+                      Material(
+                        color: context.appSurface,
+                        borderRadius: BorderRadius.circular(22),
+                        child: InkWell(
+                          onTap: () => context.go('/level-selection/edit'),
+                          borderRadius: BorderRadius.circular(22),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            child: Text(
+                                '$level · ${meta?.label ?? 'Başlangıç'}',
+                                style: TextStyle(
+                                    color: scheme.primary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800)),
+                          ),
                         ),
                       ),
-                      if (streak != null && streak.count > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: AppTheme.amber.withValues(alpha: .12),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.local_fire_department_rounded,
-                                  color: AppTheme.amber, size: 18),
-                              const SizedBox(width: 5),
-                              Text('${streak.count} gün',
-                                  style: TextStyle(
-                                    color: context.appOnSurface,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
-                                  )),
-                            ],
-                          ),
-                        ),
                     ],
-                  ).animate().fadeIn(duration: 300.ms),
-                  const SizedBox(height: 20),
-                  Material(
-                    color: context.appSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      onTap: () => context.go('/level-selection/edit'),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: context.appOutline),
-                        ),
-                        child: Row(
-                          children: [
-                            Text(meta?.emoji ?? '📚',
-                                style: const TextStyle(fontSize: 22)),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Seviyen: ${widget.level} · ${meta?.label ?? ''}',
-                                style: TextStyle(
-                                  color: context.appOnSurface,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            Icon(Icons.edit_outlined,
-                                size: 17, color: scheme.primary),
-                            const SizedBox(width: 4),
-                            Text('Değiştir',
-                                style: TextStyle(
-                                  color: scheme.primary,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                )),
-                          ],
-                        ),
-                      ),
-                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [scheme.primary, context.appPrimaryDark],
-                      ),
-                      borderRadius: BorderRadius.circular(26),
-                      boxShadow: [
-                        BoxShadow(
-                          color: scheme.primary.withValues(alpha: .22),
-                          blurRadius: 24,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
+                      color: context.appSurface,
+                      borderRadius: BorderRadius.circular(20),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text('BUGÜNKÜ SEANS',
+                            style: TextStyle(
+                                color: scheme.primary,
+                                fontSize: 9,
+                                letterSpacing: .6,
+                                fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 8),
+                        Text(
+                          planAsync.isLoading
+                              ? 'Kelimeler hazırlanıyor'
+                              : planAsync.hasError
+                                  ? 'Seans yüklenemedi'
+                                  : '$sessionSize kelime seni bekliyor',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: context.appOnSurface,
+                              fontSize: 19,
+                              height: 1.2,
+                              fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(height: 4),
+                        Text('Önce tekrar zamanı gelenler, sonra yeniler.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: context.appOnSurfaceVariant,
+                                fontSize: 12)),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
-                            Icon(Icons.auto_awesome_rounded,
-                                color: scheme.onPrimary.withValues(alpha: .9),
-                                size: 18),
-                            const SizedBox(width: 7),
-                            Text(
-                              'BUGÜNKÜ ÇALIŞMAN',
-                              style: TextStyle(
-                                color: scheme.onPrimary.withValues(alpha: .9),
-                                fontSize: 11,
-                                letterSpacing: 1,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
+                            Expanded(
+                                child: Text('Günlük hedef',
+                                    style: TextStyle(
+                                        color: context.appOnSurfaceVariant,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600))),
+                            Text('$studied / $dailyGoal kelime',
+                                style: TextStyle(
+                                    color: context.appOnSurfaceVariant,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700)),
                           ],
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          goalReached
-                              ? 'Günlük hedefini tamamladın!'
-                              : 'Bugünkü seansın hazır.',
-                          style: TextStyle(
-                            color: scheme.onPrimary,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 23,
-                            height: 1.15,
-                          ),
                         ),
                         const SizedBox(height: 7),
-                        Text(
-                          dueCount > 0
-                              ? 'Önce tekrar zamanı gelen kelimeler, ardından yeniler.'
-                              : 'Yeni kelimelerle başlayıp kısa tekrarlarla pekiştir.',
-                          style: TextStyle(
-                            color: scheme.onPrimary.withValues(alpha: .88),
-                            fontSize: 13,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 19),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Günlük hedef',
-                                style: TextStyle(
-                                  color: scheme.onPrimary.withValues(alpha: .9),
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                )),
-                            Text('$todayStudiedWordCount / $dailyGoal kelime',
-                                style: TextStyle(
-                                  color: scheme.onPrimary,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13,
-                                )),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: LinearProgressIndicator(
                             value: progress,
-                            minHeight: 7,
+                            minHeight: 6,
                             backgroundColor:
-                                scheme.onPrimary.withValues(alpha: .2),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              scheme.onPrimary,
-                            ),
+                                context.appOnSurface.withValues(alpha: .12),
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(scheme.primary),
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: planAsync.isLoading ||
-                                    planAsync.hasError ||
-                                    sessionSize == 0
+                          height: 46,
+                          child: FilledButton(
+                            onPressed: planAsync.isLoading || sessionSize == 0
                                 ? (planAsync.hasError
                                     ? () => ref.invalidate(
-                                        _newWordsSessionPlanProvider(
-                                            widget.level))
+                                        _newWordsSessionPlanProvider(level))
                                     : null)
-                                : () => widget.onStart(
-                                      LearningMode.newWords,
-                                      plan: plan,
-                                    ),
-                            icon: planAsync.isLoading
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : Icon(planAsync.hasError
-                                    ? Icons.refresh_rounded
-                                    : Icons.play_arrow_rounded),
-                            label: Text(
+                                : () =>
+                                    onStart(LearningMode.newWords, plan: plan),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: scheme.primary,
+                              foregroundColor: scheme.onPrimary,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
+                              textStyle: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w900),
+                            ),
+                            child: Text(
                               planAsync.isLoading
                                   ? 'Kelimeler hazırlanıyor…'
                                   : planAsync.hasError
                                       ? 'Tekrar dene'
-                                      : sessionSize == 0
-                                          ? 'Bu seviyede kelime yok'
-                                          : goalReached
-                                              ? 'Ek çalışma başlat · $sessionSize kelime'
-                                              : 'Çalışmaya başla · $sessionSize kelime',
-                            ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: scheme.surface,
-                              foregroundColor: scheme.primary,
-                              minimumSize: const Size.fromHeight(52),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(15),
-                              ),
-                              textStyle: const TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.w900),
+                                      : 'Çalışmaya başla · $sessionSize kelime',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ).animate().fadeIn(delay: 70.ms, duration: 350.ms).slideY(
-                        begin: .04,
-                        end: 0,
-                      ),
-                  if (dueCount > 0) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 11),
-                      decoration: BoxDecoration(
-                        color: AppTheme.amber.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.replay_rounded,
-                              color: AppTheme.amber, size: 18),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              '$dueCount kelimenin tekrar zamanı geldi. Seansın bunlarla başlayacak.',
-                              style: TextStyle(
-                                color: context.appOnSurface,
-                                fontSize: 12,
-                                height: 1.35,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: context.appSurface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: context.appOutline),
-                    ),
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        dividerColor: Colors.transparent,
-                      ),
-                      child: ExpansionTile(
-                        initiallyExpanded: _showOtherModes,
-                        onExpansionChanged: (expanded) =>
-                            setState(() => _showOtherModes = expanded),
-                        tilePadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 3),
-                        childrenPadding:
-                            const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        leading: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: scheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(Icons.tune_rounded,
-                              color: scheme.secondary, size: 19),
-                        ),
-                        title: Text(
-                          'Başka bir şekilde çalış',
-                          style: TextStyle(
-                            color: context.appOnSurface,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Tekrar veya karışık seans seç',
-                          style: TextStyle(
-                            color: context.appOnSurfaceVariant,
-                            fontSize: 11.5,
-                          ),
-                        ),
-                        children: [
-                          _AlternateStudyOption(
-                            icon: Icons.replay_rounded,
-                            title: 'Tekrar seansı',
-                            subtitle: dueCount > 0
-                                ? '$dueCount kelime tekrar bekliyor'
-                                : 'Öğrendiğin kelimeleri yeniden hatırla',
-                            color: AppTheme.coral,
-                            onTap: () => widget.onStart(
-                              LearningMode.review,
-                              limit: dailyGoal,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          _AlternateStudyOption(
-                            icon: Icons.shuffle_rounded,
-                            title: 'Karışık çalışma',
-                            subtitle:
-                                'Yeni ve tekrar kelimelerini birlikte çalış',
-                            color: AppTheme.teal,
-                            onTap: () => widget.onStart(
-                              LearningMode.mixed,
-                              limit: dailyGoal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Icon(Icons.touch_app_outlined,
-                          color: context.appOnSurfaceVariant, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Kartı aç, anlamı hatırla; sonra “Bildim” ya da “Bilemedim” seç.',
-                          style: TextStyle(
-                            color: context.appOnSurfaceVariant,
-                            fontSize: 12,
-                            height: 1.4,
+                  const SizedBox(height: 17),
+                  Text('Ne öğrenmek istersin?',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 10),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final gap = 10.0;
+                      final tileWidth = (constraints.maxWidth - gap) / 2;
+                      final tileHeight = (tileWidth / 1.58).clamp(90.0, 112.0);
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: 10,
+                        children: [
+                          _StudyCategoryTile(
+                            width: tileWidth,
+                            height: tileHeight,
+                            icon: Icons.translate_rounded,
+                            title: 'Kelimeler',
+                            subtitle: 'Günlük sözcükler',
+                            onTap: () => context.go('/learn?type=vocabulary'),
                           ),
-                        ),
-                      ),
-                    ],
+                          _StudyCategoryTile(
+                            width: tileWidth,
+                            height: tileHeight,
+                            icon: Icons.link_rounded,
+                            title: 'Kalıplaşmış cümleler',
+                            subtitle: 'turn on gibi',
+                            onTap: () => context.go('/learn?type=collocation'),
+                          ),
+                          _StudyCategoryTile(
+                            width: tileWidth,
+                            height: tileHeight,
+                            icon: Icons.lightbulb_outline_rounded,
+                            title: 'Deyimler',
+                            subtitle: isBeginner
+                                ? 'A2’den başlar'
+                                : 'Günlük deyimler',
+                            locked: isBeginner,
+                            onTap: isBeginner
+                                ? null
+                                : () => context.go('/learn?type=idiom'),
+                          ),
+                          _StudyCategoryTile(
+                            width: tileWidth,
+                            height: tileHeight,
+                            icon: Icons.chat_bubble_outline_rounded,
+                            title: 'Diyaloglar',
+                            subtitle: 'Günlük konuşmalar',
+                            onTap: () async {
+                              try {
+                                final featured = await ref
+                                    .read(dailyFeaturedProvider.future);
+                                if (!context.mounted) return;
+                                final dialogue = featured.dialogue;
+                                if (dialogue != null) {
+                                  context.push('/dialogues/${dialogue.id}');
+                                } else {
+                                  context.go('/words?group=new&type=dialogue');
+                                }
+                              } catch (_) {
+                                if (context.mounted) {
+                                  context.go('/words?group=new&type=dialogue');
+                                }
+                              }
+                            },
+                          ),
+                          _StudyCategoryTile(
+                            width: tileWidth,
+                            height: tileHeight,
+                            icon: Icons.replay_rounded,
+                            title: 'Tekrar',
+                            subtitle: 'Tekrar zamanı gelenler',
+                            onTap: () => context.go('/learn?mode=review'),
+                          ),
+                          _StudyCategoryTile(
+                            width: tileWidth,
+                            height: tileHeight,
+                            icon: Icons.shuffle_rounded,
+                            title: 'Karışık',
+                            subtitle: 'Yeni ve tekrar bir arada',
+                            onTap: () =>
+                                onStart(LearningMode.mixed, limit: dailyGoal),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -1224,57 +1110,76 @@ class _LobbyScreenState extends ConsumerState<_LobbyScreen> {
   }
 }
 
-class _AlternateStudyOption extends StatelessWidget {
-  const _AlternateStudyOption({
+class _StudyCategoryTile extends StatelessWidget {
+  const _StudyCategoryTile({
+    required this.width,
+    required this.height,
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.color,
     required this.onTap,
+    this.locked = false,
   });
 
+  final double width;
+  final double height;
   final IconData icon;
   final String title;
   final String subtitle;
-  final Color color;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: context.appBackground,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-          child: Row(
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Material(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(17),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(17),
+          child: Padding(
+            padding: const EdgeInsets.all(11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Text(title,
-                        style: TextStyle(
-                          color: context.appOnSurface,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        )),
-                    const SizedBox(height: 2),
-                    Text(subtitle,
-                        style: TextStyle(
-                          color: context.appOnSurfaceVariant,
-                          fontSize: 11,
-                        )),
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(icon, size: 16, color: scheme.primary),
+                    ),
+                    const Spacer(),
+                    if (locked)
+                      Icon(Icons.lock_outline_rounded,
+                          size: 13, color: context.appOnSurfaceMuted),
                   ],
                 ),
-              ),
-              Icon(Icons.arrow_forward_rounded,
-                  color: context.appOnSurfaceVariant, size: 18),
-            ],
+                const Spacer(),
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: context.appOnSurface,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900)),
+                const SizedBox(height: 1),
+                Text(subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: context.appOnSurfaceVariant, fontSize: 10)),
+              ],
+            ),
           ),
         ),
       ),
@@ -1735,10 +1640,10 @@ class _FlashcardFront extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   // Seviye badge
                   Container(
@@ -1811,7 +1716,7 @@ class _FlashcardFront extends StatelessWidget {
                     ),
                   ),
 
-                  const Spacer(),
+                  const SizedBox(height: 16),
 
                   // TTS butonu
                   GestureDetector(
@@ -1905,10 +1810,10 @@ class _FlashcardBack extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(18),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   // Kelime (kÃ¼Ã§Ã¼k)
                   Text(

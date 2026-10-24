@@ -52,3 +52,4 @@ flutter:
   assets:
     - .env
     - assets/initial_words.json
+    - assets/initial_dialogues.json

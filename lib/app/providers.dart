@@ -2,14 +2,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/utils/daily_featured.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/word_repository.dart';
 import '../data/repositories/vocabulary_repository.dart';
+import '../data/repositories/dialogue_repository.dart';
 import '../data/models/user_profile.dart';
+import '../data/models/learning_content_type.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
 
-final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
+final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 
 // Supabase Client Provider
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {
@@ -164,7 +167,39 @@ final dailyStudyStreakProvider =
 
 final wordGroupCountsProvider =
     FutureProvider.autoDispose<Map<String, int>>((ref) async {
-  return ref.watch(vocabularyRepositoryProvider).getWordGroupCounts();
+  final level = ref.watch(userProfileProvider).valueOrNull?.level;
+  return ref.watch(vocabularyRepositoryProvider).getWordGroupCounts(
+        contentType: LearningContentType.vocabulary,
+        maxLevel: level,
+      );
+});
+
+final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {
+  return DialogueRepository(ref.watch(supabaseClientProvider));
+});
+
+final dailyFeaturedProvider =
+    FutureProvider.autoDispose<DailyFeaturedContent>((ref) async {
+  ref.watch(todayStudyWordsRevisionProvider);
+  final level = ref.watch(userProfileProvider).valueOrNull?.level ?? 'A1';
+  final words = await ref.watch(vocabularyRepositoryProvider).getWords(
+        maxLevel: level,
+      );
+  final dialogues = await ref.watch(dialogueRepositoryProvider).getDialogues(
+        maxLevel: level,
+      );
+  return DailyFeatured.pick(
+    date: DateTime.now(),
+    userLevel: level,
+    words: words,
+    dialogues: dialogues,
+  );
+});
+
+final unfinishedStudySessionProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>?>((ref) async {
+  ref.watch(todayStudyWordsRevisionProvider);
+  return DailyReviewRepository(DatabaseHelper()).latestUnfinishedSession();
 });
 
 /// Refreshes the vocabulary list after a study answer is saved locally.
