@@ -4,30 +4,30 @@ import 'package:google_fonts/google_fonts.dart';
 class AppTheme {
   AppTheme._();
 
-  static const Color primaryLight = Color(0xFFE9E2FB);
-  static const Color primary = Color(0xFF7652D4);
-  static const Color primaryDark = Color(0xFF5437A8);
-  static const Color accentLight = Color(0xFFE8E2FA);
-  static const Color accent = Color(0xFF8169D2);
-  static const Color accentDark = Color(0xFF5D48A8);
-  static const Color coralLight = Color(0xFFF0E5FB);
-  static const Color coral = Color(0xFF9B70D3);
-  static const Color coralDark = Color(0xFF7047AA);
-  static const Color tealLight = Color(0xFFDDF4EC);
-  static const Color teal = Color(0xFF278C72);
-  static const Color tealDark = Color(0xFF176650);
+  static const Color primaryLight = Color(0xFFDDF3EB);
+  static const Color primary = Color(0xFF167C66);
+  static const Color primaryDark = Color(0xFF105B4C);
+  static const Color accentLight = Color(0xFFE4F1EC);
+  static const Color accent = Color(0xFF398A75);
+  static const Color accentDark = Color(0xFF245E50);
+  static const Color coralLight = Color(0xFFFBE8E2);
+  static const Color coral = Color(0xFFBA634D);
+  static const Color coralDark = Color(0xFF834331);
+  static const Color tealLight = primaryLight;
+  static const Color teal = primary;
+  static const Color tealDark = primaryDark;
   static const Color amberLight = Color(0xFFFFF0D7);
   static const Color amber = Color(0xFFAC772B);
   static const Color amberDark = Color(0xFF79511D);
-  static const Color bgLight = Color(0xFFF5F3FA);
-  static const Color bgCardLight = Color(0xFFFFFEFF);
-  static const Color bgSurfaceLight = Color(0xFFEDEAF5);
-  static const Color border = Color(0xFFDDD7EA);
-  static const Color textPrimaryLight = Color(0xFF28233A);
-  static const Color textSecondaryLight = Color(0xFF625C72);
-  static const Color textMutedLight = Color(0xFF837D92);
+  static const Color bgLight = Color(0xFFF4F7F5);
+  static const Color bgCardLight = Color(0xFFFFFFFF);
+  static const Color bgSurfaceLight = Color(0xFFEAF1ED);
+  static const Color border = Color(0xFFD8E3DE);
+  static const Color textPrimaryLight = Color(0xFF1D2925);
+  static const Color textSecondaryLight = Color(0xFF52645D);
+  static const Color textMutedLight = Color(0xFF687A72);
   static const Color error = Color(0xFFB94F70);
-  static const Color success = Color(0xFF278C72);
+  static const Color success = teal;
   static const Color warning = amber;
 
   static const Color levelA1 = Color(0xFF8062DD);
@@ -37,25 +37,25 @@ class AppTheme {
   static const Color levelC1 = Color(0xFF9B70D3);
   static const Color levelC2 = Color(0xFFAA79C8);
 
-  static const Color bgDark = Color(0xFF151421);
-  static const Color bgCard = Color(0xFF25213A);
-  static const Color bgSurface = Color(0xFF302A47);
-  static const Color textPrimary = Color(0xFFF3F0FF);
-  static const Color textSecondary = Color(0xFFC5BEDD);
-  static const Color textMuted = Color(0xFFA49ABF);
+  static const Color bgDark = Color(0xFF121920);
+  static const Color bgCard = Color(0xFF1A252D);
+  static const Color bgSurface = Color(0xFF222F38);
+  static const Color textPrimary = Color(0xFFF0F4F5);
+  static const Color textSecondary = Color(0xFFB8C4CA);
+  static const Color textMuted = Color(0xFF8F9DA4);
 
   static ThemeData get lightTheme {
     final base = ThemeData.light(useMaterial3: true);
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: primary,
+      seedColor: teal,
       brightness: Brightness.light,
     ).copyWith(
-      primary: primary,
-      onPrimary: const Color(0xFFFFFCF7),
-      primaryContainer: primaryLight,
-      onPrimaryContainer: primaryDark,
+      primary: teal,
+      onPrimary: const Color(0xFFFFFFFF),
+      primaryContainer: tealLight,
+      onPrimaryContainer: tealDark,
       secondary: accent,
-      onSecondary: const Color(0xFFFFFCF7),
+      onSecondary: const Color(0xFFFFFFFF),
       secondaryContainer: accentLight,
       onSecondaryContainer: accentDark,
       surface: bgCardLight,
@@ -152,7 +152,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: bgCardLight,
+          foregroundColor: const Color(0xFFFFFFFF),
           elevation: 0,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),

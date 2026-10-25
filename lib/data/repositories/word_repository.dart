@@ -7,6 +7,45 @@ class WordRepository {
 
   WordRepository(this._client);
 
+  /// Resolves bundled/local catalog IDs (for example `a1_hello`) to the
+  /// Supabase UUID used by progress tables. Local fallback words must never be
+  /// written to UUID foreign keys using their bundled IDs.
+  Future<String?> resolveCatalogWordId({
+    required String wordId,
+    String? catalogKey,
+    required String word,
+  }) async {
+    final uuidPattern = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+    );
+    if (uuidPattern.hasMatch(wordId)) {
+      final byId = await _client
+          .from('words')
+          .select('id')
+          .eq('id', wordId)
+          .maybeSingle();
+      if (byId != null) return byId['id'] as String;
+    }
+
+    if (catalogKey != null && catalogKey.isNotEmpty) {
+      final byCatalogKey = await _client
+          .from('words')
+          .select('id')
+          .eq('catalog_key', catalogKey)
+          .limit(1)
+          .maybeSingle();
+      if (byCatalogKey != null) return byCatalogKey['id'] as String;
+    }
+
+    final byWord = await _client
+        .from('words')
+        .select('id')
+        .ilike('word', word)
+        .limit(1)
+        .maybeSingle();
+    return byWord?['id'] as String?;
+  }
+
   Future<Map<String, Map<String, dynamic>>> fetchProgressMap(
       String userId) async {
     final rows = await _client

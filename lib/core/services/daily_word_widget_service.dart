@@ -31,7 +31,7 @@ class DailyWordWidgetService {
     );
     await HomeWidget.saveWidgetData<String>(
       'widget_theme_mode',
-      appPreferences.getString('theme_mode') ?? 'light',
+      appPreferences.getString('theme_mode') ?? 'dark',
     );
     await HomeWidget.saveWidgetData<int>(
       'widget_interval_hours',

@@ -608,6 +608,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       unawaited(_syncAnswerInBackground(
         userId: user?.id,
         wordId: word.id,
+        catalogKey: word.catalogKey,
+        wordText: word.word,
+        contentType: word.contentType,
         status: result.status,
         correctCount: correctCount,
         incorrectCount: incorrectCount,
@@ -685,6 +688,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
   Future<void> _syncAnswerInBackground({
     required String? userId,
     required String wordId,
+    required String? catalogKey,
+    required String wordText,
+    required LearningContentType contentType,
     required String status,
     required int correctCount,
     required int incorrectCount,
@@ -698,31 +704,53 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     required VocabularyRepository vocabularyRepo,
     required DailyReviewRepository dailyReview,
   }) async {
-    if (userId != null) {
+    if (userId != null && contentType != LearningContentType.collocation) {
+      var cloudSyncStep = 'kelime eşleştirme';
       try {
         final wordRepo = ref.read(wordRepositoryProvider);
-        await wordRepo.upsertProgress(
-          userId: userId,
+        final cloudWordId = await wordRepo.resolveCatalogWordId(
           wordId: wordId,
-          status: status,
-          correctCount: correctCount,
-          incorrectCount: incorrectCount,
-          nextReviewAt: nextReviewAt,
-          intervalDays: intervalDays,
-          easeFactor: easeFactor,
-          reviewStreak: reviewStreak,
+          catalogKey: catalogKey,
+          word: wordText,
         );
-        await wordRepo.recordStudyActivity(
-          userId: userId,
-          wordId: wordId,
-          correct: correct,
-          isNew: isNew,
-          dailyGoal: dailyGoal,
-        );
-        ref.invalidate(userStatsProvider);
-        ref.invalidate(dueWordsProvider);
-        ref.invalidate(wordGroupCountsProvider);
-      } catch (_) {
+        if (cloudWordId == null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Bu kelime çevrimiçi sözlükte bulunamadı; cihazda kaydedildi.',
+                ),
+              ),
+            );
+          }
+        } else {
+          cloudSyncStep = 'ilerleme kaydı';
+          await wordRepo.upsertProgress(
+            userId: userId,
+            wordId: cloudWordId,
+            status: status,
+            correctCount: correctCount,
+            incorrectCount: incorrectCount,
+            nextReviewAt: nextReviewAt,
+            intervalDays: intervalDays,
+            easeFactor: easeFactor,
+            reviewStreak: reviewStreak,
+          );
+          cloudSyncStep = 'günlük çalışma kaydı';
+          await wordRepo.recordStudyActivity(
+            userId: userId,
+            wordId: cloudWordId,
+            correct: correct,
+            isNew: isNew,
+            dailyGoal: dailyGoal,
+          );
+          ref.invalidate(userStatsProvider);
+          ref.invalidate(dueWordsProvider);
+          ref.invalidate(wordGroupCountsProvider);
+        }
+      } catch (error, stackTrace) {
+        debugPrint('Word sync failed during $cloudSyncStep: $error');
+        debugPrintStack(stackTrace: stackTrace);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(

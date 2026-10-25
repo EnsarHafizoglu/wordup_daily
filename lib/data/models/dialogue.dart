@@ -52,6 +52,8 @@ class Dialogue {
   final String titleTr;
   final String scenario;
   final String level;
+  final String? category;
+  final int sequenceNo;
   final List<DialogueLine> lines;
   final List<String> linkedWordIds;
   final List<DialogueQuizQuestion> quiz;
@@ -64,6 +66,8 @@ class Dialogue {
     required this.titleTr,
     required this.scenario,
     required this.level,
+    this.category,
+    this.sequenceNo = 0,
     required this.lines,
     this.linkedWordIds = const [],
     this.quiz = const [],
@@ -73,11 +77,13 @@ class Dialogue {
 
   factory Dialogue.fromMap(Map<String, dynamic> map) {
     return Dialogue(
-      id: map['id'] as String,
+      id: map['id'].toString(),
       titleEn: map['title_en'] as String? ?? '',
       titleTr: map['title_tr'] as String? ?? '',
       scenario: map['scenario'] as String? ?? '',
       level: map['level'] as String? ?? 'A1',
+      category: map['category'] as String?,
+      sequenceNo: (map['sequence_no'] as num?)?.toInt() ?? 0,
       lines: ((map['lines'] as List?) ?? const [])
           .map((item) => DialogueLine.fromMap(item as Map<String, dynamic>))
           .toList(),
@@ -101,6 +107,8 @@ class Dialogue {
       titleTr: titleTr,
       scenario: scenario,
       level: level,
+      category: category,
+      sequenceNo: sequenceNo,
       lines: lines,
       linkedWordIds: linkedWordIds,
       quiz: quiz,

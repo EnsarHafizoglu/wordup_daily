@@ -14,6 +14,8 @@ import '../../data/repositories/daily_review_repository.dart';
 import '../../database/database_helper.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+const _appVersionLabel = 'Sürüm 1.0.0+1';
+
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -141,7 +143,7 @@ class ProfileScreen extends ConsumerWidget {
                             const _TileDivider(),
                             _SettingsTile(
                               icon: Icons.grid_view_rounded,
-                              color: const Color(0xFF8B7CF6),
+                              color: Theme.of(context).colorScheme.secondary,
                               title: 'Widget çalışma düzeni',
                               subtitle: 'Mod ve kelime gösterim aralığı',
                               onTap: () => _editWidgetBehavior(
@@ -159,7 +161,7 @@ class ProfileScreen extends ConsumerWidget {
                             const _TileDivider(),
                             _SettingsTile(
                               icon: Icons.phone_android_rounded,
-                              color: const Color(0xFF818CF8),
+                              color: Theme.of(context).colorScheme.primary,
                               title: 'Kurulum rehberi',
                               subtitle: 'Widget’ı ana ekrana ekle',
                               onTap: () => context
@@ -181,6 +183,17 @@ class ProfileScreen extends ConsumerWidget {
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(15),
                                 ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Center(
+                            child: Text(
+                              'WordUp Daily · $_appVersionLabel',
+                              style: TextStyle(
+                                color: context.appOnSurfaceMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -211,45 +224,13 @@ class ProfileScreen extends ConsumerWidget {
 
   Future<void> _editName(
       BuildContext context, WidgetRef ref, String currentName) async {
-    final controller = TextEditingController(text: currentName);
     final name = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: Text('Adını düzenle'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 60,
-          textCapitalization: TextCapitalization.words,
-          style: TextStyle(color: context.appOnSurface),
-          cursorColor: Theme.of(context).colorScheme.primary,
-          decoration: InputDecoration(labelText: 'Ad soyad'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text('Vazgeç')),
-          FilledButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, controller.text.trim()),
-              child: Text('Kaydet')),
-        ],
-      ),
+      builder: (_) => _EditNameDialog(initialName: currentName),
     );
-    controller.dispose();
     if (!context.mounted) return;
     if (name == null) return;
-    late final String normalizedName;
-    try {
-      normalizedName = DisplayName.normalize(name);
-    } on FormatException catch (error) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
-      return;
-    }
-    await _saveProfile(context, ref, displayName: normalizedName);
+    await _saveProfile(context, ref, displayName: name);
   }
 
   Future<void> _editWidgetBehavior(
@@ -407,6 +388,75 @@ class ProfileScreen extends ConsumerWidget {
     await ref.read(authRepositoryProvider).signOut();
     if (context.mounted) context.go('/auth');
   }
+}
+
+class _EditNameDialog extends StatefulWidget {
+  const _EditNameDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_EditNameDialog> createState() => _EditNameDialogState();
+}
+
+class _EditNameDialogState extends State<_EditNameDialog> {
+  late final TextEditingController _controller;
+  String? _validationMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    try {
+      Navigator.of(context).pop(DisplayName.normalize(_controller.text));
+    } on FormatException catch (error) {
+      setState(() => _validationMessage = error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: context.appSurface,
+        title: const Text('Adını düzenle'),
+        content: TextField(
+          controller: _controller,
+          autofocus: true,
+          maxLength: 60,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          style: TextStyle(color: context.appOnSurface),
+          cursorColor: Theme.of(context).colorScheme.primary,
+          onSubmitted: (_) => _submit(),
+          onChanged: (_) {
+            if (_validationMessage != null) {
+              setState(() => _validationMessage = null);
+            }
+          },
+          decoration: InputDecoration(
+            labelText: 'Ad soyad',
+            errorText: _validationMessage,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: _submit,
+            child: const Text('Kaydet'),
+          ),
+        ],
+      );
 }
 
 class _ProfileHeader extends StatelessWidget {
@@ -688,11 +738,14 @@ class _ThemeSetting extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: const Color(0xFF8E6B32).withValues(alpha: .18),
+              color: scheme.primary.withValues(alpha: .14),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.dark_mode_outlined,
-                color: Color(0xFFE2A940), size: 20),
+            child: Icon(
+              selected ? Icons.dark_mode_rounded : Icons.wb_sunny_rounded,
+              color: scheme.primary,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -710,11 +763,15 @@ class _ThemeSetting extends StatelessWidget {
               children: [
                 _ThemeChoice(
                   label: 'Açık',
+                  icon: Icons.wb_sunny_outlined,
                   selected: !selected,
                   onTap: () => onChanged(ThemeMode.light),
+                  activeColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
                 ),
                 _ThemeChoice(
                   label: 'Koyu',
+                  icon: Icons.nightlight_round,
                   selected: selected,
                   onTap: () => onChanged(ThemeMode.dark),
                   activeColor: scheme.primary,
@@ -732,6 +789,7 @@ class _ThemeSetting extends StatelessWidget {
 class _ThemeChoice extends StatelessWidget {
   const _ThemeChoice({
     required this.label,
+    required this.icon,
     required this.selected,
     required this.onTap,
     this.activeColor,
@@ -739,6 +797,7 @@ class _ThemeChoice extends StatelessWidget {
   });
 
   final String label;
+  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
   final Color? activeColor;
@@ -757,13 +816,26 @@ class _ThemeChoice extends StatelessWidget {
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Text(label,
-              style: TextStyle(
-                  color: selected
-                      ? (foregroundColor ?? context.appOnSurface)
-                      : context.appOnSurfaceVariant,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: selected
+                    ? (foregroundColor ?? context.appOnSurface)
+                    : context.appOnSurfaceVariant,
+              ),
+              const SizedBox(width: 4),
+              Text(label,
+                  style: TextStyle(
+                      color: selected
+                          ? (foregroundColor ?? context.appOnSurface)
+                          : context.appOnSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700)),
+            ],
+          ),
         ),
       );
 }
