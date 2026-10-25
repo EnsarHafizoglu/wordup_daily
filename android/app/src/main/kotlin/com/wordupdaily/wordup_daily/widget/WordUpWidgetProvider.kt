@@ -73,14 +73,10 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
             val word = item?.optString("word")?.takeIf { it.isNotBlank() } ?: "WordUp Daily"
             val level = item?.optString("level")?.takeIf { it.isNotBlank() } ?: "A1"
             val darkTheme = prefs.getString("widget_theme_mode", "light") == "dark"
-            val levelColor = when (level.uppercase(Locale.ROOT)) {
-                "A1" -> if (darkTheme) Color.rgb(190, 169, 255) else Color.rgb(128, 98, 221)
-                "A2" -> if (darkTheme) Color.rgb(177, 170, 255) else Color.rgb(110, 99, 199)
-                "B1" -> if (darkTheme) Color.rgb(155, 190, 235) else Color.rgb(89, 123, 170)
-                "B2" -> if (darkTheme) Color.rgb(144, 180, 226) else Color.rgb(70, 105, 147)
-                "C1" -> if (darkTheme) Color.rgb(215, 174, 255) else Color.rgb(155, 112, 211)
-                "C2" -> if (darkTheme) Color.rgb(225, 188, 255) else Color.rgb(170, 121, 200)
-                else -> if (darkTheme) Color.rgb(190, 169, 255) else Color.rgb(93, 72, 168)
+            val levelColor = if (darkTheme) {
+                Color.rgb(143, 226, 197)
+            } else {
+                Color.rgb(22, 124, 102)
             }
             val count = prefs.getInt("widget_study_count", 0)
             val goal = prefs.getInt("widget_daily_goal", 10).coerceAtLeast(1)
@@ -185,10 +181,10 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
         }
 
         private fun applyDarkTheme(views: RemoteViews, style: WidgetStyle) {
-            val mainText = Color.rgb(243, 240, 255)
-            val secondaryText = Color.rgb(197, 190, 221)
-            val mutedText = Color.rgb(164, 154, 191)
-            val lavender = Color.rgb(231, 221, 255)
+            val mainText = Color.rgb(240, 244, 245)
+            val secondaryText = Color.rgb(184, 196, 202)
+            val mutedText = Color.rgb(143, 157, 164)
+            val paleMint = Color.rgb(189, 243, 226)
             val mint = Color.rgb(86, 201, 165)
 
             views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.wordup_widget_dark_background)
@@ -201,22 +197,22 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
 
             views.setTextColor(R.id.widget_title, secondaryText)
             views.setTextColor(R.id.widget_word, mainText)
-            views.setTextColor(R.id.widget_meaning, lavender)
+            views.setTextColor(R.id.widget_meaning, paleMint)
             views.setTextColor(R.id.widget_streak, mint)
-            views.setTextColor(R.id.widget_example_label, Color.rgb(167, 139, 250))
-            views.setTextColor(R.id.widget_next, Color.rgb(231, 221, 255))
+            views.setTextColor(R.id.widget_example_label, secondaryText)
+            views.setTextColor(R.id.widget_next, paleMint)
 
             when (style) {
                 WidgetStyle.MINI -> {
                     views.setTextColor(R.id.widget_example_en, mainText)
                     views.setInt(R.id.widget_reveal_button, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
-                    views.setTextColor(R.id.widget_reveal_button, lavender)
+                    views.setTextColor(R.id.widget_reveal_button, paleMint)
                 }
                 WidgetStyle.DAILY -> {
                     views.setTextColor(R.id.widget_example_en, mainText)
                     views.setTextColor(R.id.widget_example_tr, secondaryText)
                     views.setInt(R.id.widget_reveal_button, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
-                    views.setTextColor(R.id.widget_reveal_button, lavender)
+                    views.setTextColor(R.id.widget_reveal_button, paleMint)
                 }
                 WidgetStyle.LARGE -> {
                     views.setTextColor(R.id.widget_date, mutedText)
@@ -226,16 +222,16 @@ open class BaseWordUpWidgetProvider : HomeWidgetProvider() {
                     views.setTextColor(R.id.widget_surprise_prompt, secondaryText)
                     views.setTextColor(R.id.widget_progress_text, secondaryText)
                     views.setInt(R.id.widget_reveal_button, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
-                    views.setTextColor(R.id.widget_reveal_button, lavender)
+                    views.setTextColor(R.id.widget_reveal_button, paleMint)
                 }
                 WidgetStyle.RECALL -> {
                     views.setTextColor(R.id.widget_recall_prompt, secondaryText)
-                    views.setTextColor(R.id.widget_recall_answer, lavender)
+                    views.setTextColor(R.id.widget_recall_answer, paleMint)
                     views.setTextColor(R.id.widget_recall_example, mainText)
                     views.setTextColor(R.id.widget_recall_example_tr, secondaryText)
                     views.setTextColor(R.id.widget_recall_feedback, mutedText)
                     views.setInt(R.id.widget_recall_action_text, "setBackgroundResource", R.drawable.wordup_widget_dark_pill)
-                    views.setTextColor(R.id.widget_recall_action_text, lavender)
+                    views.setTextColor(R.id.widget_recall_action_text, paleMint)
                 }
             }
         }

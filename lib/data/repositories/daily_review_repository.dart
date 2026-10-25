@@ -22,6 +22,18 @@ class DailyStreakSummary {
   final Set<String> studyDateKeys;
 }
 
+class DailyStudyHistoryItem {
+  const DailyStudyHistoryItem({
+    required this.word,
+    required this.isNew,
+    required this.remembered,
+  });
+
+  final VocabularyWord word;
+  final bool isNew;
+  final bool? remembered;
+}
+
 /// Persists the words shown by the real home-screen widget and the learner's
 /// resumable end-of-day recall session on this device.
 class DailyReviewRepository {
@@ -149,6 +161,11 @@ class DailyReviewRepository {
         .where((date) => date.isNotEmpty)
         .followedBy(additionalGoalCompletedDateKeys)
         .toSet();
+    final studyDateKeys = rows
+        .map((row) => row['study_date'] as String? ?? '')
+        .where((date) => date.isNotEmpty)
+        .followedBy(additionalGoalCompletedDateKeys)
+        .toSet();
     final now = at ?? DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final todayKey = dateKey(today);
@@ -166,7 +183,7 @@ class DailyReviewRepository {
         count: 0,
         goalCompletedToday: goalCompletedToday,
         lastStudyDate: latest,
-        studyDateKeys: goalCompletedDateKeys,
+        studyDateKeys: studyDateKeys,
       );
     }
 
@@ -179,8 +196,81 @@ class DailyReviewRepository {
       count: count,
       goalCompletedToday: goalCompletedToday,
       lastStudyDate: latest,
-      studyDateKeys: goalCompletedDateKeys,
+      studyDateKeys: studyDateKeys,
     );
+  }
+
+  Future<Map<String, int>> getStudyDateCounts() async {
+    final database = await _databaseHelper.db;
+    final rows = await database.rawQuery('''
+      SELECT study_date, COUNT(DISTINCT word_id) AS studied_word_count
+      FROM $_eventsTable
+      WHERE ${_userId == null ? '1 = 1' : 'user_id = ?'}
+      GROUP BY study_date
+    ''', _userId == null ? [] : [_userId]);
+    return {
+      for (final row in rows)
+        row['study_date'] as String: row['studied_word_count'] as int? ?? 0,
+    };
+  }
+
+  Future<List<DailyStudyHistoryItem>> getStudyHistoryForDate(
+    DateTime date,
+  ) async {
+    final database = await _databaseHelper.db;
+    final day = dateKey(date);
+    final events = await database.query(
+      _eventsTable,
+      columns: ['word_id', 'is_new'],
+      where: _scopeWhere('study_date'),
+      whereArgs: _scopeArgs(day),
+      orderBy: 'studied_at ASC',
+    );
+    if (events.isEmpty) return const [];
+
+    final ids = events.map((event) => event['word_id'] as String).toList();
+    final words = await getWords(ids);
+    final wordsById = {for (final word in words) word.id: word};
+    final wordsByText = {
+      for (final word in words) word.word.trim().toLowerCase(): word,
+    };
+    final sessionRows = await database.query(
+      _sessionsTable,
+      where: _scopeWhere('quiz_date'),
+      whereArgs: _scopeArgs(day),
+      limit: 1,
+    );
+    final answers = sessionRows.isEmpty
+        ? const <String, bool>{}
+        : Map<String, bool>.from(
+            _decodeSession(sessionRows.first)['answers'] as Map);
+
+    final seenIds = <String>{};
+    final items = <DailyStudyHistoryItem>[];
+    for (final event in events) {
+      final id = event['word_id'] as String;
+      final word = wordsById[id];
+      if (word == null || !seenIds.add(word.id)) continue;
+      items.add(DailyStudyHistoryItem(
+        word: word,
+        isNew: event['is_new'] == 1 || event['is_new'] == true,
+        remembered: answers[word.word.trim().toLowerCase()],
+      ));
+    }
+    // Handle legacy events that point to a renamed catalog ID but have a word
+    // with the same normalized text in the local catalog.
+    for (final event in events) {
+      final id = event['word_id'] as String;
+      if (wordsById.containsKey(id)) continue;
+      final word = wordsByText[id.trim().toLowerCase()];
+      if (word == null || !seenIds.add(word.id)) continue;
+      items.add(DailyStudyHistoryItem(
+        word: word,
+        isNew: event['is_new'] == 1 || event['is_new'] == true,
+        remembered: answers[word.word.trim().toLowerCase()],
+      ));
+    }
+    return items;
   }
 
   Future<DailyStreakSummary> syncWidgetProgress({

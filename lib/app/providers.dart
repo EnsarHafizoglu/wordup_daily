@@ -188,11 +188,19 @@ final dailyFeaturedProvider =
   final dialogues = await ref.watch(dialogueRepositoryProvider).getDialogues(
         maxLevel: level,
       );
-  return DailyFeatured.pick(
+  final featured = DailyFeatured.pick(
     date: DateTime.now(),
     userLevel: level,
     words: words,
     dialogues: dialogues,
+  );
+  final scheduledDialogue = await ref
+      .watch(dialogueRepositoryProvider)
+      .getDailyDialogue(level: level);
+  return DailyFeaturedContent(
+    word: featured.word,
+    fixedPhrase: featured.fixedPhrase,
+    dialogue: scheduledDialogue ?? featured.dialogue,
   );
 });
 

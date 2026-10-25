@@ -120,6 +120,15 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     ref.invalidate(_dialogueDetailProvider(widget.dialogueId));
   }
 
+  Future<void> _completeDialogue(Dialogue dialogue) async {
+    await ref.read(dialogueRepositoryProvider).markCompleted(dialogue.id);
+    ref.invalidate(_dialogueDetailProvider(widget.dialogueId));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Diyalog tamamlandı olarak kaydedildi.')),
+    );
+  }
+
   Future<void> _favoriteLinkedWords(Dialogue dialogue) async {
     final vocab = ref.read(vocabularyRepositoryProvider);
     for (final id in dialogue.linkedWordIds) {
@@ -219,6 +228,9 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                       onSpeakAll: () => _speakAll(dialogue),
                       onFavorite: () => _toggleFavorite(dialogue),
                       onFavoritePhrases: () => _favoriteLinkedWords(dialogue),
+                      onComplete: dialogue.isCompleted
+                          ? null
+                          : () => _completeDialogue(dialogue),
                       onStartQuiz: dialogue.quiz.isEmpty
                           ? null
                           : () => setState(() {
@@ -246,6 +258,7 @@ class _ConversationView extends ConsumerWidget {
     required this.onSpeakAll,
     required this.onFavorite,
     required this.onFavoritePhrases,
+    required this.onComplete,
     required this.onStartQuiz,
   });
 
@@ -256,6 +269,7 @@ class _ConversationView extends ConsumerWidget {
   final VoidCallback onSpeakAll;
   final VoidCallback onFavorite;
   final VoidCallback onFavoritePhrases;
+  final VoidCallback? onComplete;
   final VoidCallback? onStartQuiz;
 
   @override
@@ -417,6 +431,12 @@ class _ConversationView extends ConsumerWidget {
         ),
         _LinkedWords(ids: dialogue.linkedWordIds),
         const SizedBox(height: 12),
+        if (onComplete != null)
+          FilledButton.icon(
+            onPressed: onComplete,
+            icon: const Icon(Icons.check_circle_outline_rounded),
+            label: const Text('Diyaloğu tamamlandı olarak işaretle'),
+          ),
         if (onStartQuiz != null)
           FilledButton.icon(
             onPressed: onStartQuiz,

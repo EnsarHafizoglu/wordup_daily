@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/daily_featured.dart';
+import '../../data/repositories/daily_review_repository.dart';
 import '../../data/models/vocabulary_word.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -123,6 +124,10 @@ class HomeScreen extends ConsumerWidget {
                     child: _WeeklyStreakStrip(
                       streakCount: streak?.count ?? 0,
                       completedDays: streak?.studyDateKeys ?? const {},
+                      onOpenHistory: () => context.push('/history'),
+                      onSelectDate: (date) => context.push(
+                        '/history?date=${DailyReviewRepository.dateKey(date)}',
+                      ),
                     ),
                   ),
                 ),
@@ -162,10 +167,14 @@ class _WeeklyStreakStrip extends StatelessWidget {
   const _WeeklyStreakStrip({
     required this.streakCount,
     required this.completedDays,
+    required this.onOpenHistory,
+    required this.onSelectDate,
   });
 
   final int streakCount;
   final Set<String> completedDays;
+  final VoidCallback onOpenHistory;
+  final ValueChanged<DateTime> onSelectDate;
 
   @override
   Widget build(BuildContext context) {
@@ -174,74 +183,103 @@ class _WeeklyStreakStrip extends StatelessWidget {
         DateTime(today.year, today.month, today.day - today.weekday + 1);
     const days = ['P', 'S', 'Ç', 'P', 'C', 'C', 'P'];
     final accent = _accent(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: context.appSurface,
+    return Material(
+      color: context.appSurface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onOpenHistory,
         borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.local_fire_department_rounded, color: accent, size: 17),
-          const SizedBox(width: 5),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
             children: [
-              Text('SERİ',
-                  style: TextStyle(
-                      color: context.appOnSurfaceMuted,
-                      fontSize: 8,
-                      fontWeight: FontWeight.w800)),
-              Text('$streakCount gün',
-                  style: TextStyle(
-                      color: context.appOnSurface,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800)),
+              Icon(Icons.local_fire_department_rounded,
+                  color: accent, size: 17),
+              const SizedBox(width: 5),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('SERİ',
+                      style: TextStyle(
+                          color: context.appOnSurfaceMuted,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w800)),
+                  Text('$streakCount gün',
+                      style: TextStyle(
+                          color: context.appOnSurface,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800)),
+                ],
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: List.generate(
+                    7,
+                    (index) {
+                      final date = monday.add(Duration(days: index));
+                      final key = DailyReviewRepository.dateKey(date);
+                      final isToday = date.year == today.year &&
+                          date.month == today.month &&
+                          date.day == today.day;
+                      final done = completedDays.contains(key);
+                      return Semantics(
+                        button: true,
+                        label:
+                            '${date.day}.${date.month}. tarihinde çalışmaları gör',
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => onSelectDate(date),
+                          child: SizedBox(
+                            width: 30,
+                            height: 34,
+                            child: Center(
+                              child: Container(
+                                width: 25,
+                                height: 25,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: done ? accent : Colors.transparent,
+                                  border: Border.all(
+                                    color: isToday || done
+                                        ? accent
+                                        : context.appOutline,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: done
+                                    ? Icon(
+                                        Icons.check_rounded,
+                                        color: Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? const Color(0xFF10251F)
+                                            : Colors.white,
+                                        size: 15,
+                                      )
+                                    : Text(
+                                        days[index],
+                                        style: TextStyle(
+                                          color: isToday
+                                              ? accent
+                                              : context.appOnSurfaceVariant,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: List.generate(7, (index) {
-                final date = monday.add(Duration(days: index));
-                final key = '${date.year.toString().padLeft(4, '0')}-'
-                    '${date.month.toString().padLeft(2, '0')}-'
-                    '${date.day.toString().padLeft(2, '0')}';
-                final isToday = date.year == today.year &&
-                    date.month == today.month &&
-                    date.day == today.day;
-                final done = completedDays.contains(key);
-                return Container(
-                  width: 25,
-                  height: 25,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: done ? accent : Colors.transparent,
-                    border: Border.all(
-                      color: isToday || done ? accent : context.appOutline,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: done
-                      ? Icon(Icons.check_rounded,
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? const Color(0xFF10251F)
-                              : Colors.white,
-                          size: 15)
-                      : Text(days[index],
-                          style: TextStyle(
-                              color: isToday
-                                  ? accent
-                                  : context.appOnSurfaceVariant,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700)),
-                );
-              }),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

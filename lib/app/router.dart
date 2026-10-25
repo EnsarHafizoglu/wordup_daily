@@ -10,6 +10,7 @@ import '../features/learning/learning_screen.dart';
 import '../features/learning/evening_test_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
+import '../features/history/study_history_screen.dart';
 import '../features/dialogues/dialogue_detail_screen.dart';
 import '../data/models/learning_content_type.dart';
 import '../features/onboarding/level_selection_screen.dart';
@@ -264,6 +265,30 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'home',
             pageBuilder: (context, state) =>
                 _shortTransitionPage(state: state, child: const HomeScreen()),
+          ),
+          GoRoute(
+            path: '/history',
+            name: 'study-history',
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: StudyHistoryScreen(
+                initialDate: DateTime.tryParse(
+                  state.uri.queryParameters['date'] ?? '',
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/history/day',
+            name: 'study-history-day',
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: StudyHistoryDayScreen(
+                date: DateTime.tryParse(
+                        state.uri.queryParameters['date'] ?? '') ??
+                    DateTime.now(),
+              ),
+            ),
           ),
           GoRoute(
             path: '/words',

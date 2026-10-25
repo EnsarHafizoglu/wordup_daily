@@ -20,7 +20,9 @@ class VocabularyRepository {
   final DatabaseHelper _databaseHelper;
   final SupabaseClient? _client;
   final Map<String, Future<List<Map<String, dynamic>>>> _remoteWordRows = {};
+  Future<List<Map<String, dynamic>>>? _remotePhraseRows;
   bool _localCatalogSynced = false;
+  bool _localPhraseCatalogSynced = false;
 
   VocabularyRepository(this._databaseHelper, [this._client]);
 
@@ -30,7 +32,9 @@ class VocabularyRepository {
   /// learning session and widget catalog refresh.
   void refreshRemoteCatalog() {
     _remoteWordRows.clear();
+    _remotePhraseRows = null;
     _localCatalogSynced = false;
+    _localPhraseCatalogSynced = false;
   }
 
   Future<void> _initializeCatalog() async {
@@ -122,6 +126,31 @@ class VocabularyRepository {
           _localCatalogSynced = true;
         }
 
+        // Fixed phrases live in public.phrases. Keep them separate from the
+        // general words catalog, then adapt them to the shared study model.
+        var phraseWords = <VocabularyWord>[];
+        if ((contentType == null ||
+                contentType == LearningContentType.collocation) &&
+            (categoryId == null || categoryId == 'collocations')) {
+          try {
+            final phraseRows = await _fetchRemotePhraseRows();
+            phraseWords = phraseRows
+                .map(_fromRemotePhrase)
+                .where((word) =>
+                    (level == null || word.level == level) &&
+                    (maxLevel == null ||
+                        isLevelAtOrBelow(word.level, maxLevel)))
+                .toList();
+            if (!_localPhraseCatalogSynced) {
+              await _writeRemoteWordsToLocal(phraseWords);
+              _localPhraseCatalogSynced = true;
+            }
+          } catch (_) {
+            // Phrase content is optional while offline or before its table is
+            // available; the existing local catalog remains usable.
+          }
+        }
+
         final userId = _client.auth.currentUser?.id;
         final favoriteIds = <String>{};
         final progressRows = <Map<String, dynamic>>[];
@@ -174,6 +203,25 @@ class VocabularyRepository {
           );
         }
         final normalizedSearch = normalizeSearchText(search.trim());
+        final phraseTexts = {
+          for (final word in phraseWords) word.word.trim().toLowerCase(),
+        };
+        phraseWords = phraseWords
+            .where((word) => _matchesFilters(
+                  word,
+                  search: normalizedSearch,
+                  contentType: contentType,
+                  maxLevel: maxLevel,
+                  unseenOnly: unseenOnly,
+                  dueOnly: dueOnly,
+                  favoritesOnly: favoritesOnly,
+                  seenIds: seenIds,
+                  dueIds: dueIds,
+                  localProgress: localProgress,
+                  userId: userId,
+                  now: now,
+                ))
+            .toList();
         final remoteWords = rows
             .map((row) => _withExtras(_fromRemote(
                   row,
@@ -206,10 +254,14 @@ class VocabularyRepository {
           dueOnly: dueOnly,
         );
         final remoteKeys = {
+          ...phraseTexts,
           for (final word in remoteWords) word.word.trim().toLowerCase(),
         };
         return [
-          ...remoteWords,
+          ...phraseWords,
+          ...remoteWords.where(
+            (word) => !phraseTexts.contains(word.word.trim().toLowerCase()),
+          ),
           ...localOnly.where(
             (word) => !remoteKeys.contains(word.word.trim().toLowerCase()),
           ),
@@ -253,7 +305,7 @@ class VocabularyRepository {
       whereArgs.add(categoryId);
     } else if (typeCategory != null) {
       if (contentType == LearningContentType.collocation) {
-        where.add("w.category_id IN ('collocations', 'phrasal_verbs')");
+        where.add("w.category_id = 'collocations'");
       } else {
         where.add('w.category_id = ?');
         whereArgs.add(typeCategory);
@@ -393,6 +445,31 @@ class VocabularyRepository {
       _remoteWordRows.remove(key);
       rethrow;
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchRemotePhraseRows() {
+    final existing = _remotePhraseRows;
+    if (existing != null) return existing;
+    final request = () async {
+      final rows = <Map<String, dynamic>>[];
+      const pageSize = 500;
+      for (var offset = 0;; offset += pageSize) {
+        final page = await _client!
+            .from('phrases')
+            .select('id, phrase_en, meaning_tr, category, level, is_active')
+            .eq('is_active', true)
+            .order('phrase_en')
+            .range(offset, offset + pageSize - 1);
+        rows.addAll((page as List).cast<Map<String, dynamic>>());
+        if (page.length < pageSize) break;
+      }
+      return rows;
+    }();
+    _remotePhraseRows = request;
+    return request.catchError((Object error) {
+      _remotePhraseRows = null;
+      throw error;
+    });
   }
 
   Future<List<VocabularyWord>> getWordsForGroup(
@@ -566,9 +643,7 @@ class VocabularyRepository {
   }) {
     if (contentType != null &&
         contentType != LearningContentType.dialogue &&
-        word.contentType != contentType &&
-        !(contentType == LearningContentType.collocation &&
-            word.contentType == LearningContentType.phrasalVerb)) {
+        word.contentType != contentType) {
       return false;
     }
     if (maxLevel != null && !isLevelAtOrBelow(word.level, maxLevel)) {
@@ -730,6 +805,18 @@ class VocabularyRepository {
   Future<VocabularyWord?> getWord(String id) async {
     if (_client != null) {
       try {
+        Map<String, dynamic>? phrase;
+        try {
+          phrase = await _client
+              .from('phrases')
+              .select('id, phrase_en, meaning_tr, category, level, is_active')
+              .eq('id', id)
+              .eq('is_active', true)
+              .maybeSingle();
+        } catch (_) {
+          // The phrase table can be unavailable while regular words are not.
+        }
+        if (phrase != null) return _fromRemotePhrase(phrase);
         var row = await _client
             .from('words')
             .select('*, categories(name)')
@@ -867,6 +954,27 @@ class VocabularyRepository {
           .toList(),
       grammarNote: row['grammar_note'] as String?,
       usageNote: row['usage_note'] as String?,
+    );
+  }
+
+  VocabularyWord _fromRemotePhrase(Map<String, dynamic> row) {
+    final now = DateTime.now().toUtc();
+    return VocabularyWord(
+      id: row['id'].toString(),
+      word: row['phrase_en'] as String,
+      meaningTr: row['meaning_tr'] as String,
+      exampleEn: '',
+      exampleTr: '',
+      pronunciation: null,
+      partOfSpeech: 'kalıplaşmış cümle',
+      categoryId: 'collocations',
+      categoryName: 'Kelime Grupları',
+      level: row['level'] as String? ?? 'A1',
+      isFavorite: false,
+      createdAt: DateTime.tryParse(row['created_at'] as String? ?? '') ?? now,
+      updatedAt: DateTime.tryParse(row['updated_at'] as String? ?? '') ?? now,
+      contentType: LearningContentType.collocation,
+      usageNote: row['category'] as String?,
     );
   }
 }

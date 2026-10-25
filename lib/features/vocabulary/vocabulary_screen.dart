@@ -398,8 +398,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                               PopupMenuItem(
                                   value: 'idiom', child: Text('Deyimler')),
                               PopupMenuItem(
-                                  value: 'dialogue',
-                                  child: Text('Diyaloglarım')),
+                                  value: 'dialogue', child: Text('Diyaloglar')),
                             ],
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -529,7 +528,7 @@ class _GroupTabs extends StatelessWidget {
               selected: selectedGroup == 'review',
               onSelected: onSelected),
           _GroupTab(
-              label: 'Arşivim',
+              label: 'Öğrendiklerin',
               value: 'learned',
               selected: group == 'learned',
               onSelected: onSelected),

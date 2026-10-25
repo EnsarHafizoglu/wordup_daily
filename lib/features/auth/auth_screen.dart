@@ -25,11 +25,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final _nameController = TextEditingController();
 
   bool _isLogin = true;
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   String? _errorMessage;
   String? _successMessage;
   int _registrationStep = 0;
@@ -76,6 +78,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _nameController.dispose();
     super.dispose();
   }
@@ -556,8 +559,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                 ),
               ),
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _submit(),
+              textInputAction:
+                  _isLogin ? TextInputAction.done : TextInputAction.next,
+              onFieldSubmitted: (_) {
+                if (_isLogin) {
+                  _submit();
+                } else {
+                  FocusScope.of(context).nextFocus();
+                }
+              },
               validator: (v) {
                 if (v == null || v.isEmpty) return 'Şifre gerekli';
                 if (!_isLogin && v.length < 6) {
@@ -566,6 +576,42 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 return null;
               },
             ),
+
+            if (!_isLogin) ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _confirmPasswordController,
+                obscureText: _obscureConfirmPassword,
+                style:
+                    TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                decoration: InputDecoration(
+                  labelText: 'Şifreyi tekrar gir',
+                  prefixIcon: Icon(Icons.lock_reset_rounded,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  suffixIcon: IconButton(
+                    onPressed: () => setState(() =>
+                        _obscureConfirmPassword = !_obscureConfirmPassword),
+                    icon: Icon(
+                      _obscureConfirmPassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Şifreni tekrar gir';
+                  }
+                  if (value != _passwordController.text) {
+                    return 'Şifreler eşleşmiyor';
+                  }
+                  return null;
+                },
+              ),
+            ],
 
             // Hata mesajı
             if (_errorMessage != null) ...[
@@ -846,6 +892,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             setState(() {
               _isLogin = !_isLogin;
               _registrationStep = 0;
+              _confirmPasswordController.clear();
               _errorMessage = null;
               _successMessage = null;
               _formKey.currentState?.reset();
