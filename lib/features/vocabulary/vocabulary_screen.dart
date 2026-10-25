@@ -81,10 +81,12 @@ final _libraryProvider = FutureProvider.autoDispose
   final profileLevel = ref.watch(userProfileProvider).valueOrNull?.level;
   final maxLevel = filter.level ?? profileLevel;
   final isArchive = filter.group == 'learned';
-  final contentType =
-      filter.contentType ?? (isArchive ? null : LearningContentType.vocabulary);
-  final showDialogues = contentType == LearningContentType.dialogue ||
-      (isArchive && contentType == null);
+  // “Öğrendiklerin” is the vocabulary archive; other learning content types
+  // (dialogues and idioms) have their own sections.
+  final contentType = isArchive
+      ? LearningContentType.vocabulary
+      : filter.contentType ?? LearningContentType.vocabulary;
+  final showDialogues = contentType == LearningContentType.dialogue;
   final dialogues = showDialogues
       ? await ref.watch(dialogueRepositoryProvider).getDialogues(
             search: filter.search,
@@ -111,12 +113,7 @@ final _libraryProvider = FutureProvider.autoDispose
   if (filter.favoritesOnly) {
     words = words.where((w) => w.isFavorite).toList();
   }
-  return _LibraryData(
-    words: words,
-    dialogues: isArchive && contentType == null
-        ? dialogues.where((dialogue) => dialogue.isCompleted).toList()
-        : const [],
-  );
+  return _LibraryData(words: words, dialogues: const []);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -377,43 +374,6 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: .7)),
                         ),
-                        if (filter.group == 'learned')
-                          PopupMenuButton<String>(
-                            padding: EdgeInsets.zero,
-                            onSelected: (value) => ref
-                                .read(_vocabFilterProvider(_key).notifier)
-                                .update((state) => state.copyWith(
-                                    contentType: () => value == 'all'
-                                        ? null
-                                        : LearningContentTypeX.fromFilterId(
-                                            value))),
-                            itemBuilder: (context) => const [
-                              PopupMenuItem(value: 'all', child: Text('Tümü')),
-                              PopupMenuItem(
-                                  value: 'vocabulary',
-                                  child: Text('Kelimeler')),
-                              PopupMenuItem(
-                                  value: 'collocation',
-                                  child: Text('Kalıplaşmış cümleler')),
-                              PopupMenuItem(
-                                  value: 'idiom', child: Text('Deyimler')),
-                              PopupMenuItem(
-                                  value: 'dialogue', child: Text('Diyaloglar')),
-                            ],
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('Tür: ${_typeLabel(filter.contentType)}',
-                                    style: TextStyle(
-                                        color: context.appOnSurfaceVariant,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600)),
-                                Icon(Icons.expand_more_rounded,
-                                    size: 17,
-                                    color: context.appOnSurfaceVariant),
-                              ],
-                            ),
-                          ),
                       ],
                     ),
                   ),
@@ -466,16 +426,6 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
       ),
     );
   }
-
-  String _typeLabel(LearningContentType? type) => switch (type) {
-        null => 'Tümü',
-        LearningContentType.vocabulary => 'Kelime',
-        LearningContentType.phrasalVerb ||
-        LearningContentType.collocation =>
-          'Kalıplaşmış cümle',
-        LearningContentType.idiom => 'Deyim',
-        LearningContentType.dialogue => 'Diyalog',
-      };
 
   void _selectGroup(String group) {
     ref
@@ -764,9 +714,8 @@ class _WordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final typeLabel = switch (word.contentType) {
-      LearningContentType.phrasalVerb ||
-      LearningContentType.collocation =>
-        'Kalıplaşmış',
+      LearningContentType.phrasalVerb => 'Phrasal verb',
+      LearningContentType.collocation => '',
       LearningContentType.vocabulary => 'Kelime',
       LearningContentType.idiom => 'Deyim',
       LearningContentType.dialogue => 'Diyalog',

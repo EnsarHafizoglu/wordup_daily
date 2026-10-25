@@ -12,6 +12,7 @@ import '../features/profile/profile_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
 import '../features/history/study_history_screen.dart';
 import '../features/dialogues/dialogue_detail_screen.dart';
+import '../features/dialogues/dialogue_world_screen.dart';
 import '../data/models/learning_content_type.dart';
 import '../features/onboarding/level_selection_screen.dart';
 import '../features/onboarding/widget_setup_screen.dart';
@@ -304,6 +305,24 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/dialogues',
+            name: 'dialogue-world',
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: const DialogueWorldScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/dialogues/place/:placeId',
+            name: 'dialogue-place',
+            pageBuilder: (context, state) => _shortTransitionPage(
+              state: state,
+              child: DialoguePlaceScreen(
+                placeId: state.pathParameters['placeId'] ?? '',
+              ),
+            ),
+          ),
+          GoRoute(
             path: '/dialogues/:id',
             name: 'dialogue-detail',
             pageBuilder: (context, state) => _shortTransitionPage(
@@ -416,14 +435,32 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: widget.child,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: context.appOutline, width: 1)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: _onDestinationSelected,
-          destinations: _destinations,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: context.appOutline.withValues(alpha: .7)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                    alpha: Theme.of(context).brightness == Brightness.dark
+                        ? .22
+                        : .07),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: NavigationBar(
+            height: 68,
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: _onDestinationSelected,
+            destinations: _destinations,
+          ),
         ),
       ),
     );

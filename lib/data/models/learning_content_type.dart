@@ -17,17 +17,17 @@ extension LearningContentTypeX on LearningContentType {
 
   String get label => switch (this) {
         LearningContentType.vocabulary => 'Kelimeler',
-        LearningContentType.phrasalVerb => 'Kalıplaşmış Cümleler',
+        LearningContentType.phrasalVerb => 'Phrasal Verbs',
         LearningContentType.idiom => 'Deyimler',
-        LearningContentType.collocation => 'Kalıplaşmış Cümleler',
+        LearningContentType.collocation => 'Kelime Grubu',
         LearningContentType.dialogue => 'Diyaloglar',
       };
 
   String get shortLabel => switch (this) {
         LearningContentType.vocabulary => 'Kelime',
-        LearningContentType.phrasalVerb => 'Kalıplaşmış',
+        LearningContentType.phrasalVerb => 'Phrasal Verb',
         LearningContentType.idiom => 'Deyim',
-        LearningContentType.collocation => 'Kalıplaşmış',
+        LearningContentType.collocation => 'Kelime Grubu',
         LearningContentType.dialogue => 'Diyalog',
       };
 

@@ -199,7 +199,6 @@ final dailyFeaturedProvider =
       .getDailyDialogue(level: level);
   return DailyFeaturedContent(
     word: featured.word,
-    fixedPhrase: featured.fixedPhrase,
     dialogue: scheduledDialogue ?? featured.dialogue,
   );
 });

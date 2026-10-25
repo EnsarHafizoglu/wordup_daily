@@ -52,7 +52,7 @@
       "title_tr": "Restoranda sipariş verme",
       "scenario": "Bir restoranda garsonla sipariş verirsin.",
       "level": "A2",
-      "linked_word_ids": ["a2_delicious", "col_still_or_sparkling"],
+      "linked_word_ids": ["a2_delicious"],
       "lines": [
         {"speaker": "Waiter", "text_en": "Hi, are you ready to order?", "text_tr": "Merhaba, sipariş vermeye hazır mısınız?"},
         {"speaker": "You", "text_en": "Yes. I’d like the chicken, please.", "text_tr": "Evet. Tavuk istiyorum, lütfen."},
@@ -147,7 +147,7 @@
       "title_tr": "İş görüşmesi",
       "scenario": "Kısa bir iş görüşmesinin başlangıcı.",
       "level": "B1",
-      "linked_word_ids": ["a2_interview", "b1_opportunity", "col_make_a_decision"],
+      "linked_word_ids": ["a2_interview", "b1_opportunity"],
       "lines": [
         {"speaker": "Interviewer", "text_en": "Thanks for coming in today. Tell me about yourself.", "text_tr": "Bugün geldiğiniz için teşekkürler. Kendinizden bahseder misiniz?"},
         {"speaker": "You", "text_en": "I have three years of experience in customer service.", "text_tr": "Müşteri hizmetlerinde üç yıllık deneyimim var."},
@@ -235,7 +235,7 @@
       "title_tr": "Dikkatli geri bildirim",
       "scenario": "Bir meslektaşına raporu hakkında nazik ama net yorum yapıyorsun.",
       "level": "C1",
-      "linked_word_ids": ["c1_articulate", "col_raise_awareness"],
+      "linked_word_ids": ["c1_articulate"],
       "lines": [
         {"speaker": "You", "text_en": "The report is compelling, but a few claims feel a bit ambiguous.", "text_tr": "Rapor ikna edici, ama birkaç iddia biraz muğlak duruyor."},
         {"speaker": "Colleague", "text_en": "Which parts should I scrutinize?", "text_tr": "Hangi kısımları titizlikle incelemeliyim?"},
@@ -249,6 +249,72 @@
           "correct_index": 1,
           "explanation": "articulate = açık seçik ifade etmek."
         }
+      ]
+    },
+    {
+      "id": "dlg_taxi_pickup",
+      "title_en": "Getting a Taxi",
+      "title_tr": "Taksi çağırma",
+      "scenario": "Bir taksiye binip gideceğin yeri şoföre söylüyorsun.",
+      "level": "A1",
+      "lines": [
+        {"speaker": "Driver", "text_en": "Hi. Where are you heading?", "text_tr": "Merhaba. Nereye gidiyorsunuz?"},
+        {"speaker": "You", "text_en": "Could you take me to the city center, please?", "text_tr": "Beni şehir merkezine götürebilir misiniz, lütfen?"},
+        {"speaker": "Driver", "text_en": "Of course. Do you have a preferred route?", "text_tr": "Elbette. Tercih ettiğiniz bir rota var mı?"},
+        {"speaker": "You", "text_en": "The quickest route is fine, thanks.", "text_tr": "En hızlı rota uygun, teşekkürler."}
+      ],
+      "quiz": [
+        {"prompt": "“Where are you heading?” ne demektir?", "options": ["Nereden geliyorsunuz?", "Nereye gidiyorsunuz?", "Ne zaman dönüyorsunuz?", "Kimi bekliyorsunuz?"], "correct_index": 1, "explanation": "“Where are you heading?” gidilecek yeri sorar."}
+      ]
+    },
+    {
+      "id": "dlg_taxi_dropoff",
+      "title_en": "Getting Out of a Taxi",
+      "title_tr": "Taksiden inme ve ödeme",
+      "scenario": "Taksiden ineceğin noktayı tarif edip ücretini ödüyorsun.",
+      "level": "A2",
+      "lines": [
+        {"speaker": "You", "text_en": "Could you drop me off by the main entrance?", "text_tr": "Beni ana girişin yanında indirebilir misiniz?"},
+        {"speaker": "Driver", "text_en": "Sure. Here we are. That’ll be twelve pounds.", "text_tr": "Tabii. Geldik. On iki pound tutuyor."},
+        {"speaker": "You", "text_en": "Can I pay by card?", "text_tr": "Kartla ödeyebilir miyim?"},
+        {"speaker": "Driver", "text_en": "Absolutely. Thanks for the ride.", "text_tr": "Elbette. Yolculuk için teşekkürler."}
+      ],
+      "quiz": [
+        {"prompt": "“Drop me off” burada ne anlama gelir?", "options": ["Beni al", "Beni indir", "Beni ara", "Beni bekle"], "correct_index": 1, "explanation": "“Drop someone off” birini istediği noktada indirmektir."}
+      ]
+    },
+    {
+      "id": "dlg_hospital_checkin",
+      "title_en": "Checking In at a Clinic",
+      "title_tr": "Hastane kaydı",
+      "scenario": "Hastane danışmasında randevunu doğrulayıp kayıt yaptırıyorsun.",
+      "level": "A2",
+      "lines": [
+        {"speaker": "Receptionist", "text_en": "Good morning. Do you have an appointment?", "text_tr": "Günaydın. Randevunuz var mı?"},
+        {"speaker": "You", "text_en": "Yes, I have an appointment with Dr. Lee at ten.", "text_tr": "Evet, saat onda Dr. Lee ile randevum var."},
+        {"speaker": "Receptionist", "text_en": "Could I see your ID, please?", "text_tr": "Kimliğinizi görebilir miyim, lütfen?"},
+        {"speaker": "You", "text_en": "Here you are. Where should I wait?", "text_tr": "Buyurun. Nerede beklemeliyim?"},
+        {"speaker": "Receptionist", "text_en": "Please take a seat in the waiting area.", "text_tr": "Lütfen bekleme alanında oturun."}
+      ],
+      "quiz": [
+        {"prompt": "Resepsiyonist kimliğini neden istiyor?", "options": ["Randevuyu doğrulamak için", "Yol tarif etmek için", "Ücret almak için", "İlaç yazmak için"], "correct_index": 0, "explanation": "Kimlik, hastane kaydını ve randevuyu doğrulamaya yardımcı olur."}
+      ]
+    },
+    {
+      "id": "dlg_hospital_doctor",
+      "title_en": "Explaining Your Symptoms",
+      "title_tr": "Doktora şikâyetini anlatma",
+      "scenario": "Doktora nasıl hissettiğini ve şikâyetinin ne zamandır sürdüğünü anlatıyorsun.",
+      "level": "A2",
+      "lines": [
+        {"speaker": "Doctor", "text_en": "What seems to be the problem?", "text_tr": "Şikâyetiniz nedir?"},
+        {"speaker": "You", "text_en": "I have a sore throat and a headache.", "text_tr": "Boğazım ağrıyor ve başım ağrıyor."},
+        {"speaker": "Doctor", "text_en": "How long have you felt this way?", "text_tr": "Ne zamandır böyle hissediyorsunuz?"},
+        {"speaker": "You", "text_en": "Since yesterday. I also have a slight fever.", "text_tr": "Dünden beri. Hafif ateşim de var."},
+        {"speaker": "Doctor", "text_en": "I see. Let me check your temperature.", "text_tr": "Anladım. Ateşinizi ölçeyim."}
+      ],
+      "quiz": [
+        {"prompt": "“How long have you felt this way?” ne soruyor?", "options": ["Nerede oturuyorsun?", "Ne zamandır böyle hissediyorsun?", "Hangi ilacı aldın?", "Doktoru tanıyor musun?"], "correct_index": 1, "explanation": "Bu soru şikâyetin ne kadar süredir devam ettiğini sorar."}
       ]
     }
   ]

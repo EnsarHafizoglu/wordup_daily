@@ -6,7 +6,6 @@ import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/daily_featured.dart';
 import '../../data/repositories/daily_review_repository.dart';
-import '../../data/models/vocabulary_word.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -28,9 +27,6 @@ class HomeScreen extends ConsumerWidget {
     final name = profile?.firstName.trim() ?? '';
     final userLevel = profile?.level ?? 'A1';
     final accent = _accent(context);
-    final hasSession =
-        ref.watch(unfinishedStudySessionProvider).valueOrNull != null;
-
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
@@ -48,20 +44,39 @@ class HomeScreen extends ConsumerWidget {
                         Row(
                           children: [
                             Container(
-                              width: 28,
-                              height: 28,
+                              width: 34,
+                              height: 34,
                               decoration: BoxDecoration(
-                                color: accent,
-                                borderRadius: BorderRadius.circular(9),
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFF718A7D),
+                                    AppTheme.primaryDark,
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppTheme.primary
+                                        .withValues(alpha: .12),
+                                    blurRadius: 9,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
                               ),
+                              child: const Icon(Icons.menu_book_rounded,
+                                  color: Colors.white, size: 19),
                             ),
-                            const SizedBox(width: 9),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text('WordUp Daily',
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w900)),
+                                      ?.copyWith(
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: -.3)),
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -109,12 +124,10 @@ class HomeScreen extends ConsumerWidget {
                     child: _GoalHero(
                       studied: studied,
                       goal: goal,
-                      accent: accent,
-                      buttonLabel: hasSession
-                          ? 'Kaldığın yerden devam et'
-                          : 'Çalışmaya Başla',
-                      onStart: () => context
-                          .go(hasSession ? '/learn?resume=true' : '/learn'),
+                      hasDialogueTask: featured?.dialogue != null,
+                      dialogueCompleted:
+                          featured?.dialogue?.isCompleted ?? false,
+                      onStart: () => context.go('/learn'),
                     ),
                   ),
                 ),
@@ -183,9 +196,15 @@ class _WeeklyStreakStrip extends StatelessWidget {
         DateTime(today.year, today.month, today.day - today.weekday + 1);
     const days = ['P', 'S', 'Ç', 'P', 'C', 'C', 'P'];
     final accent = _accent(context);
+    const streakAccent = Color(0xFFE9924B);
+    final todayCompleted = completedDays.contains(
+      DailyReviewRepository.dateKey(today),
+    );
     return Material(
       color: context.appSurface,
       borderRadius: BorderRadius.circular(18),
+      elevation: 1.5,
+      shadowColor: streakAccent.withValues(alpha: .14),
       child: InkWell(
         onTap: onOpenHistory,
         borderRadius: BorderRadius.circular(18),
@@ -193,30 +212,65 @@ class _WeeklyStreakStrip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             children: [
-              Icon(Icons.local_fire_department_rounded,
-                  color: accent, size: 17),
-              const SizedBox(width: 5),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFFFB45C), Color(0xFFE8753D)],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: streakAccent.withValues(alpha: .28),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.local_fire_department_rounded,
+                    color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('SERİ',
+                  Text('GÜN SERİSİ',
                       style: TextStyle(
                           color: context.appOnSurfaceMuted,
                           fontSize: 8,
-                          fontWeight: FontWeight.w800)),
+                          letterSpacing: .35,
+                          fontWeight: FontWeight.w900)),
                   Text('$streakCount gün',
                       style: TextStyle(
                           color: context.appOnSurface,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800)),
+                          fontSize: 15,
+                          height: 1.1,
+                          fontWeight: FontWeight.w900)),
+                  Text(
+                    todayCompleted
+                        ? 'Bugün tamamlandı'
+                        : streakCount > 0
+                            ? 'Serini koru'
+                            : 'İlk gününü başlat',
+                    style: TextStyle(
+                        color: todayCompleted ? accent : streakAccent,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w800),
+                  ),
                 ],
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: List.generate(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: List.generate(
                     7,
                     (index) {
                       final date = monday.add(Duration(days: index));
@@ -233,18 +287,20 @@ class _WeeklyStreakStrip extends StatelessWidget {
                           customBorder: const CircleBorder(),
                           onTap: () => onSelectDate(date),
                           child: SizedBox(
-                            width: 30,
-                            height: 34,
+                            width: 24,
+                            height: 28,
                             child: Center(
                               child: Container(
-                                width: 25,
-                                height: 25,
+                                width: 22,
+                                height: 22,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: done ? accent : Colors.transparent,
+                                  color: done
+                                      ? streakAccent
+                                      : Colors.transparent,
                                   border: Border.all(
                                     color: isToday || done
-                                        ? accent
+                                        ? streakAccent
                                         : context.appOutline,
                                   ),
                                 ),
@@ -254,7 +310,7 @@ class _WeeklyStreakStrip extends StatelessWidget {
                                         Icons.check_rounded,
                                         color: Theme.of(context).brightness ==
                                                 Brightness.dark
-                                            ? const Color(0xFF10251F)
+                                            ? const Color(0xFF1C2923)
                                             : Colors.white,
                                         size: 15,
                                       )
@@ -262,7 +318,7 @@ class _WeeklyStreakStrip extends StatelessWidget {
                                         days[index],
                                         style: TextStyle(
                                           color: isToday
-                                              ? accent
+                                              ? streakAccent
                                               : context.appOnSurfaceVariant,
                                           fontSize: 9,
                                           fontWeight: FontWeight.w700,
@@ -274,7 +330,20 @@ class _WeeklyStreakStrip extends StatelessWidget {
                         ),
                       );
                     },
-                  ),
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Container(
+                      width: 22,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: context.appBackground,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.keyboard_arrow_down_rounded,
+                          size: 17, color: context.appOnSurfaceMuted),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -289,15 +358,15 @@ class _GoalHero extends StatelessWidget {
   const _GoalHero({
     required this.studied,
     required this.goal,
-    required this.accent,
-    required this.buttonLabel,
+    required this.hasDialogueTask,
+    required this.dialogueCompleted,
     required this.onStart,
   });
 
   final int studied;
   final int goal;
-  final Color accent;
-  final String buttonLabel;
+  final bool hasDialogueTask;
+  final bool dialogueCompleted;
   final VoidCallback onStart;
 
   @override
@@ -305,79 +374,153 @@ class _GoalHero extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final progress =
         goal <= 0 ? 0.0 : (studied / goal).clamp(0.0, 1.0).toDouble();
+    final goalComplete = studied >= goal;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF202B32) : context.appSurface,
-        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? const [Color(0xFF27664D), Color(0xFF194A38)]
+              : const [Color(0xFF34845F), Color(0xFF246348)],
+        ),
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+              color: const Color(0xFF1D754F).withValues(alpha: isDark ? .22 : .2),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text('$studied',
+              Icon(Icons.flag_outlined,
+                  color: Colors.white.withValues(alpha: .88), size: 16),
+              const SizedBox(width: 7),
+              Text(goalComplete ? 'HEDEF TAMAMLANDI' : 'GÜNLÜK HEDEF',
                   style: TextStyle(
-                      color: context.appOnSurface,
-                      fontSize: 36,
-                      height: 1,
-                      fontWeight: FontWeight.w900)),
-              Padding(
-                padding: const EdgeInsets.only(left: 6, bottom: 3),
-                child: Text('/$goal kelime',
-                    style: TextStyle(
-                        color: context.appOnSurfaceVariant,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600)),
-              ),
+                      color: Colors.white.withValues(alpha: .82),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.1)),
               const Spacer(),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Text(
-                  'YAKLAŞIK ${((goal - studied).clamp(0, goal) / 2).ceil()} DK',
+              Text('${(progress * 100).round()}%',
                   style: TextStyle(
-                      color: context.appOnSurfaceMuted,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: .3),
-                ),
-              ),
+                      color: Colors.white.withValues(alpha: .82),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800)),
             ],
           ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 7,
-              backgroundColor: context.appOnSurface.withValues(alpha: .12),
-              valueColor: AlwaysStoppedAnimation<Color>(accent),
-            ),
+          const SizedBox(height: 12),
+          _GoalMetric(
+            icon: Icons.menu_book_outlined,
+            label: 'KELİME',
+            value: '$studied / $goal',
+            progress: progress,
+            color: const Color(0xFF83E5AD),
+          ),
+          const SizedBox(height: 9),
+          _GoalMetric(
+            icon: Icons.forum_outlined,
+            label: 'DİYALOG',
+            value: !hasDialogueTask
+                ? 'Bugün yok'
+                : dialogueCompleted
+                    ? 'Tamamlandı'
+                    : '0 / 1',
+            progress: !hasDialogueTask
+                ? null
+                : dialogueCompleted
+                    ? 1
+                    : 0,
+            color: const Color(0xFFFFC66D),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            height: 46,
+            height: 42,
             child: FilledButton(
               onPressed: onStart,
               style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor:
-                    isDark ? const Color(0xFF10251F) : Colors.white,
+                backgroundColor: const Color(0xFFFFF9EC),
+                foregroundColor: isDark
+                    ? const Color(0xFF26372F)
+                    : AppTheme.primaryDark,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(15)),
                 textStyle:
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
-              child: Text(
-                  studied > 0 || buttonLabel == 'Kaldığın yerden devam et'
-                      ? 'Çalışmaya devam et'
-                      : 'Çalışmaya başla'),
+              child: Text(goalComplete ? 'Ek çalışma yap' : 'Öğrenmeye geç'),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _GoalMetric extends StatelessWidget {
+  const _GoalMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.progress,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final double? progress;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: color, size: 16),
+        const SizedBox(width: 7),
+        SizedBox(
+          width: 62,
+          child: Text(label,
+              style: TextStyle(
+                  color: Colors.white.withValues(alpha: .8),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: .55)),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: progress == null
+                ? Container(height: 6, color: Colors.white.withValues(alpha: .16))
+                : LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 6,
+                    backgroundColor: Colors.white.withValues(alpha: .16),
+                    valueColor: AlwaysStoppedAnimation<Color>(color),
+                  ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 74,
+          child: Text(value,
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800)),
+        ),
+      ],
     );
   }
 }
@@ -390,39 +533,29 @@ class _TodayContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = featured;
-    final cards = <Widget>[];
-    if (content != null) {
-      if (content.word != null) {
-        cards.add(_ContentCard.fromWord(
-          label: 'KELİME',
-          word: content.word!,
-          icon: Icons.translate_rounded,
-          onTap: () => context
-              .push('/learn?wordId=${Uri.encodeComponent(content.word!.id)}'),
-        ));
-      }
-      if (content.fixedPhrase != null) {
-        cards.add(_ContentCard.fromWord(
-          label: 'KALIPLAŞMIŞ CÜMLE',
-          word: content.fixedPhrase!,
-          icon: Icons.link_rounded,
-          onTap: () => context.push(
-              '/learn?wordId=${Uri.encodeComponent(content.fixedPhrase!.id)}'),
-        ));
-      }
-      if (content.dialogue != null) {
-        final dialogue = content.dialogue!;
-        cards.add(_ContentCard.notice(
-          label: 'DİYALOG',
-          title: dialogue.titleEn,
-          subtitle: '',
-          level: dialogue.level,
-          icon: Icons.forum_outlined,
-          onTap: () =>
-              context.push('/dialogues/${Uri.encodeComponent(dialogue.id)}'),
-        ));
-      }
-    }
+    final cards = <Widget>[
+      _ContentCard.notice(
+        label: 'KELİMELER',
+        title: 'Bugünün kelimelerini gör',
+        subtitle: '',
+        icon: Icons.translate_rounded,
+        onTap: () => context.go('/words?group=daily'),
+      ),
+      _ContentCard.notice(
+        label: 'DİYALOG',
+        title: 'Bugünün diyaloğunu aç',
+        subtitle: '',
+        icon: Icons.forum_outlined,
+        onTap: () {
+          final dialogue = content?.dialogue;
+          if (dialogue != null) {
+            context.push('/dialogues/${Uri.encodeComponent(dialogue.id)}');
+          } else {
+            context.go('/words?group=new&type=dialogue');
+          }
+        },
+      ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -438,23 +571,14 @@ class _TodayContent extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        if (cards.isEmpty)
-          SizedBox(
-            height: 120,
-            child: Center(
-              child: Text('İçerikler yükleniyor…',
-                  style: TextStyle(color: context.appOnSurfaceVariant)),
-            ),
-          )
-        else
-          Column(
-            children: [
-              for (var index = 0; index < cards.length; index++) ...[
-                SizedBox(height: 48, child: cards[index]),
-                if (index != cards.length - 1) const SizedBox(height: 8),
-              ],
+        Column(
+          children: [
+            for (var index = 0; index < cards.length; index++) ...[
+              SizedBox(height: 48, child: cards[index]),
+              if (index != cards.length - 1) const SizedBox(height: 8),
             ],
-          ),
+          ],
+        ),
       ],
     );
   }
@@ -469,21 +593,6 @@ class _ContentCard extends StatelessWidget {
     required this.icon,
     required this.onTap,
   });
-
-  factory _ContentCard.fromWord({
-    required String label,
-    required VocabularyWord word,
-    required IconData icon,
-    required VoidCallback onTap,
-  }) =>
-      _ContentCard(
-        label: label,
-        title: word.word,
-        subtitle: '',
-        level: word.level,
-        icon: icon,
-        onTap: onTap,
-      );
 
   factory _ContentCard.notice({
     required String label,

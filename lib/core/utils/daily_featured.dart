@@ -5,12 +5,10 @@ import 'cefr.dart';
 
 class DailyFeaturedContent {
   final VocabularyWord? word;
-  final VocabularyWord? fixedPhrase;
   final Dialogue? dialogue;
 
   const DailyFeaturedContent({
     this.word,
-    this.fixedPhrase,
     this.dialogue,
   });
 }
@@ -27,6 +25,7 @@ class DailyFeatured {
       final pool = words
           .where((word) =>
               word.contentType == type &&
+              word.categoryId != 'collocations' &&
               isLevelAtOrBelow(word.level, userLevel))
           .toList();
       if (pool.isEmpty) return null;
@@ -38,7 +37,6 @@ class DailyFeatured {
         .toList();
     return DailyFeaturedContent(
       word: ofType(LearningContentType.vocabulary),
-      fixedPhrase: ofType(LearningContentType.collocation),
       dialogue: dialoguePool.isEmpty
           ? null
           : dialoguePool[(seed + 17) % dialoguePool.length],

@@ -4,45 +4,45 @@ import 'package:google_fonts/google_fonts.dart';
 class AppTheme {
   AppTheme._();
 
-  static const Color primaryLight = Color(0xFFDDF3EB);
-  static const Color primary = Color(0xFF167C66);
-  static const Color primaryDark = Color(0xFF105B4C);
-  static const Color accentLight = Color(0xFFE4F1EC);
-  static const Color accent = Color(0xFF398A75);
-  static const Color accentDark = Color(0xFF245E50);
-  static const Color coralLight = Color(0xFFFBE8E2);
-  static const Color coral = Color(0xFFBA634D);
-  static const Color coralDark = Color(0xFF834331);
+  static const Color primaryLight = Color(0xFFE3ECE7);
+  static const Color primary = Color(0xFF496B5E);
+  static const Color primaryDark = Color(0xFF345247);
+  static const Color accentLight = Color(0xFFF1E8DA);
+  static const Color accent = Color(0xFF9A754B);
+  static const Color accentDark = Color(0xFF735638);
+  static const Color coralLight = Color(0xFFF1E8DA);
+  static const Color coral = Color(0xFF9A754B);
+  static const Color coralDark = Color(0xFF735638);
   static const Color tealLight = primaryLight;
   static const Color teal = primary;
   static const Color tealDark = primaryDark;
-  static const Color amberLight = Color(0xFFFFF0D7);
-  static const Color amber = Color(0xFFAC772B);
-  static const Color amberDark = Color(0xFF79511D);
-  static const Color bgLight = Color(0xFFF4F7F5);
-  static const Color bgCardLight = Color(0xFFFFFFFF);
-  static const Color bgSurfaceLight = Color(0xFFEAF1ED);
-  static const Color border = Color(0xFFD8E3DE);
-  static const Color textPrimaryLight = Color(0xFF1D2925);
-  static const Color textSecondaryLight = Color(0xFF52645D);
-  static const Color textMutedLight = Color(0xFF687A72);
-  static const Color error = Color(0xFFB94F70);
+  static const Color amberLight = Color(0xFFF1E8DA);
+  static const Color amber = Color(0xFF9A754B);
+  static const Color amberDark = Color(0xFF735638);
+  static const Color bgLight = Color(0xFFF4F2EC);
+  static const Color bgCardLight = Color(0xFFFCFBF8);
+  static const Color bgSurfaceLight = Color(0xFFEAE9E2);
+  static const Color border = Color(0xFFDEDCD2);
+  static const Color textPrimaryLight = Color(0xFF252C29);
+  static const Color textSecondaryLight = Color(0xFF59645F);
+  static const Color textMutedLight = Color(0xFF737D77);
+  static const Color error = Color(0xFFA85F5B);
   static const Color success = teal;
   static const Color warning = amber;
 
-  static const Color levelA1 = Color(0xFF8062DD);
-  static const Color levelA2 = Color(0xFF6E63C7);
-  static const Color levelB1 = Color(0xFF597BAA);
-  static const Color levelB2 = Color(0xFF466993);
-  static const Color levelC1 = Color(0xFF9B70D3);
-  static const Color levelC2 = Color(0xFFAA79C8);
+  static const Color levelA1 = Color(0xFF587B67);
+  static const Color levelA2 = Color(0xFF6A8271);
+  static const Color levelB1 = Color(0xFF5D7480);
+  static const Color levelB2 = Color(0xFF4C6570);
+  static const Color levelC1 = Color(0xFF8D7053);
+  static const Color levelC2 = Color(0xFF795F48);
 
-  static const Color bgDark = Color(0xFF121920);
-  static const Color bgCard = Color(0xFF1A252D);
-  static const Color bgSurface = Color(0xFF222F38);
-  static const Color textPrimary = Color(0xFFF0F4F5);
-  static const Color textSecondary = Color(0xFFB8C4CA);
-  static const Color textMuted = Color(0xFF8F9DA4);
+  static const Color bgDark = Color(0xFF151B19);
+  static const Color bgCard = Color(0xFF202825);
+  static const Color bgSurface = Color(0xFF29332F);
+  static const Color textPrimary = Color(0xFFF2F0E9);
+  static const Color textSecondary = Color(0xFFC2C9C3);
+  static const Color textMuted = Color(0xFF929D96);
 
   static ThemeData get lightTheme {
     final base = ThemeData.light(useMaterial3: true);
@@ -70,8 +70,8 @@ class AppTheme {
     return base.copyWith(
       colorScheme: colorScheme,
       scaffoldBackgroundColor: bgLight,
-      textTheme: GoogleFonts.nunitoTextTheme(base.textTheme).copyWith(
-        displayLarge: GoogleFonts.nunito(
+      textTheme: GoogleFonts.manropeTextTheme(base.textTheme).copyWith(
+        displayLarge: GoogleFonts.manrope(
           fontSize: 32,
           fontWeight: FontWeight.w800,
           color: textPrimaryLight,
@@ -91,15 +91,15 @@ class AppTheme {
           fontWeight: FontWeight.w700,
           color: textPrimaryLight,
         ),
-        bodyLarge: GoogleFonts.nunito(
+        bodyLarge: GoogleFonts.manrope(
           fontSize: 16,
           color: textPrimaryLight,
         ),
-        bodyMedium: GoogleFonts.nunito(
+        bodyMedium: GoogleFonts.manrope(
           fontSize: 14,
           color: textSecondaryLight,
         ),
-        labelLarge: GoogleFonts.nunito(
+        labelLarge: GoogleFonts.manrope(
           fontSize: 14,
           fontWeight: FontWeight.w700,
           color: textPrimaryLight,
@@ -146,8 +146,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: error),
         ),
-        hintStyle: GoogleFonts.nunito(color: textMutedLight),
-        labelStyle: GoogleFonts.nunito(color: textSecondaryLight),
+        hintStyle: GoogleFonts.manrope(color: textMutedLight),
+        labelStyle: GoogleFonts.manrope(color: textSecondaryLight),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -158,7 +158,7 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: GoogleFonts.nunito(fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -169,7 +169,7 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: GoogleFonts.nunito(fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -177,7 +177,7 @@ class AppTheme {
         elevation: 0,
         indicatorColor: primaryLight,
         labelTextStyle:
-            WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
+            WidgetStateProperty.resolveWith((states) => GoogleFonts.manrope(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: states.contains(WidgetState.selected)
@@ -194,7 +194,7 @@ class AppTheme {
       dividerTheme: const DividerThemeData(color: border, thickness: 1),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: primaryDark,
-        contentTextStyle: GoogleFonts.nunito(color: bgCardLight),
+        contentTextStyle: GoogleFonts.manrope(color: bgCardLight),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
@@ -202,28 +202,28 @@ class AppTheme {
   }
 
   static ThemeData get darkTheme {
-    const background = Color(0xFF121920);
-    const surface = Color(0xFF1A252D);
-    const surfaceRaised = Color(0xFF222F38);
-    const outline = Color(0xFF3B4A54);
-    const onSurface = Color(0xFFF0F4F5);
-    const onSurfaceVariant = Color(0xFFB8C4CA);
-    const mint = Color(0xFF56C9A5);
+    const background = Color(0xFF151B19);
+    const surface = Color(0xFF202825);
+    const surfaceRaised = Color(0xFF29332F);
+    const outline = Color(0xFF3A4540);
+    const onSurface = Color(0xFFF2F0E9);
+    const onSurfaceVariant = Color(0xFFC2C9C3);
+    const mint = Color(0xFF91B2A2);
     final base = ThemeData.dark(useMaterial3: true);
     final scheme = ColorScheme.fromSeed(
       seedColor: mint,
       brightness: Brightness.dark,
     ).copyWith(
       primary: mint,
-      onPrimary: const Color(0xFF10251F),
-      primaryContainer: const Color(0xFF24483E),
-      onPrimaryContainer: const Color(0xFFDDF7EF),
+      onPrimary: const Color(0xFF1C2923),
+      primaryContainer: const Color(0xFF31473D),
+      onPrimaryContainer: const Color(0xFFE3ECE7),
       secondary: onSurfaceVariant,
       onSecondary: background,
-      secondaryContainer: const Color(0xFF303C44),
+      secondaryContainer: const Color(0xFF41382D),
       onSecondaryContainer: onSurface,
       tertiary: mint,
-      onTertiary: const Color(0xFF10251F),
+      onTertiary: const Color(0xFF1C2923),
       surface: surface,
       surfaceContainerLowest: background,
       surfaceContainerLow: surface,
@@ -239,7 +239,7 @@ class AppTheme {
     return base.copyWith(
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
-      textTheme: GoogleFonts.nunitoTextTheme(base.textTheme).apply(
+      textTheme: GoogleFonts.manropeTextTheme(base.textTheme).apply(
         bodyColor: onSurface,
         displayColor: onSurface,
       ),
@@ -280,31 +280,31 @@ class AppTheme {
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: mint, width: 1.5),
         ),
-        hintStyle: GoogleFonts.nunito(color: onSurfaceVariant),
-        labelStyle: GoogleFonts.nunito(color: onSurfaceVariant),
+        hintStyle: GoogleFonts.manrope(color: onSurfaceVariant),
+        labelStyle: GoogleFonts.manrope(color: onSurfaceVariant),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: mint,
-          foregroundColor: const Color(0xFF10251F),
+          foregroundColor: const Color(0xFF1C2923),
           elevation: 0,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: GoogleFonts.nunito(fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         elevation: 0,
-        indicatorColor: const Color(0xFF24483E),
+        indicatorColor: const Color(0xFF31473D),
         labelTextStyle:
-            WidgetStateProperty.resolveWith((states) => GoogleFonts.nunito(
+            WidgetStateProperty.resolveWith((states) => GoogleFonts.manrope(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: states.contains(WidgetState.selected)
-                      ? const Color(0xFFDDF7EF)
+                      ? const Color(0xFFE3ECE7)
                       : onSurfaceVariant,
                 )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -21,8 +22,9 @@ class DialogueRepository {
     String search = '',
     String? maxLevel,
     bool favoritesOnly = false,
+    bool remoteOnly = false,
   }) async {
-    final catalog = await _loadCatalog();
+    final catalog = await _loadCatalog(remoteOnly: remoteOnly);
     final prefs = await SharedPreferences.getInstance();
     final favorites = prefs.getStringList(_favoritesKey)?.toSet() ?? {};
     final completed = prefs.getStringList(_completedKey)?.toSet() ?? {};
@@ -60,6 +62,105 @@ class DialogueRepository {
             ? levelOrder
             : a.sequenceNo.compareTo(b.sequenceNo);
       });
+  }
+
+  Future<List<DialogueAdventureLocation>> getAdventurePath({
+    required String level,
+  }) async {
+    final client = _client;
+    if (client == null) return const [];
+
+    final levelLocations = (await client
+            .from('dialogue_level_locations')
+            .select('location_id,sequence_no,unlock_after_location_id')
+            .eq('level_code', level)
+            .eq('is_active', true)
+            .order('sequence_no') as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+    if (levelLocations.isEmpty) return const [];
+
+    final locationIds = levelLocations
+        .map((row) => row['location_id'].toString())
+        .toList();
+    final results = await Future.wait<dynamic>([
+      client
+          .from('dialogue_locations')
+          .select('id,title_tr,title_en,description_tr,icon_key')
+          .inFilter('id', locationIds)
+          .eq('is_active', true),
+      client
+          .from('dialogue_scenarios')
+          .select('id,location_id,sequence_no,title_tr,title_en,briefing_tr,objective_tr,unlock_after_scenario_id')
+          .eq('level_code', level)
+          .eq('is_active', true)
+          .order('sequence_no'),
+      client
+          .from('dialogues')
+          .select('*')
+          .eq('level', level)
+          .eq('is_active', true)
+          .order('sequence_no'),
+    ]);
+    final locations = (results[0] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+    final scenarios = (results[1] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+    final dialogueRows = (results[2] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+
+    final prefs = await SharedPreferences.getInstance();
+    final localCompleted = prefs.getStringList(_completedKey)?.toSet() ?? {};
+    final remoteProgress = await _loadRemoteProgress();
+    final dialogueByScenario = <String, Dialogue>{};
+    for (final row in dialogueRows) {
+      final base = _fromRemote(row);
+      final progress = remoteProgress[base.id];
+      dialogueByScenario[row['scenario_id']?.toString() ?? ''] = base.copyWith(
+        isFavorite: progress?['is_favorite'] as bool? ?? false,
+        isCompleted: progress?['is_completed'] as bool? ??
+            localCompleted.contains(base.id),
+      );
+    }
+
+    return levelLocations.map((levelLocation) {
+      final id = levelLocation['location_id'].toString();
+      final matchingLocations = locations.where((row) => row['id'] == id);
+      if (matchingLocations.isEmpty) return null;
+      final location = matchingLocations.first;
+      final locationScenarios = scenarios
+          .where((row) => row['location_id'] == id)
+          .map((row) {
+            final scenarioId = row['id'].toString();
+            return DialogueAdventureScenario(
+              id: scenarioId,
+              sequenceNo: (row['sequence_no'] as num?)?.toInt() ?? 0,
+              titleTr: row['title_tr'] as String? ?? '',
+              titleEn: row['title_en'] as String? ?? '',
+              briefingTr: row['briefing_tr'] as String? ?? '',
+              objectiveTr: row['objective_tr'] as String? ?? '',
+              unlockAfterScenarioId:
+                  row['unlock_after_scenario_id']?.toString(),
+              dialogue: dialogueByScenario[scenarioId],
+            );
+          })
+          .toList()
+        ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
+      return DialogueAdventureLocation(
+        id: id,
+        titleTr: location['title_tr'] as String? ?? '',
+        titleEn: location['title_en'] as String? ?? '',
+        descriptionTr: location['description_tr'] as String? ?? '',
+        iconKey: location['icon_key'] as String? ?? 'place',
+        sequenceNo: (levelLocation['sequence_no'] as num?)?.toInt() ?? 0,
+        unlockAfterLocationId:
+            levelLocation['unlock_after_location_id']?.toString(),
+        scenarios: locationScenarios,
+      );
+    }).whereType<DialogueAdventureLocation>().toList();
   }
 
   Future<Dialogue?> getDailyDialogue({
@@ -193,18 +294,61 @@ class DialogueRepository {
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
 
-  Future<List<Dialogue>> _loadCatalog() async {
+  Future<List<Dialogue>> _loadCatalog({bool remoteOnly = false}) async {
+    final bundled = await _loadBundledCatalog();
     final client = _client;
     if (client != null) {
       try {
         final rows = await client
             .from('dialogues')
-            .select('*, dialogue_lines(*)')
+            .select('*')
             .eq('is_active', true)
             .order('level')
             .order('sequence_no');
-        final remote = (rows as List)
-            .map((item) => _fromRemote(Map<String, dynamic>.from(item as Map)))
+        final remoteRows = (rows as List)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+        final dialogueIds = remoteRows.map((row) => row['id']).toList();
+        final linesByDialogue = <String, List<Map<String, dynamic>>>{};
+        final quizzesByDialogue = <String, List<Map<String, dynamic>>>{};
+
+        // Fetch child tables independently. Embedding both relationships in one
+        // PostgREST query can fail when its schema cache is stale after a seed.
+        for (var start = 0; start < dialogueIds.length; start += 200) {
+          final end = (start + 200).clamp(0, dialogueIds.length).toInt();
+          final batchIds = dialogueIds.sublist(start, end);
+          final childResults = await Future.wait([
+            client
+                .from('dialogue_lines')
+                .select('*')
+                .inFilter('dialogue_id', batchIds),
+            client
+                .from('dialogue_quiz_questions')
+                .select('*')
+                .inFilter('dialogue_id', batchIds),
+          ]);
+          for (final item in childResults[0] as List) {
+            final child = Map<String, dynamic>.from(item as Map);
+            linesByDialogue
+                .putIfAbsent(child['dialogue_id'].toString(), () => [])
+                .add(child);
+          }
+          for (final item in childResults[1] as List) {
+            final child = Map<String, dynamic>.from(item as Map);
+            quizzesByDialogue
+                .putIfAbsent(child['dialogue_id'].toString(), () => [])
+                .add(child);
+          }
+        }
+
+        final remote = remoteRows
+            .map((row) => _fromRemote({
+                  ...row,
+                  'dialogue_lines':
+                      linesByDialogue[row['id'].toString()] ?? const [],
+                  'dialogue_quiz_questions':
+                      quizzesByDialogue[row['id'].toString()] ?? const [],
+                }))
             .toList()
           ..sort((a, b) {
             final levelOrder = cefrRank(a.level).compareTo(cefrRank(b.level));
@@ -212,12 +356,28 @@ class DialogueRepository {
                 ? levelOrder
                 : a.sequenceNo.compareTo(b.sequenceNo);
           });
-        if (remote.isNotEmpty) return remote;
-      } catch (_) {
-        // Keep bundled dialogues available until the Supabase migration is applied.
+        if (remote.isNotEmpty) {
+          if (remoteOnly) return remote;
+          final remoteIds = remote.map((item) => item.id).toSet();
+          final remoteTitles = remote
+              .map((item) => item.titleEn.trim().toLowerCase())
+              .where((title) => title.isNotEmpty)
+              .toSet();
+          final supplemental = bundled.where((item) =>
+              !remoteIds.contains(item.id) &&
+              !remoteTitles.contains(item.titleEn.trim().toLowerCase()));
+          return [...remote, ...supplemental];
+        }
+      } catch (error, stackTrace) {
+        debugPrint('Supabase diyalog kataloğu alınamadı: $error');
+        debugPrintStack(stackTrace: stackTrace);
       }
     }
 
+    return bundled;
+  }
+
+  Future<List<Dialogue>> _loadBundledCatalog() async {
     if (_catalog != null) return _catalog!;
     final raw = jsonDecode(
       await rootBundle.loadString('assets/initial_dialogues.json'),
@@ -239,6 +399,10 @@ class DialogueRepository {
       ..sort((a, b) =>
           ((a['line_no'] ?? a['order_index']) as num)
               .compareTo((b['line_no'] ?? b['order_index']) as num));
+    final quiz = children('dialogue_quiz_questions')
+      ..sort((a, b) =>
+          ((a['order_index'] ?? a['question_no']) as num)
+              .compareTo((b['order_index'] ?? b['question_no']) as num));
     return Dialogue.fromMap({
       ...row,
       'id': row['id'].toString(),
@@ -247,7 +411,7 @@ class DialogueRepository {
       'scenario': row['description'] ?? row['scenario'] ?? '',
       'linked_word_ids': row['linked_word_keys'] ?? const <String>[],
       'lines': lines,
-      'quiz': const <Map<String, dynamic>>[],
+      'quiz': quiz,
     });
   }
 

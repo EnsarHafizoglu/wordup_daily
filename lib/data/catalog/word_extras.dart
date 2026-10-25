@@ -66,10 +66,4 @@ const wordExtrasById = <String, WordExtraData>{
         '“Go ahead” günlük konuşmada “devam et / buyur” demektir; örneğin boş koltuğa oturma izni.',
     grammarNote: 'Often used alone as a short reply: “Go ahead.”',
   ),
-  'col_make_a_decision': WordExtraData(
-    grammarNote: 'Collocation: make (not do) a decision. Also: take a decision (UK).',
-  ),
-  'col_heavy_rain': WordExtraData(
-    usageNote: '“Strong rain” denmez; doğal eşleşme “heavy rain”dir.',
-  ),
 };

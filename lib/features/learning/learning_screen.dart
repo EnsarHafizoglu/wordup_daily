@@ -891,6 +891,7 @@ class _LobbyScreen extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider).valueOrNull;
     final dailyGoal = (profile?.dailyGoal ?? 10).clamp(1, 30);
     final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
+    final goalCompleted = studied >= dailyGoal;
     final plan = planAsync.valueOrNull;
     final sessionSize = plan?.wordCount ?? 0;
     final dueCount = plan?.dueWordCount ?? 0;
@@ -948,7 +949,7 @@ class _LobbyScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('BUGÜNKÜ SEANS',
+                        Text(goalCompleted ? 'EK ÇALIŞMA' : 'BUGÜNKÜ SEANS',
                             style: TextStyle(
                                 color: scheme.primary,
                                 fontSize: 9,
@@ -970,7 +971,10 @@ class _LobbyScreen extends ConsumerWidget {
                               fontWeight: FontWeight.w900),
                         ),
                         const SizedBox(height: 4),
-                        Text('Önce tekrar zamanı gelenler, sonra yeniler.',
+                        Text(
+                            goalCompleted
+                                ? 'Günlük hedefin tamamlandı. İstersen yeni kelimelerle devam et.'
+                                : 'Önce tekrar zamanı gelenler, sonra yeniler.',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1029,7 +1033,9 @@ class _LobbyScreen extends ConsumerWidget {
                                   ? 'Kelimeler hazırlanıyor…'
                                   : planAsync.hasError
                                       ? 'Tekrar dene'
-                                      : 'Çalışmaya başla · $sessionSize kelime',
+                                      : goalCompleted
+                                          ? 'Ek çalışma başlat · $sessionSize kelime'
+                                          : 'Çalışmaya başla · $sessionSize kelime',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1065,14 +1071,6 @@ class _LobbyScreen extends ConsumerWidget {
                           _StudyCategoryTile(
                             width: tileWidth,
                             height: tileHeight,
-                            icon: Icons.link_rounded,
-                            title: 'Kalıplaşmış cümleler',
-                            subtitle: 'turn on gibi',
-                            onTap: () => context.go('/learn?type=collocation'),
-                          ),
-                          _StudyCategoryTile(
-                            width: tileWidth,
-                            height: tileHeight,
                             icon: Icons.lightbulb_outline_rounded,
                             title: 'Deyimler',
                             subtitle: isBeginner
@@ -1088,24 +1086,8 @@ class _LobbyScreen extends ConsumerWidget {
                             height: tileHeight,
                             icon: Icons.chat_bubble_outline_rounded,
                             title: 'Diyaloglar',
-                            subtitle: 'Günlük konuşmalar',
-                            onTap: () async {
-                              try {
-                                final featured = await ref
-                                    .read(dailyFeaturedProvider.future);
-                                if (!context.mounted) return;
-                                final dialogue = featured.dialogue;
-                                if (dialogue != null) {
-                                  context.push('/dialogues/${dialogue.id}');
-                                } else {
-                                  context.go('/words?group=new&type=dialogue');
-                                }
-                              } catch (_) {
-                                if (context.mounted) {
-                                  context.go('/words?group=new&type=dialogue');
-                                }
-                              }
-                            },
+                            subtitle: 'Mekânları keşfet',
+                            onTap: () => context.push('/dialogues'),
                           ),
                           _StudyCategoryTile(
                             width: tileWidth,
@@ -1114,15 +1096,6 @@ class _LobbyScreen extends ConsumerWidget {
                             title: 'Tekrar',
                             subtitle: 'Tekrar zamanı gelenler',
                             onTap: () => context.go('/learn?mode=review'),
-                          ),
-                          _StudyCategoryTile(
-                            width: tileWidth,
-                            height: tileHeight,
-                            icon: Icons.shuffle_rounded,
-                            title: 'Karışık',
-                            subtitle: 'Yeni ve tekrar bir arada',
-                            onTap: () =>
-                                onStart(LearningMode.mixed, limit: dailyGoal),
                           ),
                         ],
                       );

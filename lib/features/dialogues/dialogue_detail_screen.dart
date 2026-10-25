@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/english_speech.dart';
 import '../../data/models/dialogue.dart';
 import '../../data/models/vocabulary_word.dart';
+import 'dialogue_world_screen.dart';
 
 final _dialogueTtsProvider = Provider<FlutterTts>((ref) {
   final tts = FlutterTts();
@@ -21,6 +22,41 @@ final _dialogueDetailProvider =
     FutureProvider.autoDispose.family<Dialogue?, String>((ref, id) {
   return ref.watch(dialogueRepositoryProvider).getDialogue(id);
 });
+
+IconData _placeIcon(String? category) {
+  final value = (category ?? '').toLowerCase();
+  if (value.contains('kafe') || value.contains('cafe')) {
+    return Icons.local_cafe_rounded;
+  }
+  if (value.contains('otel') || value.contains('hotel')) {
+    return Icons.hotel_rounded;
+  }
+  if (value.contains('eczane') || value.contains('pharmacy')) {
+    return Icons.local_pharmacy_rounded;
+  }
+  if (value.contains('havalimanı') || value.contains('airport')) {
+    return Icons.flight_rounded;
+  }
+  if (value.contains('otobüs') || value.contains('bus')) {
+    return Icons.directions_bus_rounded;
+  }
+  if (value.contains('tren') || value.contains('train')) {
+    return Icons.train_rounded;
+  }
+  if (value.contains('market') || value.contains('mağaza')) {
+    return Icons.shopping_bag_rounded;
+  }
+  if (value.contains('restoran') || value.contains('restaurant')) {
+    return Icons.restaurant_rounded;
+  }
+  if (value.contains('kütüphane') || value.contains('library')) {
+    return Icons.local_library_rounded;
+  }
+  if (value.contains('şehir') || value.contains('city')) {
+    return Icons.location_city_rounded;
+  }
+  return Icons.place_rounded;
+}
 
 Future<Map<String, Map<String, String>>> _voicesForSpeakers(
   FlutterTts tts,
@@ -123,6 +159,8 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
   Future<void> _completeDialogue(Dialogue dialogue) async {
     await ref.read(dialogueRepositoryProvider).markCompleted(dialogue.id);
     ref.invalidate(_dialogueDetailProvider(widget.dialogueId));
+    ref.invalidate(dailyFeaturedProvider);
+    ref.invalidate(dialogueAdventurePathProvider);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Diyalog tamamlandı olarak kaydedildi.')),
@@ -156,6 +194,8 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     if (_quizIndex >= dialogue.quiz.length - 1) {
       await ref.read(dialogueRepositoryProvider).markCompleted(dialogue.id);
       ref.invalidate(_dialogueDetailProvider(widget.dialogueId));
+      ref.invalidate(dailyFeaturedProvider);
+      ref.invalidate(dialogueAdventurePathProvider);
       if (!mounted) return;
       setState(() => _quizFinished = true);
       return;
@@ -179,7 +219,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
             if (context.canPop()) {
               context.pop();
             } else {
-              context.go('/words?type=dialogue');
+              context.go('/dialogues');
             }
           },
         ),
@@ -210,7 +250,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                       onSelect: (value) =>
                           setState(() => _selectedOption = value),
                       onAdvance: () => _advanceQuiz(dialogue),
-                      onClose: () => context.go('/words?type=dialogue'),
+                      onClose: () => context.go('/dialogues'),
                     )
                   : _ConversationView(
                       dialogue: dialogue,
@@ -278,36 +318,103 @@ class _ConversationView extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
       children: [
-        Text(
-          dialogue.titleEn,
-          style: Theme.of(context)
-              .textTheme
-              .headlineMedium
-              ?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          dialogue.titleTr,
-          style: TextStyle(color: context.appOnSurfaceVariant, fontSize: 15),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _Chip(label: dialogue.level, color: scheme.primary),
-            const _Chip(label: 'Diyalog', color: AppTheme.coral),
-            if (dialogue.isCompleted)
-              const _Chip(label: 'Tamamlandı', color: AppTheme.success),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Text(
-          dialogue.scenario,
-          style: TextStyle(
-            color: context.appOnSurfaceVariant,
-            height: 1.4,
-            fontSize: 14,
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(19, 18, 19, 17),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: Theme.of(context).brightness == Brightness.dark
+                  ? const [Color(0xFF29483D), Color(0xFF1F302B)]
+                  : const [Color(0xFF3D7660), Color(0xFF294F43)],
+            ),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: scheme.primary.withValues(alpha: .15),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -12,
+                top: -16,
+                child: Icon(
+                  _placeIcon(dialogue.category),
+                  size: 92,
+                  color: Colors.white.withValues(alpha: .07),
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.auto_stories_rounded,
+                          size: 14, color: Color(0xFFE8C891)),
+                      const SizedBox(width: 7),
+                      Text(
+                        '${dialogue.level}  ·  ${dialogue.category?.toUpperCase() ?? 'HİKÂYE'}',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .75),
+                          fontSize: 9,
+                          letterSpacing: 1,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (dialogue.isCompleted)
+                        const Icon(Icons.check_circle_rounded,
+                            color: Color(0xFFB6D7B9), size: 18),
+                    ],
+                  ),
+                  const SizedBox(height: 13),
+                  Text(
+                    dialogue.titleEn,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          height: 1.12,
+                        ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    dialogue.titleTr,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .78),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (dialogue.scenario.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .09),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                            color: Colors.white.withValues(alpha: .12)),
+                      ),
+                      child: Text(
+                        dialogue.scenario,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .92),
+                          height: 1.4,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 14),
@@ -334,89 +441,186 @@ class _ConversationView extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 19),
+        Row(
+          children: [
+            Text(
+              'KONUŞMA',
+              style: TextStyle(
+                color: context.appOnSurfaceMuted,
+                fontSize: 9,
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              width: 4,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTheme.coral,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              '${dialogue.lines.length} replik',
+              style: TextStyle(
+                color: context.appOnSurfaceMuted,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Spacer(),
+            Icon(Icons.touch_app_rounded,
+                size: 13, color: context.appOnSurfaceMuted),
+            const SizedBox(width: 4),
+            Text('Çeviri için dokun',
+                style: TextStyle(
+                    color: context.appOnSurfaceMuted, fontSize: 10)),
+          ],
+        ),
+        const SizedBox(height: 13),
         ...List.generate(dialogue.lines.length, (index) {
           final line = dialogue.lines[index];
           final mine = index.isOdd;
+          final bubbleColor = mine
+              ? scheme.primaryContainer.withValues(alpha: .92)
+              : context.appSurface;
           return Align(
             alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                decoration: BoxDecoration(
-                  color: mine
-                      ? scheme.primary.withValues(alpha: .12)
-                      : context.appSurface,
-                  borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(18),
-                    topRight: const Radius.circular(18),
-                    bottomLeft: Radius.circular(mine ? 18 : 6),
-                    bottomRight: Radius.circular(mine ? 6 : 18),
-                  ),
-                  border: Border.all(color: context.appOutline),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * .84,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      line.speaker,
-                      style: TextStyle(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      line.textEn,
-                      style: TextStyle(
-                        color: context.appOnSurface,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        height: 1.35,
-                      ),
-                    ),
-                    if (showTranslation.contains(index)) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        line.textTr,
-                        style: TextStyle(
-                          color: context.appOnSurfaceVariant,
-                          fontSize: 13,
-                          height: 1.35,
-                        ),
-                      ),
-                      if (line.usageNote != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          line.usageNote!,
-                          style: TextStyle(
-                            color: context.appOnSurfaceMuted,
-                            fontSize: 12,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
+                    if (!mine) ...[
+                      _SpeakerAvatar(label: line.speaker, mine: false),
+                      const SizedBox(width: 8),
                     ],
-                    Row(
-                      children: [
-                        TextButton(
-                          onPressed: () => onToggleTranslation(index),
-                          child: Text(
-                            showTranslation.contains(index)
-                                ? 'Türkçeyi gizle'
-                                : 'Türkçeyi göster',
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(14, 11, 10, 7),
+                        decoration: BoxDecoration(
+                          color: bubbleColor,
+                          borderRadius: BorderRadius.only(
+                            topLeft: const Radius.circular(20),
+                            topRight: const Radius.circular(20),
+                            bottomLeft: Radius.circular(mine ? 20 : 6),
+                            bottomRight: Radius.circular(mine ? 6 : 20),
                           ),
+                          border: Border.all(
+                            color: mine
+                                ? scheme.primary.withValues(alpha: .22)
+                                : context.appOutline,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: .045),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: 'Bu repliği dinle',
-                          onPressed: () => onSpeakLine(line),
-                          icon: const Icon(Icons.volume_up_rounded, size: 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              line.speaker.toUpperCase(),
+                              style: TextStyle(
+                                color: mine
+                                    ? scheme.primary
+                                    : AppTheme.coral,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 9,
+                                letterSpacing: .8,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              line.textEn,
+                              style: TextStyle(
+                                color: context.appOnSurface,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                height: 1.4,
+                              ),
+                            ),
+                            if (showTranslation.contains(index)) ...[
+                              const SizedBox(height: 9),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(9),
+                                decoration: BoxDecoration(
+                                  color: context.appBackground.withValues(alpha: .7),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(line.textTr,
+                                        style: TextStyle(
+                                          color: context.appOnSurfaceVariant,
+                                          fontSize: 13,
+                                          height: 1.35,
+                                        )),
+                                    if (line.usageNote != null) ...[
+                                      const SizedBox(height: 5),
+                                      Text(line.usageNote!,
+                                          style: TextStyle(
+                                            color: context.appOnSurfaceMuted,
+                                            fontSize: 11,
+                                            height: 1.35,
+                                          )),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                                    minimumSize: const Size(0, 30),
+                                  ),
+                                  onPressed: () => onToggleTranslation(index),
+                                  icon: Icon(
+                                    showTranslation.contains(index)
+                                        ? Icons.translate_rounded
+                                        : Icons.translate_outlined,
+                                    size: 15,
+                                  ),
+                                  label: Text(
+                                    showTranslation.contains(index) ? 'Gizle' : 'Çeviri',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(width: 32, height: 30),
+                                  tooltip: 'Bu repliği dinle',
+                                  onPressed: () => onSpeakLine(line),
+                                  icon: const Icon(Icons.volume_up_rounded, size: 18),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
+                    if (mine) ...[
+                      const SizedBox(width: 8),
+                      _SpeakerAvatar(label: line.speaker, mine: true),
+                    ],
                   ],
                 ),
               ),
@@ -444,6 +648,32 @@ class _ConversationView extends ConsumerWidget {
             label: const Text('Anlama testine geç'),
           ),
       ],
+    );
+  }
+}
+
+class _SpeakerAvatar extends StatelessWidget {
+  const _SpeakerAvatar({required this.label, required this.mine});
+
+  final String label;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = mine ? Theme.of(context).colorScheme.primary : AppTheme.coral;
+    return Container(
+      width: 30,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color.withValues(alpha: .14),
+        border: Border.all(color: color.withValues(alpha: .28)),
+      ),
+      child: Text(
+        label.characters.first.toUpperCase(),
+        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w900),
+      ),
     );
   }
 }

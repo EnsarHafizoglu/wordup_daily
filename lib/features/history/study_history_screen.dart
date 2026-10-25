@@ -348,21 +348,23 @@ class _HistoryDayContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final idioms = data.words
+    final visibleWords = data.words
+        .where((item) =>
+            item.word.contentType != LearningContentType.collocation)
+        .toList();
+    final idioms = visibleWords
         .where((item) => item.word.contentType == LearningContentType.idiom)
         .toList();
-    final vocabulary = data.words
+    final vocabulary = visibleWords
         .where(
             (item) => item.word.contentType == LearningContentType.vocabulary)
         .toList();
-    final phrases = data.words
-        .where((item) =>
-            item.word.contentType == LearningContentType.collocation ||
-            item.word.contentType == LearningContentType.phrasalVerb)
+    final phrasalVerbs = visibleWords
+        .where((item) => item.word.contentType == LearningContentType.phrasalVerb)
         .toList();
     final isEmpty = idioms.isEmpty &&
         vocabulary.isEmpty &&
-        phrases.isEmpty &&
+        phrasalVerbs.isEmpty &&
         data.dialogues.isEmpty;
 
     return SingleChildScrollView(
@@ -373,8 +375,8 @@ class _HistoryDayContent extends StatelessWidget {
           if (isEmpty)
             const _HistoryEmpty(message: 'Bu tarihte kayıtlı çalışma yok.')
           else ...[
-            if (data.words.isNotEmpty) ...[
-              _DaySummary(items: data.words, goal: goal),
+            if (visibleWords.isNotEmpty) ...[
+              _DaySummary(items: visibleWords, goal: goal),
               const SizedBox(height: 18),
             ],
             _HistoryCategorySection(
@@ -406,15 +408,15 @@ class _HistoryDayContent extends StatelessWidget {
               ],
             ),
             _HistoryCategorySection(
-              title: 'Kalıplaşmış cümleler',
+              title: 'Phrasal Verbs',
               icon: Icons.short_text_rounded,
-              count: phrases.length,
+              count: phrasalVerbs.length,
               children: [
-                for (final item in phrases)
+                for (final item in phrasalVerbs)
                   _HistoryWordCard(
                     item: item,
                     onTap: () => context.push(
-                      '/learn?wordId=${Uri.encodeComponent(item.word.id)}&type=collocation',
+                      '/learn?wordId=${Uri.encodeComponent(item.word.id)}&type=phrasal_verb',
                     ),
                   ),
               ],

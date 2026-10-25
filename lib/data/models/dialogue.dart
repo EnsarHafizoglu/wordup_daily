@@ -48,6 +48,7 @@ class DialogueQuizQuestion {
 
 class Dialogue {
   final String id;
+  final String? scenarioId;
   final String titleEn;
   final String titleTr;
   final String scenario;
@@ -62,6 +63,7 @@ class Dialogue {
 
   const Dialogue({
     required this.id,
+    this.scenarioId,
     required this.titleEn,
     required this.titleTr,
     required this.scenario,
@@ -78,6 +80,7 @@ class Dialogue {
   factory Dialogue.fromMap(Map<String, dynamic> map) {
     return Dialogue(
       id: map['id'].toString(),
+      scenarioId: map['scenario_id']?.toString(),
       titleEn: map['title_en'] as String? ?? '',
       titleTr: map['title_tr'] as String? ?? '',
       scenario: map['scenario'] as String? ?? '',
@@ -103,6 +106,7 @@ class Dialogue {
   }) {
     return Dialogue(
       id: id,
+      scenarioId: scenarioId,
       titleEn: titleEn,
       titleTr: titleTr,
       scenario: scenario,
@@ -116,4 +120,48 @@ class Dialogue {
       isCompleted: isCompleted ?? this.isCompleted,
     );
   }
+}
+
+class DialogueAdventureLocation {
+  const DialogueAdventureLocation({
+    required this.id,
+    required this.titleTr,
+    required this.titleEn,
+    required this.descriptionTr,
+    required this.iconKey,
+    required this.sequenceNo,
+    this.unlockAfterLocationId,
+    this.scenarios = const [],
+  });
+
+  final String id;
+  final String titleTr;
+  final String titleEn;
+  final String descriptionTr;
+  final String iconKey;
+  final int sequenceNo;
+  final String? unlockAfterLocationId;
+  final List<DialogueAdventureScenario> scenarios;
+}
+
+class DialogueAdventureScenario {
+  const DialogueAdventureScenario({
+    required this.id,
+    required this.sequenceNo,
+    required this.titleTr,
+    required this.titleEn,
+    required this.briefingTr,
+    required this.objectiveTr,
+    this.unlockAfterScenarioId,
+    this.dialogue,
+  });
+
+  final String id;
+  final int sequenceNo;
+  final String titleTr;
+  final String titleEn;
+  final String briefingTr;
+  final String objectiveTr;
+  final String? unlockAfterScenarioId;
+  final Dialogue? dialogue;
 }
