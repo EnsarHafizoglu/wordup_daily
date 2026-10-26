@@ -34,24 +34,23 @@ CustomTransitionPage<void> _shortTransitionPage({
 }) =>
     CustomTransitionPage<void>(
       key: state.pageKey,
-      transitionDuration: const Duration(milliseconds: 140),
-      reverseTransitionDuration: const Duration(milliseconds: 110),
+      transitionDuration: const Duration(milliseconds: 120),
+      reverseTransitionDuration: const Duration(milliseconds: 100),
       child: child,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
+          curve: Curves.easeOutQuart,
+          reverseCurve: Curves.easeInQuart,
         );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.012),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
+        // Keep navigation compositing light: fading a full screen creates an
+        // opacity layer over complex pages. A short, subtle slide stays smooth.
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.012, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
         );
       },
     );
@@ -257,8 +256,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) => MainShell(
-          child: child,
           location: state.matchedLocation,
+          child: child,
         ),
         routes: [
           GoRoute(
@@ -338,6 +337,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _shortTransitionPage(
               state: state,
               child: LearningScreen(
+                key: ValueKey(state.uri.toString()),
                 initialWordId: state.uri.queryParameters['wordId'],
                 initialContentType: LearningContentTypeX.fromFilterId(
                   state.uri.queryParameters['type'],

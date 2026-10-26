@@ -606,7 +606,7 @@ class _LibraryList extends StatelessWidget {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(0, 2, 0, 10),
       itemCount: itemCount,
-      separatorBuilder: (context, __) => const SizedBox(height: 8),
+      separatorBuilder: (context, __) => const SizedBox(height: 6),
       itemBuilder: (context, i) {
         if (i < dialogues.length) {
           final dialogue = dialogues[i];
@@ -720,48 +720,164 @@ class _WordCard extends StatelessWidget {
       LearningContentType.idiom => 'Deyim',
       LearningContentType.dialogue => 'Diyalog',
     };
+    final color = _levelColor(word.level);
+    final meta = _cefrMeta[word.level];
     return Material(
-      color: context.appSurface,
-      borderRadius: BorderRadius.circular(16),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(word.word,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            color: context.appOnSurface)),
-                    const SizedBox(height: 2),
-                    Text(word.meaningTr,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: context.appOnSurfaceVariant, fontSize: 12)),
-                  ],
-                ),
+        borderRadius: BorderRadius.circular(18),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: context.appSurface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: color.withValues(alpha: .18)),
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(alpha: .06),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
-              const SizedBox(width: 8),
-              _LibraryTypeBadge(label: '$typeLabel · ${word.level}'),
-              const SizedBox(width: 2),
-              Icon(Icons.chevron_right_rounded,
-                  color: context.appOnSurfaceMuted, size: 20),
             ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -24,
+                  top: -38,
+                  child: Container(
+                    width: 92,
+                    height: 92,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: color.withValues(alpha: .055),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(width: 5, color: color),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 9, 11, 9),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(13),
+                          border:
+                              Border.all(color: color.withValues(alpha: .2)),
+                        ),
+                        child: Icon(
+                          word.contentType == LearningContentType.vocabulary
+                              ? Icons.auto_awesome_rounded
+                              : Icons.extension_rounded,
+                          color: color,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              word.word,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.appOnSurface,
+                                fontSize: 15,
+                                height: 1.15,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -.3,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              word.meaningTr,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.appOnSurfaceVariant,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                _WordMetaPill(
+                                  label: '${word.level} · ${meta?.label ?? ''}',
+                                  color: color,
+                                ),
+                                if (typeLabel.isNotEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  _WordMetaPill(
+                                    label: typeLabel,
+                                    color: AppTheme.accent,
+                                    muted: true,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(Icons.arrow_forward_rounded,
+                          color: color.withValues(alpha: .8), size: 17),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _WordMetaPill extends StatelessWidget {
+  const _WordMetaPill({
+    required this.label,
+    required this.color,
+    this.muted = false,
+  });
+
+  final String label;
+  final Color color;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: muted ? .09 : .12),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: color,
+            fontSize: 8,
+            fontWeight: FontWeight.w800,
+            letterSpacing: .1,
+          ),
+        ),
+      );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

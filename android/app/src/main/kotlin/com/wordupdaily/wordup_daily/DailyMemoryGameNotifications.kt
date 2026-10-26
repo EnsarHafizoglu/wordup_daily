@@ -65,13 +65,14 @@ internal object DailyMemoryGameAlarm {
         val hour = (prefs.all["flutter.memory_game_reminder_hour"] as? Number)?.toInt() ?: -1
         val minute = (prefs.all["flutter.memory_game_reminder_minute"] as? Number)?.toInt() ?: -1
         if (hour !in 0..23 || minute !in 0..59) return
+        if (!prefs.getBoolean("flutter.memory_game_reminder_enabled", true)) return
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
             .format(Calendar.getInstance().time)
         val completedToday = prefs.getString("flutter.memory_game_completed_date", null) == today
         schedule(context, hour, minute, completedToday)
     }
 
-    fun showNotification(context: Context) {
+    fun showNotification(context: Context, hasWords: Boolean) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -99,8 +100,16 @@ internal object DailyMemoryGameAlarm {
         }
         val notification = builder
             .setSmallIcon(context.applicationInfo.icon)
-            .setContentTitle("Günlük hafıza tekrarı")
-            .setContentText("Bugün öğrendiğin kelimeleri eşleştirme oyunuyla pekiştir.")
+            .setContentTitle(
+                if (hasWords) "Günlük hafıza tekrarı" else "Günlük öğrenme zamanı"
+            )
+            .setContentText(
+                if (hasWords) {
+                    "Bugün öğrendiğin kelimeleri eşleştirme oyunuyla pekiştir."
+                } else {
+                    "WordUp'ta kısa bir İngilizce çalışması için hazır mısın?"
+                }
+            )
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
@@ -121,8 +130,9 @@ class DailyMemoryGameReceiver : BroadcastReceiver() {
         val hasWords = prefs.getString("flutter.memory_game_words_date", null) == today &&
             studyWordCount >= 2
         val completedToday = prefs.getString("flutter.memory_game_completed_date", null) == today
-        if (!hasWords || completedToday) return
-        DailyMemoryGameAlarm.showNotification(context)
+        val enabled = prefs.getBoolean("flutter.memory_game_reminder_enabled", true)
+        if (!enabled || completedToday) return
+        DailyMemoryGameAlarm.showNotification(context, hasWords)
     }
 }
 

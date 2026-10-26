@@ -13,10 +13,52 @@ class DialogueRepository {
   static const _completedKey = 'dialogue_completed_ids';
   static const _completionHistoryKey = 'dialogue_completion_history';
   static List<Dialogue>? _catalog;
+  static const _catalogCacheDuration = Duration(minutes: 5);
+  static const _adventureCacheDuration = Duration(minutes: 2);
+  final Map<bool, ({DateTime expiresAt, List<Dialogue> value})> _catalogCache =
+      {};
+  final Map<bool, Future<List<Dialogue>>> _catalogLoads = {};
+  final Map<String,
+          ({DateTime expiresAt, List<DialogueAdventureLocation> value})>
+      _adventureCache = {};
+  final Map<String, Future<List<DialogueAdventureLocation>>> _adventureLoads =
+      {};
 
   DialogueRepository([this._client]);
 
   final SupabaseClient? _client;
+
+  Future<DialogueLevel?> getNextAdventureLevel({required String level}) async {
+    final client = _client;
+    if (client == null) return null;
+    try {
+      final current = await client
+          .from('dialogue_levels')
+          .select('sort_order')
+          .eq('code', level)
+          .maybeSingle();
+      final currentOrder = (current?['sort_order'] as num?)?.toInt();
+      if (currentOrder == null) return null;
+
+      final next = await client
+          .from('dialogue_levels')
+          .select('code,title_tr,title_en')
+          .gt('sort_order', currentOrder)
+          .order('sort_order', ascending: true)
+          .limit(1)
+          .maybeSingle();
+      if (next == null) return null;
+      return DialogueLevel(
+        code: next['code'] as String? ?? '',
+        titleTr: next['title_tr'] as String? ?? '',
+        titleEn: next['title_en'] as String? ?? '',
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Sonraki diyalog seviyesi alınamadı: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      return null;
+    }
+  }
 
   Future<List<Dialogue>> getDialogues({
     String search = '',
@@ -67,6 +109,29 @@ class DialogueRepository {
   Future<List<DialogueAdventureLocation>> getAdventurePath({
     required String level,
   }) async {
+    final cached = _adventureCache[level];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+      return cached.value;
+    }
+    final pending = _adventureLoads[level];
+    if (pending != null) return pending;
+    final load = _fetchAdventurePath(level: level);
+    _adventureLoads[level] = load;
+    try {
+      final value = await load;
+      _adventureCache[level] = (
+        expiresAt: DateTime.now().add(_adventureCacheDuration),
+        value: value,
+      );
+      return value;
+    } finally {
+      _adventureLoads.remove(level);
+    }
+  }
+
+  Future<List<DialogueAdventureLocation>> _fetchAdventurePath({
+    required String level,
+  }) async {
     final client = _client;
     if (client == null) return const [];
 
@@ -80,9 +145,8 @@ class DialogueRepository {
         .toList();
     if (levelLocations.isEmpty) return const [];
 
-    final locationIds = levelLocations
-        .map((row) => row['location_id'].toString())
-        .toList();
+    final locationIds =
+        levelLocations.map((row) => row['location_id'].toString()).toList();
     final results = await Future.wait<dynamic>([
       client
           .from('dialogue_locations')
@@ -91,7 +155,8 @@ class DialogueRepository {
           .eq('is_active', true),
       client
           .from('dialogue_scenarios')
-          .select('id,location_id,sequence_no,title_tr,title_en,briefing_tr,objective_tr,unlock_after_scenario_id')
+          .select(
+              'id,location_id,sequence_no,title_tr,title_en,briefing_tr,objective_tr,unlock_after_scenario_id')
           .eq('level_code', level)
           .eq('is_active', true)
           .order('sequence_no'),
@@ -114,7 +179,9 @@ class DialogueRepository {
 
     final prefs = await SharedPreferences.getInstance();
     final localCompleted = prefs.getStringList(_completedKey)?.toSet() ?? {};
-    final remoteProgress = await _loadRemoteProgress();
+    final remoteProgress = await _loadRemoteProgressForIds(
+      dialogueRows.map((row) => row['id'].toString()).toList(growable: false),
+    );
     final dialogueByScenario = <String, Dialogue>{};
     for (final row in dialogueRows) {
       final base = _fromRemote(row);
@@ -126,41 +193,48 @@ class DialogueRepository {
       );
     }
 
-    return levelLocations.map((levelLocation) {
-      final id = levelLocation['location_id'].toString();
-      final matchingLocations = locations.where((row) => row['id'] == id);
-      if (matchingLocations.isEmpty) return null;
-      final location = matchingLocations.first;
-      final locationScenarios = scenarios
-          .where((row) => row['location_id'] == id)
-          .map((row) {
-            final scenarioId = row['id'].toString();
-            return DialogueAdventureScenario(
-              id: scenarioId,
-              sequenceNo: (row['sequence_no'] as num?)?.toInt() ?? 0,
-              titleTr: row['title_tr'] as String? ?? '',
-              titleEn: row['title_en'] as String? ?? '',
-              briefingTr: row['briefing_tr'] as String? ?? '',
-              objectiveTr: row['objective_tr'] as String? ?? '',
-              unlockAfterScenarioId:
-                  row['unlock_after_scenario_id']?.toString(),
-              dialogue: dialogueByScenario[scenarioId],
-            );
-          })
-          .toList()
-        ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
-      return DialogueAdventureLocation(
-        id: id,
-        titleTr: location['title_tr'] as String? ?? '',
-        titleEn: location['title_en'] as String? ?? '',
-        descriptionTr: location['description_tr'] as String? ?? '',
-        iconKey: location['icon_key'] as String? ?? 'place',
-        sequenceNo: (levelLocation['sequence_no'] as num?)?.toInt() ?? 0,
-        unlockAfterLocationId:
-            levelLocation['unlock_after_location_id']?.toString(),
-        scenarios: locationScenarios,
-      );
-    }).whereType<DialogueAdventureLocation>().toList();
+    return levelLocations
+        .map((levelLocation) {
+          final id = levelLocation['location_id'].toString();
+          final matchingLocations = locations.where((row) => row['id'] == id);
+          if (matchingLocations.isEmpty) return null;
+          final location = matchingLocations.first;
+          final locationScenarios = scenarios
+              .where((row) => row['location_id'] == id)
+              .map((row) {
+                final scenarioId = row['id'].toString();
+                return DialogueAdventureScenario(
+                  id: scenarioId,
+                  sequenceNo: (row['sequence_no'] as num?)?.toInt() ?? 0,
+                  titleTr: row['title_tr'] as String? ?? '',
+                  titleEn: row['title_en'] as String? ?? '',
+                  briefingTr: row['briefing_tr'] as String? ?? '',
+                  objectiveTr: row['objective_tr'] as String? ?? '',
+                  unlockAfterScenarioId:
+                      row['unlock_after_scenario_id']?.toString(),
+                  dialogue: dialogueByScenario[scenarioId],
+                );
+              })
+              // A scenario without a linked dialogue is not playable. Keep it out
+              // of the route so it cannot become a dead end or block progression.
+              .where((scenario) => scenario.dialogue != null)
+              .toList()
+            ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
+          if (locationScenarios.isEmpty) return null;
+          return DialogueAdventureLocation(
+            id: id,
+            titleTr: location['title_tr'] as String? ?? '',
+            titleEn: location['title_en'] as String? ?? '',
+            descriptionTr: location['description_tr'] as String? ?? '',
+            iconKey: location['icon_key'] as String? ?? 'place',
+            sequenceNo: (levelLocation['sequence_no'] as num?)?.toInt() ?? 0,
+            unlockAfterLocationId:
+                levelLocation['unlock_after_location_id']?.toString(),
+            scenarios: locationScenarios,
+          );
+        })
+        .whereType<DialogueAdventureLocation>()
+        .toList();
   }
 
   Future<Dialogue?> getDailyDialogue({
@@ -187,17 +261,81 @@ class DialogueRepository {
       }
     }
 
-    final eligible = await getDialogues(maxLevel: level);
+    final seed =
+        selectedDate.year * 10000 + selectedDate.month * 100 + selectedDate.day;
+    if (client != null) {
+      try {
+        final eligibleLevels =
+            cefrLevels.take(cefrRank(level) + 1).toList(growable: false);
+        final rows = await client
+            .from('dialogues')
+            .select('id')
+            .eq('is_active', true)
+            .inFilter('level', eligibleLevels)
+            .order('level')
+            .order('sequence_no');
+        final ids = (rows as List)
+            .map((row) => (row as Map)['id'].toString())
+            .toList(growable: false);
+        if (ids.isNotEmpty) return await getDialogue(ids[seed % ids.length]);
+      } catch (error) {
+        debugPrint('Günlük diyalog seçimi alınamadı: $error');
+      }
+    }
+
+    final bundled = await _loadBundledCatalog();
+    final eligible = bundled
+        .where((item) => isLevelAtOrBelow(item.level, level))
+        .toList(growable: false);
     if (eligible.isEmpty) return null;
-    final seed = selectedDate.year * 10000 +
-        selectedDate.month * 100 +
-        selectedDate.day;
     return eligible[seed % eligible.length];
   }
 
   Future<Dialogue?> getDialogue(String id) async {
-    final items = await getDialogues();
-    for (final item in items) {
+    final client = _client;
+    if (client != null) {
+      try {
+        final numericId = int.tryParse(id);
+        final query = client.from('dialogues').select('*');
+        final row = await (numericId == null
+                ? query.eq('content_key', id)
+                : query.eq('id', numericId))
+            .maybeSingle();
+        if (row != null) {
+          final results = await Future.wait<dynamic>([
+            client
+                .from('dialogue_lines')
+                .select('*')
+                .eq('dialogue_id', row['id'])
+                .order('line_no'),
+            client
+                .from('dialogue_quiz_questions')
+                .select('*')
+                .eq('dialogue_id', row['id']),
+            _loadRemoteProgressForDialogue(row['id'].toString()),
+          ]);
+          final base = _fromRemote({
+            ...Map<String, dynamic>.from(row),
+            'dialogue_lines': results[0],
+            'dialogue_quiz_questions': results[1],
+          });
+          final progress = results[2] as Map<String, dynamic>?;
+          final prefs = await SharedPreferences.getInstance();
+          return base.copyWith(
+            isFavorite: progress?['is_favorite'] as bool? ??
+                (prefs.getStringList(_favoritesKey) ?? const []).contains(id),
+            isCompleted: progress?['is_completed'] as bool? ??
+                (prefs.getStringList(_completedKey) ?? const []).contains(id),
+          );
+        }
+      } catch (error, stackTrace) {
+        debugPrint('Diyalog detayı alınamadı ($id): $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
+
+    final bundled = await _loadBundledCatalog();
+    for (final item in bundled) {
       if (item.id == id) return item;
     }
     return null;
@@ -213,6 +351,7 @@ class DialogueRepository {
     }
     await prefs.setStringList(_favoritesKey, ids.toList());
     await _saveRemoteProgress(id, isFavorite: isFavorite);
+    _invalidateAdventureCache();
   }
 
   Future<void> markCompleted(String id) async {
@@ -234,6 +373,7 @@ class DialogueRepository {
       isCompleted: true,
       completedAt: DateTime.now().toUtc(),
     );
+    _invalidateAdventureCache();
   }
 
   Future<List<Dialogue>> getCompletedDialoguesForDate(DateTime date) async {
@@ -254,6 +394,20 @@ class DialogueRepository {
     if (ids.isEmpty) return const [];
     final dialogues = await getDialogues();
     return dialogues.where((dialogue) => ids.contains(dialogue.id)).toList();
+  }
+
+  Future<bool> isCompletedOnDate(String dialogueId, DateTime date) async {
+    final prefs = await SharedPreferences.getInstance();
+    final dateKey = _dateKey(date);
+    final local = _completionHistory(prefs)[dateKey] ?? <String>{};
+    if (local.contains(dialogueId)) return true;
+
+    final progress = await _loadRemoteProgressForDialogue(dialogueId);
+    if (progress?['is_completed'] != true) return false;
+    final completedAt = DateTime.tryParse(
+      progress?['completed_at'] as String? ?? '',
+    );
+    return completedAt != null && _dateKey(completedAt.toLocal()) == dateKey;
   }
 
   Future<Map<String, int>> getCompletedDialogueDateCounts() async {
@@ -295,6 +449,27 @@ class DialogueRepository {
       '${date.day.toString().padLeft(2, '0')}';
 
   Future<List<Dialogue>> _loadCatalog({bool remoteOnly = false}) async {
+    final cached = _catalogCache[remoteOnly];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+      return cached.value;
+    }
+    final pending = _catalogLoads[remoteOnly];
+    if (pending != null) return pending;
+    final load = _fetchCatalog(remoteOnly: remoteOnly);
+    _catalogLoads[remoteOnly] = load;
+    try {
+      final value = await load;
+      _catalogCache[remoteOnly] = (
+        expiresAt: DateTime.now().add(_catalogCacheDuration),
+        value: value,
+      );
+      return value;
+    } finally {
+      _catalogLoads.remove(remoteOnly);
+    }
+  }
+
+  Future<List<Dialogue>> _fetchCatalog({bool remoteOnly = false}) async {
     final bundled = await _loadBundledCatalog();
     final client = _client;
     if (client != null) {
@@ -377,6 +552,8 @@ class DialogueRepository {
     return bundled;
   }
 
+  void _invalidateAdventureCache() => _adventureCache.clear();
+
   Future<List<Dialogue>> _loadBundledCatalog() async {
     if (_catalog != null) return _catalog!;
     final raw = jsonDecode(
@@ -396,13 +573,11 @@ class DialogueRepository {
             .toList();
 
     final lines = children('dialogue_lines')
-      ..sort((a, b) =>
-          ((a['line_no'] ?? a['order_index']) as num)
-              .compareTo((b['line_no'] ?? b['order_index']) as num));
+      ..sort((a, b) => ((a['line_no'] ?? a['order_index']) as num? ?? 0)
+          .compareTo((b['line_no'] ?? b['order_index']) as num? ?? 0));
     final quiz = children('dialogue_quiz_questions')
-      ..sort((a, b) =>
-          ((a['order_index'] ?? a['question_no']) as num)
-              .compareTo((b['order_index'] ?? b['question_no']) as num));
+      ..sort((a, b) => ((a['order_index'] ?? a['question_no']) as num? ?? 0)
+          .compareTo((b['order_index'] ?? b['question_no']) as num? ?? 0));
     return Dialogue.fromMap({
       ...row,
       'id': row['id'].toString(),
@@ -432,6 +607,46 @@ class DialogueRepository {
     }
   }
 
+  Future<Map<String, Map<String, dynamic>>> _loadRemoteProgressForIds(
+    List<String> dialogueIds,
+  ) async {
+    final userId = _client?.auth.currentUser?.id;
+    final numericIds = dialogueIds.map(int.tryParse).whereType<int>().toList();
+    if (_client == null || userId == null || numericIds.isEmpty) return {};
+    try {
+      final rows = await _client
+          .from('user_dialogue_progress')
+          .select('dialogue_id,is_completed,is_favorite,completed_at')
+          .eq('user_id', userId)
+          .inFilter('dialogue_id', numericIds);
+      return {
+        for (final row in rows as List)
+          row['dialogue_id'].toString(): Map<String, dynamic>.from(row),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<Map<String, dynamic>?> _loadRemoteProgressForDialogue(
+    String dialogueId,
+  ) async {
+    final userId = _client?.auth.currentUser?.id;
+    final numericId = int.tryParse(dialogueId);
+    if (_client == null || userId == null || numericId == null) return null;
+    try {
+      final row = await _client
+          .from('user_dialogue_progress')
+          .select('is_completed,is_favorite,completed_at')
+          .eq('user_id', userId)
+          .eq('dialogue_id', numericId)
+          .maybeSingle();
+      return row == null ? null : Map<String, dynamic>.from(row);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _saveRemoteProgress(
     String id, {
     bool? isFavorite,
@@ -450,8 +665,8 @@ class DialogueRepository {
           .eq('dialogue_id', numericId)
           .maybeSingle();
       final localCompleted = (await SharedPreferences.getInstance())
-          .getStringList(_completedKey)
-          ?.contains(id) ??
+              .getStringList(_completedKey)
+              ?.contains(id) ??
           false;
       await client.from('user_dialogue_progress').upsert(
         {
@@ -459,10 +674,10 @@ class DialogueRepository {
           'dialogue_id': numericId,
           'is_completed': isCompleted ??
               (existing?['is_completed'] as bool? ?? localCompleted),
-          'is_favorite': isFavorite ??
-              (existing?['is_favorite'] as bool? ?? false),
-          'completed_at': completedAt?.toIso8601String() ??
-              existing?['completed_at'],
+          'is_favorite':
+              isFavorite ?? (existing?['is_favorite'] as bool? ?? false),
+          'completed_at':
+              completedAt?.toIso8601String() ?? existing?['completed_at'],
         },
         onConflict: 'user_id,dialogue_id',
       );

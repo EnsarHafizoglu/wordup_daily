@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/app_theme.dart';
 
 class LearningAnswerControls extends StatelessWidget {
   const LearningAnswerControls({
@@ -15,33 +16,127 @@ class LearningAnswerControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
       child: Row(
         children: [
           Expanded(
-            child: OutlinedButton.icon(
-              onPressed: enabled ? onForgot : null,
-              icon: const Icon(Icons.close_rounded),
-              label: const Text('Bilemedim'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-                minimumSize: const Size.fromHeight(50),
-              ),
+            child: _AnswerChoice(
+              enabled: enabled,
+              title: 'Bilemedim',
+              subtitle: 'Tekrar çalış',
+              icon: Icons.replay_rounded,
+              color: AppTheme.error,
+              onTap: onForgot,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: FilledButton.icon(
-              onPressed: enabled ? onRemembered : null,
-              icon: const Icon(Icons.check_rounded),
-              label: const Text('Bildim'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-              ),
+            child: _AnswerChoice(
+              enabled: enabled,
+              title: 'Bildim',
+              subtitle: 'İlerle',
+              icon: Icons.check_rounded,
+              color: AppTheme.primary,
+              onTap: onRemembered,
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _AnswerChoice extends StatelessWidget {
+  const _AnswerChoice({
+    required this.enabled,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final bool enabled;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+        opacity: enabled ? 1 : .55,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(19),
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            borderRadius: BorderRadius.circular(19),
+            child: Ink(
+              height: 68,
+              decoration: BoxDecoration(
+                color: color == AppTheme.error
+                    ? const Color(0xFFFCF4F0)
+                    : const Color(0xFFEEF4EF),
+                borderRadius: BorderRadius.circular(19),
+                border: Border.all(color: color.withValues(alpha: .42)),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: .10),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: color.withValues(alpha: .25)),
+                      ),
+                      child: Icon(icon, color: color, size: 19),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppTheme.textPrimaryLight,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppTheme.textSecondaryLight,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }

@@ -35,10 +35,6 @@ class MemoryGameReminderService {
       DailyReviewRepository.dateKey(),
     );
     await prefs.setInt('memory_game_today_word_count', studyWordCount);
-    if (studyWordCount < 2) {
-      await cancel();
-      return;
-    }
     await _channel.invokeMethod<void>('scheduleDaily', {
       'hour': hour,
       'minute': minute,

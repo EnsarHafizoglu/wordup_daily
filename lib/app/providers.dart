@@ -9,6 +9,7 @@ import '../data/repositories/vocabulary_repository.dart';
 import '../data/repositories/dialogue_repository.dart';
 import '../data/models/user_profile.dart';
 import '../data/models/learning_content_type.dart';
+import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
 
@@ -144,7 +145,7 @@ final todayStudiedWordCountProvider = FutureProvider<int>((ref) async {
 });
 
 final dailyStudyStreakProvider =
-    FutureProvider.autoDispose<DailyStreakSummary>((ref) async {
+    FutureProvider<DailyStreakSummary>((ref) async {
   final repository = DailyReviewRepository(DatabaseHelper());
   final user = ref.watch(currentUserProvider) ??
       ref.watch(supabaseClientProvider).auth.currentUser;
@@ -165,8 +166,7 @@ final dailyStudyStreakProvider =
   );
 });
 
-final wordGroupCountsProvider =
-    FutureProvider.autoDispose<Map<String, int>>((ref) async {
+final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
   final level = ref.watch(userProfileProvider).valueOrNull?.level;
   return ref.watch(vocabularyRepositoryProvider).getWordGroupCounts(
         contentType: LearningContentType.vocabulary,
@@ -178,28 +178,29 @@ final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {
   return DialogueRepository(ref.watch(supabaseClientProvider));
 });
 
-final dailyFeaturedProvider =
-    FutureProvider.autoDispose<DailyFeaturedContent>((ref) async {
+final dailyFeaturedProvider = FutureProvider<DailyFeaturedContent>((ref) async {
   ref.watch(todayStudyWordsRevisionProvider);
   final level = ref.watch(userProfileProvider).valueOrNull?.level ?? 'A1';
-  final words = await ref.watch(vocabularyRepositoryProvider).getWords(
-        maxLevel: level,
-      );
-  final dialogues = await ref.watch(dialogueRepositoryProvider).getDialogues(
-        maxLevel: level,
-      );
+  final repository = ref.watch(dialogueRepositoryProvider);
+  final results = await Future.wait<dynamic>([
+    ref.watch(vocabularyRepositoryProvider).getWords(maxLevel: level),
+    repository.getDailyDialogue(level: level),
+  ]);
+  final words = results[0] as List<VocabularyWord>;
+  final dialogue = results[1] as dynamic;
   final featured = DailyFeatured.pick(
     date: DateTime.now(),
     userLevel: level,
     words: words,
-    dialogues: dialogues,
+    dialogues: const [],
   );
-  final scheduledDialogue = await ref
-      .watch(dialogueRepositoryProvider)
-      .getDailyDialogue(level: level);
+  final dialogueCompletedToday = dialogue == null
+      ? false
+      : await repository.isCompletedOnDate(dialogue.id, DateTime.now());
   return DailyFeaturedContent(
     word: featured.word,
-    dialogue: scheduledDialogue ?? featured.dialogue,
+    dialogue: dialogue,
+    dialogueCompletedToday: dialogueCompletedToday,
   );
 });
 

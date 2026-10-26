@@ -126,7 +126,7 @@ class HomeScreen extends ConsumerWidget {
                       goal: goal,
                       hasDialogueTask: featured?.dialogue != null,
                       dialogueCompleted:
-                          featured?.dialogue?.isCompleted ?? false,
+                          featured?.dialogueCompletedToday ?? false,
                       onStart: () => context.go('/learn'),
                     ),
                   ),

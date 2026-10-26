@@ -237,53 +237,116 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
           if (dialogue == null) {
             return const Center(child: Text('Diyalog bulunamadı.'));
           }
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: _quizStarted
-                  ? _QuizView(
-                      dialogue: dialogue,
-                      index: _quizIndex,
-                      selected: _selectedOption,
-                      correctCount: _correctAnswers,
-                      finished: _quizFinished,
-                      onSelect: (value) =>
-                          setState(() => _selectedOption = value),
-                      onAdvance: () => _advanceQuiz(dialogue),
-                      onClose: () => context.go('/dialogues'),
-                    )
-                  : _ConversationView(
-                      dialogue: dialogue,
-                      showTranslation: _showTranslation,
-                      onToggleTranslation: (index) {
-                        setState(() {
-                          if (_showTranslation.contains(index)) {
-                            _showTranslation.remove(index);
-                          } else {
-                            _showTranslation.add(index);
-                          }
-                        });
-                      },
-                      onSpeakLine: (line) => _speak(line.textEn),
-                      onSpeakAll: () => _speakAll(dialogue),
-                      onFavorite: () => _toggleFavorite(dialogue),
-                      onFavoritePhrases: () => _favoriteLinkedWords(dialogue),
-                      onComplete: dialogue.isCompleted
-                          ? null
-                          : () => _completeDialogue(dialogue),
-                      onStartQuiz: dialogue.quiz.isEmpty
-                          ? null
-                          : () => setState(() {
-                                _quizStarted = true;
-                                _quizIndex = 0;
-                                _selectedOption = null;
-                                _correctAnswers = 0;
-                                _quizFinished = false;
-                              }),
-                    ),
+          return DialogueGameBackdrop(
+            scene: DialogueBackdropScene.conversation,
+            accent: Theme.of(context).colorScheme.tertiary,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: _quizStarted
+                    ? _QuizView(
+                        dialogue: dialogue,
+                        index: _quizIndex,
+                        selected: _selectedOption,
+                        correctCount: _correctAnswers,
+                        finished: _quizFinished,
+                        onSelect: (value) =>
+                            setState(() => _selectedOption = value),
+                        onAdvance: () => _advanceQuiz(dialogue),
+                        onClose: () => context.go('/dialogues'),
+                      )
+                    : _ConversationView(
+                        dialogue: dialogue,
+                        showTranslation: _showTranslation,
+                        onToggleTranslation: (index) {
+                          setState(() {
+                            if (_showTranslation.contains(index)) {
+                              _showTranslation.remove(index);
+                            } else {
+                              _showTranslation.add(index);
+                            }
+                          });
+                        },
+                        onSpeakLine: (line) => _speak(line.textEn),
+                        onSpeakAll: () => _speakAll(dialogue),
+                        onFavorite: () => _toggleFavorite(dialogue),
+                        onFavoritePhrases: () => _favoriteLinkedWords(dialogue),
+                        onComplete: dialogue.isCompleted
+                            ? null
+                            : () => _completeDialogue(dialogue),
+                        onStartQuiz: dialogue.quiz.isEmpty
+                            ? null
+                            : () => setState(() {
+                                  _quizStarted = true;
+                                  _quizIndex = 0;
+                                  _selectedOption = null;
+                                  _correctAnswers = 0;
+                                  _quizFinished = false;
+                                }),
+                      ),
+              ),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _LessonGuideCard extends StatelessWidget {
+  const _LessonGuideCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.tertiary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: context.appSurface.withValues(alpha: .95),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: .24)),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: .1),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(Icons.school_rounded, color: accent, size: 19),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Bu derste',
+                    style: TextStyle(
+                        color: context.appOnSurface,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(
+                  'Diyaloğu dinle, repliklere dokunup çevirileri keşfet, mini sınavla öğrendiklerini pekiştir.',
+                  style: TextStyle(
+                      color: context.appOnSurfaceVariant,
+                      fontSize: 11,
+                      height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -417,6 +480,8 @@ class _ConversationView extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        const _LessonGuideCard(),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -476,8 +541,8 @@ class _ConversationView extends ConsumerWidget {
                 size: 13, color: context.appOnSurfaceMuted),
             const SizedBox(width: 4),
             Text('Çeviri için dokun',
-                style: TextStyle(
-                    color: context.appOnSurfaceMuted, fontSize: 10)),
+                style:
+                    TextStyle(color: context.appOnSurfaceMuted, fontSize: 10)),
           ],
         ),
         const SizedBox(height: 13),
@@ -533,9 +598,7 @@ class _ConversationView extends ConsumerWidget {
                             Text(
                               line.speaker.toUpperCase(),
                               style: TextStyle(
-                                color: mine
-                                    ? scheme.primary
-                                    : AppTheme.coral,
+                                color: mine ? scheme.primary : AppTheme.coral,
                                 fontWeight: FontWeight.w900,
                                 fontSize: 9,
                                 letterSpacing: .8,
@@ -557,7 +620,8 @@ class _ConversationView extends ConsumerWidget {
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(9),
                                 decoration: BoxDecoration(
-                                  color: context.appBackground.withValues(alpha: .7),
+                                  color: context.appBackground
+                                      .withValues(alpha: .7),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Column(
@@ -589,7 +653,8 @@ class _ConversationView extends ConsumerWidget {
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 5),
                                     minimumSize: const Size(0, 30),
                                   ),
                                   onPressed: () => onToggleTranslation(index),
@@ -600,16 +665,20 @@ class _ConversationView extends ConsumerWidget {
                                     size: 15,
                                   ),
                                   label: Text(
-                                    showTranslation.contains(index) ? 'Gizle' : 'Çeviri',
+                                    showTranslation.contains(index)
+                                        ? 'Gizle'
+                                        : 'Çeviri',
                                     style: const TextStyle(fontSize: 11),
                                   ),
                                 ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
-                                  constraints: const BoxConstraints.tightFor(width: 32, height: 30),
+                                  constraints: const BoxConstraints.tightFor(
+                                      width: 32, height: 30),
                                   tooltip: 'Bu repliği dinle',
                                   onPressed: () => onSpeakLine(line),
-                                  icon: const Icon(Icons.volume_up_rounded, size: 18),
+                                  icon: const Icon(Icons.volume_up_rounded,
+                                      size: 18),
                                 ),
                               ],
                             ),
@@ -672,7 +741,8 @@ class _SpeakerAvatar extends StatelessWidget {
       ),
       child: Text(
         label.characters.first.toUpperCase(),
-        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w900),
+        style:
+            TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w900),
       ),
     );
   }
@@ -830,29 +900,6 @@ class _QuizView extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style:
-            TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12),
-      ),
     );
   }
 }

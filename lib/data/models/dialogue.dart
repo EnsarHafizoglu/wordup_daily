@@ -165,3 +165,15 @@ class DialogueAdventureScenario {
   final String? unlockAfterScenarioId;
   final Dialogue? dialogue;
 }
+
+class DialogueLevel {
+  const DialogueLevel({
+    required this.code,
+    required this.titleTr,
+    required this.titleEn,
+  });
+
+  final String code;
+  final String titleTr;
+  final String titleEn;
+}

@@ -12,6 +12,13 @@ final dialogueAdventurePathProvider =
   return ref.watch(dialogueRepositoryProvider).getAdventurePath(level: level);
 });
 
+final dialogueNextAdventureLevelProvider =
+    FutureProvider.autoDispose.family<DialogueLevel?, String>((ref, level) {
+  return ref
+      .watch(dialogueRepositoryProvider)
+      .getNextAdventureLevel(level: level);
+});
+
 class _StoryScene {
   const _StoryScene({
     required this.id,
@@ -20,7 +27,6 @@ class _StoryScene {
     required this.description,
     required this.icon,
     required this.sequenceNo,
-    required this.unlockAfterScenarioId,
     required this.dialogue,
   });
 
@@ -30,7 +36,6 @@ class _StoryScene {
   final String description;
   final IconData icon;
   final int sequenceNo;
-  final String? unlockAfterScenarioId;
   final Dialogue? dialogue;
 }
 
@@ -43,7 +48,6 @@ class _StoryPlace {
     required this.icon,
     required this.color,
     required this.sequenceNo,
-    required this.unlockAfterLocationId,
     this.scenes = const [],
   });
 
@@ -54,10 +58,7 @@ class _StoryPlace {
   final IconData icon;
   final Color color;
   final int sequenceNo;
-  final String? unlockAfterLocationId;
   final List<_StoryScene> scenes;
-
-  bool get comingSoon => scenes.isEmpty;
 }
 
 List<_StoryPlace> _storyPlacesFor(List<DialogueAdventureLocation> locations) =>
@@ -70,7 +71,6 @@ List<_StoryPlace> _storyPlacesFor(List<DialogueAdventureLocation> locations) =>
               icon: _iconForLocation(location.iconKey),
               color: _colorForLocation(location.id),
               sequenceNo: location.sequenceNo,
-              unlockAfterLocationId: location.unlockAfterLocationId,
               scenes: [
                 for (final scenario in location.scenarios)
                   _StoryScene(
@@ -80,12 +80,12 @@ List<_StoryPlace> _storyPlacesFor(List<DialogueAdventureLocation> locations) =>
                     description: scenario.briefingTr,
                     icon: Icons.chat_bubble_outline_rounded,
                     sequenceNo: scenario.sequenceNo,
-                    unlockAfterScenarioId: scenario.unlockAfterScenarioId,
                     dialogue: scenario.dialogue,
                   ),
               ],
             ))
-        .toList();
+        .toList()
+      ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
 
 Color _colorForLocation(String id) {
   final stableHash = id.codeUnits.fold<int>(0, (value, unit) => value + unit);
@@ -122,6 +122,37 @@ Map<String, Dialogue> _indexStoryDialogues(List<_StoryPlace> places) => {
           if (scene.dialogue != null) scene.dialogueId: scene.dialogue!,
     };
 
+enum DialogueBackdropScene { city, location, conversation }
+
+class DialogueGameBackdrop extends StatelessWidget {
+  const DialogueGameBackdrop({
+    super.key,
+    required this.child,
+    this.scene = DialogueBackdropScene.city,
+    this.accent = const Color(0xFF64A982),
+  });
+
+  final Widget child;
+  final DialogueBackdropScene scene;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _AdventureBackdropPainter(
+                dark: Theme.of(context).brightness == Brightness.dark,
+                scene: scene,
+                accent: accent,
+              ),
+            ),
+          ),
+          child,
+        ],
+      );
+}
+
 class DialogueWorldScreen extends ConsumerWidget {
   const DialogueWorldScreen({super.key});
 
@@ -129,6 +160,7 @@ class DialogueWorldScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final level = ref.watch(userProfileProvider).valueOrNull?.level ?? 'A1';
     final path = ref.watch(dialogueAdventurePathProvider);
+    final nextLevel = ref.watch(dialogueNextAdventureLevelProvider(level));
     return Scaffold(
       backgroundColor: context.appBackground,
       appBar: AppBar(title: const Text('Diyalog yolculuğu')),
@@ -140,9 +172,52 @@ class DialogueWorldScreen extends ConsumerWidget {
             child: const Text('Yeniden dene'),
           ),
         ),
-        data: (locations) => _WorldMap(
-          places: _storyPlacesFor(locations),
-          level: level,
+        data: (locations) {
+          final places = _storyPlacesFor(locations);
+          if (places.isEmpty) return _NoPlayableJourney(level: level);
+          return _WorldMap(
+            places: places,
+            level: level,
+            nextLevel: nextLevel,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _NoPlayableJourney extends StatelessWidget {
+  const _NoPlayableJourney({required this.level});
+
+  final String level;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.map_outlined,
+                size: 48, color: context.appOnSurfaceMuted),
+            const SizedBox(height: 14),
+            Text('$level rotası henüz hazır değil',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: context.appOnSurface,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900)),
+            const SizedBox(height: 7),
+            Text(
+              'Bu seviyede oynanabilir diyalog bulunmadığı için boş görev göstermiyoruz.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: context.appOnSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.45),
+            ),
+          ],
         ),
       ),
     );
@@ -150,20 +225,24 @@ class DialogueWorldScreen extends ConsumerWidget {
 }
 
 class _WorldMap extends StatelessWidget {
-  const _WorldMap({required this.places, required this.level});
+  const _WorldMap({
+    required this.places,
+    required this.level,
+    required this.nextLevel,
+  });
 
   final List<_StoryPlace> places;
   final String level;
+  final AsyncValue<DialogueLevel?> nextLevel;
 
   @override
   Widget build(BuildContext context) {
     final byId = _indexStoryDialogues(places);
-    final playablePlaces = places.where((place) => !place.comingSoon);
-    final totalScenes = playablePlaces.fold<int>(
+    final totalScenes = places.fold<int>(
       0,
       (count, place) => count + place.scenes.length,
     );
-    final completeScenes = playablePlaces.fold<int>(0, (count, place) {
+    final completeScenes = places.fold<int>(0, (count, place) {
       return count +
           place.scenes
               .where((scene) => byId[scene.dialogueId]?.isCompleted ?? false)
@@ -171,100 +250,387 @@ class _WorldMap extends StatelessWidget {
     });
     final completePlaces = <bool>[];
     for (final place in places) {
-      final placeComplete = !place.comingSoon &&
-          place.scenes.isNotEmpty &&
+      final placeComplete = place.scenes.isNotEmpty &&
           place.scenes
               .every((scene) => byId[scene.dialogueId]?.isCompleted ?? false);
       completePlaces.add(placeComplete);
     }
-    final completedByLocation = <String, bool>{
-      for (var i = 0; i < places.length; i++) places[i].id: completePlaces[i],
-    };
-    final placeUnlocked = <bool>[];
-    for (final place in places) {
-      final requiredLocation = place.unlockAfterLocationId ??
-          (place.sequenceNo > 1
-              ? places
-                  .where((item) => item.sequenceNo < place.sequenceNo)
-                  .fold<_StoryPlace?>(null,
-                      (previous, item) => previous == null || item.sequenceNo > previous.sequenceNo ? item : previous)
-                  ?.id
-              : null);
-      placeUnlocked.add(!place.comingSoon &&
-          (requiredLocation == null || completedByLocation[requiredLocation] == true));
-    }
+    return DialogueGameBackdrop(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            children: [
+              _WorldHero(
+                completed: completeScenes,
+                total: totalScenes,
+                locationCount: places.length,
+                level: level,
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Text('ŞEHİR HARİTASI',
+                      style: TextStyle(
+                          color: context.appOnSurfaceMuted,
+                          fontSize: 10,
+                          letterSpacing: 1.1,
+                          fontWeight: FontWeight.w900)),
+                  const Spacer(),
+                  Text('${places.length} hikâye durağı',
+                      style: TextStyle(
+                          color: context.appOnSurfaceVariant,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _ZigZagRoute(
+                nodeCount: places.length,
+                nodeHeight: 92,
+                completedEdges: completePlaces.takeWhile((done) => done).length,
+                children: [
+                  for (var index = 0; index < places.length; index++)
+                    _PlaceMapNode(
+                      place: places[index],
+                      index: index,
+                      completed: completePlaces[index],
+                      completedScenes: places[index]
+                          .scenes
+                          .where((scene) =>
+                              byId[scene.dialogueId]?.isCompleted ?? false)
+                          .length,
+                      totalScenes: places[index].scenes.length,
+                      onTap: () =>
+                          context.push('/dialogues/place/${places[index].id}'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text('Haritada istediğin durağı seç. Şehir seni bekliyor!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: context.appOnSurfaceMuted,
+                      fontSize: 11,
+                      height: 1.4)),
+              const SizedBox(height: 18),
+              _FoggyLevelFrontier(nextLevel: nextLevel),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+class _FoggyLevelFrontier extends StatelessWidget {
+  const _FoggyLevelFrontier({required this.nextLevel});
+
+  final AsyncValue<DialogueLevel?> nextLevel;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = dark ? const Color(0xFFE5EDF2) : const Color(0xFF41596B);
+    return IgnorePointer(
+      child: SizedBox(
+        height: 196,
+        child: Stack(
           children: [
-            _WorldHero(
-              completed: completeScenes,
-              total: totalScenes,
-              locationCount: places.length,
-              level: level,
+            Positioned.fill(
+              child: CustomPaint(painter: _FogBankPainter(dark: dark)),
             ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                Text('DURAKLAR',
-                    style: TextStyle(
-                        color: context.appOnSurfaceMuted,
-                        fontSize: 10,
-                        letterSpacing: 1.1,
-                        fontWeight: FontWeight.w900)),
-                const Spacer(),
-                Text('${places.length} hikâye durağı',
-                    style: TextStyle(
-                        color: context.appOnSurfaceVariant,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700)),
-              ],
+            Align(
+              alignment: const Alignment(0, -.12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('ŞEHRİN DEVAMI BULUTLARIN ARDINDA',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: foreground.withValues(alpha: .82),
+                            fontSize: 9,
+                            letterSpacing: 1.05,
+                            fontWeight: FontWeight.w900,
+                            shadows: [
+                              Shadow(
+                                  color: Colors.white.withValues(alpha: .6),
+                                  blurRadius: 12),
+                            ])),
+                    const SizedBox(height: 6),
+                    nextLevel.when(
+                      loading: () => Text('Devamı sıradaki seviyede',
+                          style: TextStyle(
+                              color: foreground,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              shadows: [
+                                Shadow(
+                                    color: Colors.white.withValues(alpha: .75),
+                                    blurRadius: 14),
+                              ])),
+                      error: (_, __) => Text('Devamı sıradaki seviyede',
+                          style: TextStyle(
+                              color: foreground,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              shadows: [
+                                Shadow(
+                                    color: Colors.white.withValues(alpha: .75),
+                                    blurRadius: 14),
+                              ])),
+                      data: (level) => Text(
+                        level == null
+                            ? 'Yeni seviyeler ufukta'
+                            : 'Devamı ${level.code} · ${level.titleTr} seviyesinde',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: foreground,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            shadows: [
+                              Shadow(
+                                  color: Colors.white.withValues(alpha: .75),
+                                  blurRadius: 14),
+                            ]),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('Bu rotanın sonu; yolculuğun değil.',
+                        style: TextStyle(
+                            color: foreground.withValues(alpha: .78),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            shadows: [
+                              Shadow(
+                                  color: Colors.white.withValues(alpha: .65),
+                                  blurRadius: 12),
+                            ])),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            _ZigZagRoute(
-              nodeCount: places.length,
-              completedEdges: completePlaces.takeWhile((done) => done).length,
-              children: [
-                for (var index = 0; index < places.length; index++)
-                  _PlaceMapNode(
-                    place: places[index],
-                    index: index,
-                    completed: completePlaces[index],
-                    completedScenes: places[index]
-                        .scenes
-                        .where((scene) =>
-                            byId[scene.dialogueId]?.isCompleted ?? false)
-                        .length,
-                    totalScenes: places[index].scenes.length,
-                    unlocked: placeUnlocked[index],
-                    onTap: () {
-                      final place = places[index];
-                      if (!placeUnlocked[index]) {
-                        _showLockedMessage(context, place.comingSoon
-                            ? 'Bu durak yakında açılacak.'
-                            : 'Önce önceki mekândaki senaryoları tamamla.');
-                        return;
-                      }
-                      context.push('/dialogues/place/${place.id}');
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text('İlk durağı tamamla; sonraki mekânlar sırayla açılır.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: context.appOnSurfaceMuted,
-                    fontSize: 11,
-                    height: 1.4)),
           ],
         ),
       ),
     );
   }
+}
+
+class _FogBankPainter extends CustomPainter {
+  const _FogBankPainter({required this.dark});
+
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fog = dark ? const Color(0xFFB9CAD5) : const Color(0xFFF5FBF7);
+    final veil = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          fog.withValues(alpha: .02),
+          fog.withValues(alpha: .46),
+          fog.withValues(alpha: .9),
+        ],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, veil);
+
+    final mist = Paint()
+      ..color = fog.withValues(alpha: dark ? .5 : .78)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 19);
+    final puffs = <(double, double, double, double)>[
+      (-.13, .63, .55, .48),
+      (.15, .48, .46, .36),
+      (.43, .59, .57, .46),
+      (.76, .47, .5, .4),
+      (1.0, .64, .54, .5),
+      (.22, .87, .68, .52),
+      (.68, .84, .74, .56),
+    ];
+    for (final puff in puffs) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(size.width * puff.$1, size.height * puff.$2),
+          width: size.width * puff.$3,
+          height: size.height * puff.$4,
+        ),
+        mist,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FogBankPainter oldDelegate) =>
+      oldDelegate.dark != dark;
+}
+
+class _AdventureBackdropPainter extends CustomPainter {
+  const _AdventureBackdropPainter({
+    required this.dark,
+    required this.scene,
+    required this.accent,
+  });
+
+  final bool dark;
+  final DialogueBackdropScene scene;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final background = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: dark
+            ? [
+                const Color(0xFF18364A),
+                Color.lerp(const Color(0xFF34535A), accent, .16)!,
+                const Color(0xFF284238),
+              ]
+            : [
+                const Color(0xFF83D2D5),
+                Color.lerp(const Color(0xFFF5D9A6), accent, .12)!,
+                const Color(0xFFB8D9AB),
+              ],
+      ).createShader(rect);
+    canvas.drawRect(rect, background);
+
+    final sun = Paint()
+      ..color = const Color(0xFFFFE9A8).withValues(alpha: dark ? .32 : .82)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    final sunCenter = scene == DialogueBackdropScene.conversation
+        ? Offset(size.width * .12, size.height * .18)
+        : Offset(size.width * .82, size.height * .1);
+    canvas.drawCircle(
+        sunCenter, scene == DialogueBackdropScene.conversation ? 28 : 35, sun);
+
+    void hill(double startY, Color color, double amplitude, double phase) {
+      final path = Path()..moveTo(0, size.height * startY);
+      path.cubicTo(
+        size.width * .2,
+        size.height * (startY - amplitude),
+        size.width * .31,
+        size.height * (startY + amplitude),
+        size.width * .52,
+        size.height * (startY - amplitude * .25),
+      );
+      path.cubicTo(
+        size.width * .73,
+        size.height * (startY - amplitude * .8 + phase),
+        size.width * .84,
+        size.height * (startY + amplitude),
+        size.width,
+        size.height * (startY - amplitude * .1),
+      );
+      path
+        ..lineTo(size.width, size.height)
+        ..lineTo(0, size.height)
+        ..close();
+      canvas.drawPath(path, Paint()..color = color);
+    }
+
+    hill(
+        .35, dark ? const Color(0xFF385A54) : const Color(0xFF9EC698), .055, 0);
+    hill(.43, dark ? const Color(0xFF2D5148) : const Color(0xFF83B986), .075,
+        .025);
+
+    // Tiny skyline silhouettes make the route feel like a place to explore.
+    final skyline = Paint()
+      ..color = (dark ? const Color(0xFF1D3C3C) : const Color(0xFF61967A))
+          .withValues(alpha: dark ? .58 : .46);
+    final windowPaint = Paint()
+      ..color = const Color(0xFFFFE4A0).withValues(alpha: dark ? .25 : .58);
+    final buildings = <(double, double, double)>[
+      (.03, .48, .12),
+      (.13, .43, .16),
+      (.25, .46, .11),
+      (.67, .45, .14),
+      (.78, .4, .2),
+      (.9, .47, .13),
+    ];
+    for (final building in buildings) {
+      final x = size.width * building.$1;
+      final top = size.height * building.$2;
+      final width = size.width * .085;
+      final height = size.height * building.$3;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, top, width, height),
+          const Radius.circular(5),
+        ),
+        skyline,
+      );
+      for (var row = 0; row < 3; row++) {
+        canvas.drawRect(
+          Rect.fromLTWH(x + width * .22, top + 10 + row * 13, 4, 5),
+          windowPaint,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(x + width * .65, top + 10 + row * 13, 4, 5),
+          windowPaint,
+        );
+      }
+    }
+
+    // A winding road continues behind the stops like a board-game path.
+    final road = Path()
+      ..moveTo(size.width * .74, size.height * .53)
+      ..cubicTo(size.width * .52, size.height * .58, size.width * .35,
+          size.height * .65, size.width * .42, size.height * .71)
+      ..cubicTo(size.width * .52, size.height * .78, size.width * .75,
+          size.height * .78, size.width * .63, size.height * .85)
+      ..cubicTo(size.width * .52, size.height * .91, size.width * .28,
+          size.height * .92, size.width * .35, size.height * 1.04);
+    if (scene != DialogueBackdropScene.conversation) {
+      canvas.drawPath(
+        road,
+        Paint()
+          ..color = (scene == DialogueBackdropScene.location
+                  ? accent
+                  : dark
+                      ? const Color(0xFFE3BC74)
+                      : const Color(0xFFFFF0C5))
+              .withValues(alpha: dark ? .17 : .52)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 34
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawPath(
+        road,
+        Paint()
+          ..color = (dark ? Colors.white : const Color(0xFFC99B5C))
+              .withValues(alpha: dark ? .16 : .42)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    final glow = Paint()
+      ..color = accent.withValues(alpha: dark ? .1 : .19)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 24);
+    canvas.drawCircle(
+      Offset(
+          scene == DialogueBackdropScene.conversation
+              ? size.width * .88
+              : size.width * .08,
+          size.height * .72),
+      scene == DialogueBackdropScene.conversation ? 105 : 72,
+      glow,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdventureBackdropPainter oldDelegate) =>
+      oldDelegate.dark != dark ||
+      oldDelegate.scene != scene ||
+      oldDelegate.accent != accent;
 }
 
 class _WorldHero extends StatelessWidget {
@@ -319,7 +685,7 @@ class _WorldHero extends StatelessWidget {
                   const Icon(Icons.explore_rounded,
                       size: 15, color: Color(0xFFE8C891)),
                   const SizedBox(width: 7),
-                  Text('$level  ·  İNGİLİZCE HİKÂYE ROTASI',
+                  Text('SEVİYE $level  ·  HİKÂYE ROTASI',
                       style: TextStyle(
                           color: Colors.white.withValues(alpha: .78),
                           fontSize: 9,
@@ -328,15 +694,16 @@ class _WorldHero extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 9),
-              const Text('Şehirde bir gün',
-                  style: TextStyle(
+              Text('$level şehir macerası',
+                  style: const TextStyle(
                       color: Colors.white,
                       fontSize: 24,
                       height: 1.08,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -.5)),
               const SizedBox(height: 6),
-              Text('Günlük hayatta kullanacağın İngilizceyi hikâyelerle keşfet.',
+              Text(
+                  'Sabah şehre indi. $locationCount durak ve $total görev seni bekliyor. Haritadan istediğin hikâyeyi seç, maceraya hemen başla.',
                   style: TextStyle(
                       color: Colors.white.withValues(alpha: .76),
                       fontSize: 12,
@@ -344,9 +711,12 @@ class _WorldHero extends StatelessWidget {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  _HeroStat(icon: Icons.place_outlined, label: '$locationCount mekân'),
+                  _HeroStat(
+                      icon: Icons.place_outlined,
+                      label: '$locationCount mekân'),
                   const SizedBox(width: 8),
-                  _HeroStat(icon: Icons.forum_outlined, label: '$total senaryo'),
+                  _HeroStat(
+                      icon: Icons.forum_outlined, label: '$total senaryo'),
                 ],
               ),
               const SizedBox(height: 14),
@@ -401,7 +771,9 @@ class _HeroStat extends StatelessWidget {
         const SizedBox(width: 5),
         Text(label,
             style: const TextStyle(
-                color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w700)),
       ]),
     );
   }
@@ -414,7 +786,6 @@ class _PlaceMapNode extends StatelessWidget {
     required this.completed,
     required this.completedScenes,
     required this.totalScenes,
-    required this.unlocked,
     required this.onTap,
   });
 
@@ -423,22 +794,18 @@ class _PlaceMapNode extends StatelessWidget {
   final bool completed;
   final int completedScenes;
   final int totalScenes;
-  final bool unlocked;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final onLeft = index.isEven;
-    final status = place.comingSoon
-        ? 'YAKINDA'
-        : completed
-            ? 'TAMAMLANDI'
-            : unlocked
-                ? 'BÖLÜM ${place.sequenceNo}'
-                : 'KİLİTLİ';
-    final muted = !unlocked && !completed;
+    final status = completed
+        ? 'TAMAMLANDI'
+        : index == 0
+            ? 'BAŞLANGIÇ DURAĞI'
+            : 'DURAK ${place.sequenceNo}';
     return SizedBox(
-      height: 108,
+      height: 92,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final sideSpace = (constraints.maxWidth * .22 - 27).clamp(0.0, 80.0);
@@ -446,27 +813,27 @@ class _PlaceMapNode extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: 5),
                 child: Row(
                   children: onLeft
                       ? [
                           SizedBox(width: sideSpace),
                           _PlaceBadge(
-                              place: place,
-                              completed: completed,
-                              locked: muted),
+                            place: place,
+                            completed: completed,
+                          ),
                           const SizedBox(width: 8),
-                          Expanded(child: _placeLabel(context, status, muted)),
+                          Expanded(child: _placeLabel(context, status)),
                         ]
                       : [
-                          Expanded(child: _placeLabel(context, status, muted)),
+                          Expanded(child: _placeLabel(context, status)),
                           const SizedBox(width: 8),
                           _PlaceBadge(
-                              place: place,
-                              completed: completed,
-                              locked: muted),
+                            place: place,
+                            completed: completed,
+                          ),
                           SizedBox(width: sideSpace),
                         ],
                 ),
@@ -478,92 +845,135 @@ class _PlaceMapNode extends StatelessWidget {
     );
   }
 
-  Widget _placeLabel(BuildContext context, String status, bool muted) {
-    final align = index.isEven ? CrossAxisAlignment.start : CrossAxisAlignment.end;
+  Widget _placeLabel(BuildContext context, String status) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final baseTint = HSLColor.fromColor(place.color)
+        .withSaturation(dark ? .38 : .48)
+        .withLightness(dark ? .22 : .9)
+        .toColor();
+    final lowerTint = HSLColor.fromColor(place.color)
+        .withSaturation(dark ? .48 : .55)
+        .withLightness(dark ? .29 : .79)
+        .toColor();
+    final progress = totalScenes == 0
+        ? 0.0
+        : (completedScenes / totalScenes).clamp(0.0, 1.0).toDouble();
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: muted ? context.appSurface.withValues(alpha: .72) : context.appSurface,
-        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [baseTint, lowerTint],
+        ),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: completed
-              ? const Color(0xFF4C9C70).withValues(alpha: .4)
-              : context.appOutline,
+              ? const Color(0xFF72B890).withValues(alpha: .65)
+              : place.color.withValues(alpha: dark ? .62 : .42),
         ),
-        boxShadow: muted
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: .035),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: align,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                completed
-                    ? Icons.check_circle_rounded
-                    : muted
-                        ? Icons.lock_outline_rounded
-                        : Icons.radio_button_checked_rounded,
-                size: 12,
-                color: completed
-                    ? const Color(0xFF4C9C70)
-                    : muted
-                        ? context.appOnSurfaceMuted
-                        : place.color,
-              ),
-              const SizedBox(width: 5),
-              Text(status,
-                  maxLines: 1,
-                  style: TextStyle(
-                      color: completed
-                          ? const Color(0xFF4C9C70)
-                          : muted
-                              ? context.appOnSurfaceMuted
-                              : place.color,
-                      fontSize: 8,
-                      letterSpacing: .65,
-                      fontWeight: FontWeight.w900)),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(place.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  color: muted ? context.appOnSurfaceMuted : context.appOnSurface,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900)),
-          const SizedBox(height: 2),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(place.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: context.appOnSurfaceVariant,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w600)),
-              ),
-              const SizedBox(width: 5),
-              Text('$completedScenes/$totalScenes',
-                  style: TextStyle(
-                      color: context.appOnSurfaceMuted,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800)),
-            ],
+        boxShadow: [
+          BoxShadow(
+            color: place.color.withValues(alpha: dark ? .18 : .2),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(17),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -8,
+              top: -14,
+              child: Icon(place.icon,
+                  size: 76,
+                  color: Colors.white.withValues(alpha: dark ? .09 : .3)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        completed
+                            ? Icons.check_circle_rounded
+                            : Icons.explore_rounded,
+                        size: 11,
+                        color:
+                            completed ? const Color(0xFF4C9C70) : place.color,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(status,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: completed
+                                    ? const Color(0xFF4C9C70)
+                                    : place.color,
+                                fontSize: 8,
+                                letterSpacing: .75,
+                                fontWeight: FontWeight.w900)),
+                      ),
+                      Text(place.sequenceNo.toString().padLeft(2, '0'),
+                          style: TextStyle(
+                              color: context.appOnSurfaceMuted
+                                  .withValues(alpha: .8),
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900)),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(place.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: context.appOnSurface,
+                          fontSize: 15,
+                          height: 1.05,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.2)),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(place.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: context.appOnSurfaceVariant,
+                                fontSize: 8,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                      const SizedBox(width: 6),
+                      Text('$completedScenes / $totalScenes görev',
+                          style: TextStyle(
+                              color: context.appOnSurfaceVariant,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 3,
+                      backgroundColor:
+                          Colors.white.withValues(alpha: dark ? .1 : .48),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                          completed ? const Color(0xFF4C9C70) : place.color),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -573,44 +983,36 @@ class _PlaceBadge extends StatelessWidget {
   const _PlaceBadge({
     required this.place,
     required this.completed,
-    required this.locked,
   });
 
   final _StoryPlace place;
   final bool completed;
-  final bool locked;
 
   @override
   Widget build(BuildContext context) {
     final foreground = completed ? const Color(0xFF3C9A69) : place.color;
     return Container(
-      width: 58,
-      height: 58,
+      width: 50,
+      height: 50,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: locked ? context.appSurface : foreground,
+        color: foreground,
         border: Border.all(
-          color: locked ? context.appOutline : context.appBackground,
-          width: 3,
+          color: context.appBackground,
+          width: 2,
         ),
-        boxShadow: locked
-            ? null
-            : [
-                BoxShadow(
-                  color: foreground.withValues(alpha: .22),
-                  blurRadius: 16,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+        boxShadow: [
+          BoxShadow(
+            color: foreground.withValues(alpha: .28),
+            blurRadius: 13,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Icon(
-        locked
-            ? Icons.lock_rounded
-            : completed
-                ? Icons.check_rounded
-                : place.icon,
-        color: locked ? context.appOnSurfaceMuted : Colors.white,
-        size: 23,
+        completed ? Icons.check_rounded : place.icon,
+        color: Colors.white,
+        size: 21,
       ),
     );
   }
@@ -641,9 +1043,14 @@ class DialoguePlaceScreen extends ConsumerWidget {
           if (matches.isEmpty) {
             return const Center(child: Text('Mekân bulunamadı.'));
           }
-          return _PlaceStory(
-            place: matches.first,
-            places: places,
+          final place = matches.first;
+          return DialogueGameBackdrop(
+            scene: DialogueBackdropScene.location,
+            accent: place.color,
+            child: _PlaceStory(
+              place: place,
+              places: places,
+            ),
           );
         },
       ),
@@ -664,52 +1071,9 @@ class _PlaceStory extends StatelessWidget {
     final completed = scenes
         .where((scene) => byId[scene.dialogueId]?.isCompleted ?? false)
         .length;
-    final requiredLocation = place.unlockAfterLocationId ??
-        (place.sequenceNo > 1
-            ? places
-                .where((item) => item.sequenceNo < place.sequenceNo)
-                .fold<_StoryPlace?>(null, (previous, item) =>
-                    previous == null || item.sequenceNo > previous.sequenceNo
-                        ? item
-                        : previous)
-                ?.id
-            : null);
-    final completedByLocation = {
-      for (final item in places)
-        item.id: item.scenes.isNotEmpty && item.scenes.every((scene) =>
-            byId[scene.dialogueId]?.isCompleted ?? false),
-    };
-    final placeUnlocked = requiredLocation == null ||
-        completedByLocation[requiredLocation] == true;
     final sceneDone = [
-      for (final scene in scenes)
-        byId[scene.dialogueId]?.isCompleted ?? false,
+      for (final scene in scenes) byId[scene.dialogueId]?.isCompleted ?? false,
     ];
-    final anySceneAvailable = scenes.any((scene) => byId[scene.dialogueId] != null);
-    final sceneUnlocked = <bool>[];
-    for (var index = 0; index < scenes.length; index++) {
-      final scene = scenes[index];
-      final dialogue = byId[scene.dialogueId];
-      final previousSceneId = scene.sequenceNo > 1
-          ? scenes
-              .where((item) => item.sequenceNo < scene.sequenceNo)
-              .fold<_StoryScene?>(null, (previous, item) =>
-                  previous == null || item.sequenceNo > previous.sequenceNo
-                      ? item
-                      : previous)
-              ?.id
-          : null;
-      final requiredScenarioId =
-          scene.unlockAfterScenarioId ?? previousSceneId;
-      sceneUnlocked.add(
-        placeUnlocked &&
-            (requiredScenarioId == null ||
-                scenes.any((item) =>
-                    item.id == requiredScenarioId &&
-                    item.dialogue?.isCompleted == true)) &&
-            dialogue != null,
-      );
-    }
 
     return Center(
       child: ConstrainedBox(
@@ -721,58 +1085,33 @@ class _PlaceStory extends StatelessWidget {
               place: place,
               completed: completed,
               total: scenes.length,
-              unlocked: placeUnlocked,
             ),
-            if (place.comingSoon) ...[
-              const SizedBox(height: 18),
-              _ComingSoonCard(place: place),
-            ] else if (!placeUnlocked) ...[
-              const SizedBox(height: 18),
-              const _LockedStoryCard(),
-            ] else ...[
-              const SizedBox(height: 23),
-              Text('SENARYOLAR',
-                  style: TextStyle(
-                      color: context.appOnSurfaceMuted,
-                      fontSize: 10,
-                      letterSpacing: 1.1,
-                      fontWeight: FontWeight.w900)),
-              const SizedBox(height: 8),
-              if (!anySceneAvailable)
-                const _LockedStoryCard(message: 'Bu mekânın senaryoları yüklenemedi.'),
-              if (anySceneAvailable)
-                _ZigZagRoute(
-                  nodeCount: scenes.length,
-                  completedEdges: sceneDone.takeWhile((done) => done).length,
-                  nodeHeight: 104,
-                  children: List.generate(scenes.length, (index) {
-                    final scene = scenes[index];
-                    final dialogue = byId[scene.dialogueId];
-                    final unlocked = sceneUnlocked[index];
-                    return _SceneMapNode(
-                      scene: scene,
-                      index: index,
-                      completed: sceneDone[index],
-                      unlocked: unlocked,
-                      available: dialogue != null,
-                      onTap: () {
-                        if (dialogue == null) {
-                          _showLockedMessage(
-                              context, 'Bu senaryo şu an kullanılamıyor.');
-                        } else if (!unlocked) {
-                          _showLockedMessage(
-                              context, 'Önce bir önceki senaryoyu tamamla.');
-                        } else {
-                          context.push('/dialogues/${dialogue.id}');
-                        }
-                      },
-                    );
-                  }),
-                ),
-              if (scenes.isNotEmpty && completed == scenes.length) ...[
-                const SizedBox(height: 12),
-                _PlaceCompleteCard(place: place),
-              ],
+            const SizedBox(height: 23),
+            Text('GÖREV ROTASI',
+                style: TextStyle(
+                    color: context.appOnSurfaceMuted,
+                    fontSize: 10,
+                    letterSpacing: 1.1,
+                    fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            _ZigZagRoute(
+              nodeCount: scenes.length,
+              completedEdges: sceneDone.takeWhile((done) => done).length,
+              nodeHeight: 104,
+              children: List.generate(scenes.length, (index) {
+                final scene = scenes[index];
+                final dialogue = byId[scene.dialogueId]!;
+                return _SceneMapNode(
+                  scene: scene,
+                  index: index,
+                  completed: sceneDone[index],
+                  onTap: () => context.push('/dialogues/${dialogue.id}'),
+                );
+              }),
+            ),
+            if (scenes.isNotEmpty && completed == scenes.length) ...[
+              const SizedBox(height: 12),
+              _PlaceCompleteCard(place: place),
             ],
           ],
         ),
@@ -786,13 +1125,11 @@ class _PlaceHero extends StatelessWidget {
     required this.place,
     required this.completed,
     required this.total,
-    required this.unlocked,
   });
 
   final _StoryPlace place;
   final int completed;
   final int total;
-  final bool unlocked;
 
   @override
   Widget build(BuildContext context) {
@@ -824,15 +1161,11 @@ class _PlaceHero extends StatelessWidget {
                       letterSpacing: 1,
                       fontWeight: FontWeight.w900)),
               const Spacer(),
-              if (!place.comingSoon)
-                Text('$completed / $total',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900)),
-              if (!unlocked || place.comingSoon)
-                const Icon(Icons.lock_outline_rounded,
-                    color: Colors.white70, size: 17),
+              Text('$completed / $total',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900)),
             ],
           ),
           const SizedBox(height: 12),
@@ -842,20 +1175,18 @@ class _PlaceHero extends StatelessWidget {
                   fontSize: 18,
                   height: 1.25,
                   fontWeight: FontWeight.w900)),
-          if (!place.comingSoon) ...[
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 6,
-                backgroundColor: Colors.white.withValues(alpha: .22),
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  Color(0xFFFFC66D),
-                ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: Colors.white.withValues(alpha: .22),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFFFFC66D),
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -867,42 +1198,35 @@ class _SceneMapNode extends StatelessWidget {
     required this.scene,
     required this.index,
     required this.completed,
-    required this.unlocked,
-    required this.available,
     required this.onTap,
   });
 
   final _StoryScene scene;
   final int index;
   final bool completed;
-  final bool unlocked;
-  final bool available;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final left = index.isEven;
-    final muted = !unlocked;
     const nodeColor = Color(0xFFB9824B);
     final label = Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: muted ? context.appSurface.withValues(alpha: .72) : context.appSurface,
+        color: context.appSurface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: completed
               ? const Color(0xFF4C9C70).withValues(alpha: .38)
               : context.appOutline,
         ),
-        boxShadow: muted
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: .035),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .055),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -922,13 +1246,15 @@ class _SceneMapNode extends StatelessWidget {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  completed ? 'TAMAMLANDI' : 'SENARYO ${scene.sequenceNo}',
+                  completed
+                      ? 'TAMAMLANDI'
+                      : index == 0
+                          ? 'BAŞLANGIÇ GÖREVİ'
+                          : 'GÖREV ${scene.sequenceNo}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: completed
-                        ? const Color(0xFF4C9C70)
-                        : nodeColor,
+                    color: completed ? const Color(0xFF4C9C70) : nodeColor,
                     fontSize: 8,
                     letterSpacing: .65,
                     fontWeight: FontWeight.w900,
@@ -942,7 +1268,7 @@ class _SceneMapNode extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  color: muted ? context.appOnSurfaceMuted : context.appOnSurface,
+                  color: context.appOnSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.w800)),
           Text(scene.description,
@@ -960,30 +1286,20 @@ class _SceneMapNode extends StatelessWidget {
       height: 48,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: muted ? context.appSurface : nodeColor,
-        border: Border.all(
-            color: muted ? context.appOutline : nodeColor.withValues(alpha: .65),
-            width: 2),
-        boxShadow: muted
-            ? null
-            : [
-                BoxShadow(
-                  color: nodeColor.withValues(alpha: .2),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+        color: nodeColor,
+        border: Border.all(color: nodeColor.withValues(alpha: .65), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: nodeColor.withValues(alpha: .28),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Icon(
-        !available
-            ? Icons.error_outline_rounded
-            : muted
-                ? Icons.lock_rounded
-                : completed
-                    ? Icons.check_rounded
-                    : scene.icon,
+        completed ? Icons.check_rounded : scene.icon,
         size: 21,
-        color: muted ? context.appOnSurfaceMuted : Colors.white,
+        color: Colors.white,
       ),
     );
     return SizedBox(
@@ -1128,81 +1444,6 @@ class _ZigZagPainter extends CustomPainter {
       oldDelegate.pendingColor != pendingColor;
 }
 
-class _ComingSoonCard extends StatelessWidget {
-  const _ComingSoonCard({required this.place});
-
-  final _StoryPlace place;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: place.color.withValues(alpha: .25)),
-      ),
-      child: Row(
-        children: [
-          Icon(place.icon, color: place.color, size: 28),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Bu hikâye hazırlanıyor',
-                    style: TextStyle(
-                        color: context.appOnSurface,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900)),
-                const SizedBox(height: 4),
-                Text(place.intro,
-                    style: TextStyle(
-                        color: context.appOnSurfaceVariant,
-                        fontSize: 11,
-                        height: 1.4)),
-              ],
-            ),
-          ),
-          Icon(Icons.lock_outline_rounded,
-              color: context.appOnSurfaceMuted, size: 18),
-        ],
-      ),
-    );
-  }
-}
-
-class _LockedStoryCard extends StatelessWidget {
-  const _LockedStoryCard({this.message = 'Önceki mekânın tüm senaryolarını tamamla.'});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.lock_outline_rounded,
-              color: context.appOnSurfaceMuted, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(message,
-                style: TextStyle(
-                    color: context.appOnSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _PlaceCompleteCard extends StatelessWidget {
   const _PlaceCompleteCard({required this.place});
 
@@ -1215,7 +1456,8 @@ class _PlaceCompleteCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF4C9C70).withValues(alpha: .12),
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: const Color(0xFF4C9C70).withValues(alpha: .25)),
+        border:
+            Border.all(color: const Color(0xFF4C9C70).withValues(alpha: .25)),
       ),
       child: Row(
         children: [
@@ -1224,7 +1466,7 @@ class _PlaceCompleteCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '${place.title} bölümü tamamlandı! Yeni durak şehir haritasında açıldı.',
+              '${place.title} hikâyesini tamamladın! İstediğin başka bir durağa geçebilirsin.',
               style: TextStyle(
                   color: context.appOnSurface,
                   fontSize: 12,
@@ -1236,10 +1478,4 @@ class _PlaceCompleteCard extends StatelessWidget {
       ),
     );
   }
-}
-
-void _showLockedMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
 }

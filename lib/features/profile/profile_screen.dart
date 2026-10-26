@@ -56,6 +56,22 @@ class ProfileScreen extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(18, 22, 18, 24),
                       sliver: SliverList(
                         delegate: SliverChildListDelegate([
+                          Text(
+                            'Profilim',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Hesabını ve öğrenme düzenini yönet',
+                            style: TextStyle(
+                              color: context.appOnSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
                           _ProfileHeader(
                             name: name,
                             email: user?.email ?? '',
@@ -68,6 +84,8 @@ class ProfileScreen extends ConsumerWidget {
                                 context.push('/level-selection/edit'),
                           ),
                           const SizedBox(height: 14),
+                          const _ProfileSectionLabel('GÜNLÜK DÜZEN'),
+                          const SizedBox(height: 8),
                           _DailyGoalCard(
                             goal: profile.dailyGoal,
                             completed: todayCount,
@@ -75,6 +93,8 @@ class ProfileScreen extends ConsumerWidget {
                                 _saveProfile(context, ref, dailyGoal: goal),
                           ),
                           const SizedBox(height: 14),
+                          const _ProfileSectionLabel('TERCİHLER'),
+                          const SizedBox(height: 8),
                           _SettingsCard(children: [
                             _MemoryGameReminderSetting(
                               onToggle: (enabled, time) async {
@@ -482,31 +502,42 @@ class _ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final initial = name.trim().isEmpty ? 'W' : name.trim()[0].toUpperCase();
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: context.appOutline),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppTheme.primaryDark, AppTheme.primary],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primaryDark.withValues(alpha: .18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
         children: [
           Row(
             children: [
               Container(
-                width: 52,
-                height: 52,
+                width: 56,
+                height: 56,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: scheme.primary,
-                  borderRadius: BorderRadius.circular(16),
+                  color: Colors.white.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(19),
+                  border:
+                      Border.all(color: Colors.white.withValues(alpha: .22)),
                 ),
                 child: Text(initial,
                     style: TextStyle(
-                        color: scheme.onPrimary,
-                        fontSize: 22,
+                        color: Colors.white,
+                        fontSize: 24,
                         fontWeight: FontWeight.w900)),
               ),
               const SizedBox(width: 12),
@@ -518,15 +549,16 @@ class _ProfileHeader extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: context.appOnSurface,
-                            fontSize: 17,
+                            color: Colors.white,
+                            fontSize: 18,
                             fontWeight: FontWeight.w900)),
                     const SizedBox(height: 2),
                     Text(email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: context.appOnSurfaceVariant, fontSize: 10)),
+                            color: Colors.white.withValues(alpha: .76),
+                            fontSize: 11)),
                   ],
                 ),
               ),
@@ -536,8 +568,8 @@ class _ProfileHeader extends StatelessWidget {
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 style: IconButton.styleFrom(
                   minimumSize: const Size(42, 42),
-                  backgroundColor: context.appSurfaceVariant,
-                  foregroundColor: context.appOnSurface,
+                  backgroundColor: Colors.white.withValues(alpha: .14),
+                  foregroundColor: Colors.white,
                 ),
               ),
             ],
@@ -547,7 +579,10 @@ class _ProfileHeader extends StatelessWidget {
             children: [
               Expanded(
                 child: _ProfileStat(
-                    label: 'SEVİYE', value: level, onTap: onEditLevel),
+                    label: 'SEVİYE',
+                    value: level,
+                    onDark: true,
+                    onTap: onEditLevel),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -555,12 +590,15 @@ class _ProfileHeader extends StatelessWidget {
                   label: 'SERİ',
                   value: '$streak gün',
                   icon: Icons.local_fire_department_rounded,
+                  onDark: true,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _ProfileStat(
-                    label: 'BUGÜN', value: '$todayCount/$dailyGoal'),
+                    label: 'BUGÜN',
+                    value: '$todayCount/$dailyGoal',
+                    onDark: true),
               ),
             ],
           ),
@@ -570,22 +608,46 @@ class _ProfileHeader extends StatelessWidget {
   }
 }
 
+class _ProfileSectionLabel extends StatelessWidget {
+  const _ProfileSectionLabel(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(left: 3),
+        child: Text(
+          title,
+          style: TextStyle(
+            color: context.appOnSurfaceVariant,
+            fontSize: 10,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1.05,
+          ),
+        ),
+      );
+}
+
 class _ProfileStat extends StatelessWidget {
   const _ProfileStat({
     required this.label,
     required this.value,
     this.icon,
     this.onTap,
+    this.onDark = false,
   });
 
   final String label;
   final String value;
   final IconData? icon;
   final VoidCallback? onTap;
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) => Material(
-        color: context.appSurfaceVariant,
+        color: onDark
+            ? Colors.white.withValues(alpha: .12)
+            : context.appSurfaceVariant,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: onTap,
@@ -597,7 +659,9 @@ class _ProfileStat extends StatelessWidget {
               children: [
                 Text(label,
                     style: TextStyle(
-                        color: context.appOnSurfaceVariant,
+                        color: onDark
+                            ? Colors.white.withValues(alpha: .72)
+                            : context.appOnSurfaceVariant,
                         fontSize: 9,
                         fontWeight: FontWeight.w800,
                         letterSpacing: .6)),
@@ -605,7 +669,11 @@ class _ProfileStat extends StatelessWidget {
                 Row(
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 14, color: context.appOnSurface),
+                      Icon(
+                        icon,
+                        size: 14,
+                        color: onDark ? Colors.white : context.appOnSurface,
+                      ),
                       const SizedBox(width: 2),
                     ],
                     Flexible(
@@ -613,9 +681,11 @@ class _ProfileStat extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              color: label == 'SEVİYE'
-                                  ? Theme.of(context).colorScheme.primary
-                                  : context.appOnSurface,
+                              color: onDark
+                                  ? Colors.white
+                                  : label == 'SEVİYE'
+                                      ? Theme.of(context).colorScheme.primary
+                                      : context.appOnSurface,
                               fontSize: 17,
                               fontWeight: FontWeight.w900)),
                     ),

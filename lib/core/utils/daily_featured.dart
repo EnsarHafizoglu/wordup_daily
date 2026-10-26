@@ -6,10 +6,12 @@ import 'cefr.dart';
 class DailyFeaturedContent {
   final VocabularyWord? word;
   final Dialogue? dialogue;
+  final bool dialogueCompletedToday;
 
   const DailyFeaturedContent({
     this.word,
     this.dialogue,
+    this.dialogueCompletedToday = false,
   });
 }
 
