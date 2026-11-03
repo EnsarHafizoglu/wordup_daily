@@ -7,6 +7,7 @@ import '../features/auth/auth_screen.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/learning/learning_screen.dart';
+import '../features/learning/learning_path_screen.dart';
 import '../features/learning/evening_test_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
@@ -308,7 +309,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'dialogue-world',
             pageBuilder: (context, state) => _shortTransitionPage(
               state: state,
-              child: const DialogueWorldScreen(),
+              child: const LearningPathScreen(),
             ),
           ),
           GoRoute(
@@ -344,6 +345,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
                 startInReview: state.uri.queryParameters['mode'] == 'review',
                 resumeSession: state.uri.queryParameters['resume'] == 'true',
+                learningUnitId: state.uri.queryParameters['unitId'],
               ),
             ),
           ),

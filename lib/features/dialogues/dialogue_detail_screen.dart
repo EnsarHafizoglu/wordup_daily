@@ -20,7 +20,8 @@ final _dialogueTtsProvider = Provider<FlutterTts>((ref) {
 
 final _dialogueDetailProvider =
     FutureProvider.autoDispose.family<Dialogue?, String>((ref, id) {
-  return ref.watch(dialogueRepositoryProvider).getDialogue(id);
+  final level = ref.watch(userProfileProvider).valueOrNull?.level ?? 'A1';
+  return ref.watch(dialogueRepositoryProvider).getDialogue(id, maxLevel: level);
 });
 
 IconData _placeIcon(String? category) {
@@ -161,6 +162,8 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     ref.invalidate(_dialogueDetailProvider(widget.dialogueId));
     ref.invalidate(dailyFeaturedProvider);
     ref.invalidate(dialogueAdventurePathProvider);
+    final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
+    ref.invalidate(learningPathProvider(level));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Diyalog tamamlandı olarak kaydedildi.')),
@@ -196,6 +199,8 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
       ref.invalidate(_dialogueDetailProvider(widget.dialogueId));
       ref.invalidate(dailyFeaturedProvider);
       ref.invalidate(dialogueAdventurePathProvider);
+      final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
+      ref.invalidate(learningPathProvider(level));
       if (!mounted) return;
       setState(() => _quizFinished = true);
       return;
@@ -235,7 +240,15 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
         ),
         data: (dialogue) {
           if (dialogue == null) {
-            return const Center(child: Text('Diyalog bulunamadı.'));
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Bu diyalog henüz açık değil. Önce bağlı kelimeleri çalışıp önceki diyaloğu tamamla.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
           }
           return DialogueGameBackdrop(
             scene: DialogueBackdropScene.conversation,

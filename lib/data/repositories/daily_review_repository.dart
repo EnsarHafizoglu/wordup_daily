@@ -221,7 +221,7 @@ class DailyReviewRepository {
     final day = dateKey(date);
     final events = await database.query(
       _eventsTable,
-      columns: ['word_id', 'is_new'],
+      columns: ['word_id', 'is_new', 'remembered'],
       where: _scopeWhere('study_date'),
       whereArgs: _scopeArgs(day),
       orderBy: 'studied_at ASC',
@@ -254,7 +254,8 @@ class DailyReviewRepository {
       items.add(DailyStudyHistoryItem(
         word: word,
         isNew: event['is_new'] == 1 || event['is_new'] == true,
-        remembered: answers[word.word.trim().toLowerCase()],
+        remembered: _eventRemembered(event['remembered']) ??
+            answers[word.word.trim().toLowerCase()],
       ));
     }
     // Handle legacy events that point to a renamed catalog ID but have a word
@@ -267,7 +268,8 @@ class DailyReviewRepository {
       items.add(DailyStudyHistoryItem(
         word: word,
         isNew: event['is_new'] == 1 || event['is_new'] == true,
-        remembered: answers[word.word.trim().toLowerCase()],
+        remembered: _eventRemembered(event['remembered']) ??
+            answers[word.word.trim().toLowerCase()],
       ));
     }
     return items;
@@ -327,6 +329,7 @@ class DailyReviewRepository {
 
   Future<void> saveStudyAnswer({
     required String wordId,
+    required bool remembered,
     required String status,
     required int correctCount,
     required int incorrectCount,
@@ -379,9 +382,19 @@ class DailyReviewRepository {
           'study_date': dateKey(lastReviewedAt.toLocal()),
           'word_id': storedWordId,
           'is_new': isNew ? 1 : 0,
+          'remembered': remembered ? 1 : 0,
           'studied_at': lastReviewedAt.toUtc().toIso8601String(),
         },
         conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await txn.update(
+        _eventsTable,
+        {'remembered': remembered ? 1 : 0},
+        where: _scopeWhere('study_date') + ' AND word_id = ?',
+        whereArgs: [
+          ..._scopeArgs(dateKey(lastReviewedAt.toLocal())),
+          storedWordId,
+        ],
       );
       if (session != null) {
         await txn.update(
@@ -689,4 +702,10 @@ class DailyReviewRepository {
         'mode': row['mode'] as String? ?? 'newWords',
         'status': row['status'] as String,
       };
+
+  bool? _eventRemembered(Object? value) {
+    if (value is bool) return value;
+    if (value is int) return value == 1;
+    return null;
+  }
 }

@@ -89,7 +89,7 @@ class ProfileScreen extends ConsumerWidget {
                           _DailyGoalCard(
                             goal: profile.dailyGoal,
                             completed: todayCount,
-                            onChanged: (goal) =>
+                            onSave: (goal) =>
                                 _saveProfile(context, ref, dailyGoal: goal),
                           ),
                           const SizedBox(height: 14),
@@ -336,10 +336,10 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _saveProfile(BuildContext context, WidgetRef ref,
+  Future<bool> _saveProfile(BuildContext context, WidgetRef ref,
       {String? displayName, int? dailyGoal}) async {
     final user = ref.read(currentUserProvider);
-    if (user == null) return;
+    if (user == null) return false;
     try {
       await ref.read(authRepositoryProvider).updateProfile(
             userId: user.id,
@@ -372,6 +372,7 @@ class ProfileScreen extends ConsumerWidget {
           const SnackBar(content: Text('Profil ayarların kaydedildi.')),
         );
       }
+      return true;
     } catch (error) {
       if (context.mounted) {
         final message = error is SocketException || error is TimeoutException
@@ -384,6 +385,7 @@ class ProfileScreen extends ConsumerWidget {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
+      return false;
     }
   }
 
@@ -698,21 +700,66 @@ class _ProfileStat extends StatelessWidget {
       );
 }
 
-class _DailyGoalCard extends StatelessWidget {
+class _DailyGoalCard extends StatefulWidget {
   const _DailyGoalCard({
     required this.goal,
     required this.completed,
-    required this.onChanged,
+    required this.onSave,
   });
 
   final int goal;
   final int completed;
-  final ValueChanged<int> onChanged;
+  final Future<bool> Function(int) onSave;
+
+  @override
+  State<_DailyGoalCard> createState() => _DailyGoalCardState();
+}
+
+class _DailyGoalCardState extends State<_DailyGoalCard> {
+  late int _draftGoal;
+  int? _savedGoalAwaitingRefresh;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _draftGoal = widget.goal;
+  }
+
+  @override
+  void didUpdateWidget(covariant _DailyGoalCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.goal != oldWidget.goal) {
+      if (_savedGoalAwaitingRefresh == widget.goal ||
+          oldWidget.goal == _draftGoal) {
+        _draftGoal = widget.goal;
+        _savedGoalAwaitingRefresh = null;
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    final savedGoal = _savedGoalAwaitingRefresh ?? widget.goal;
+    if (_saving || _draftGoal == savedGoal) return;
+    final goalToSave = _draftGoal;
+    setState(() => _saving = true);
+    final saved = await widget.onSave(goalToSave);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (saved) {
+        _draftGoal = goalToSave;
+        _savedGoalAwaitingRefresh = goalToSave;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final progress = (completed / goal).clamp(0.0, 1.0).toDouble();
+    final savedGoal = _savedGoalAwaitingRefresh ?? widget.goal;
+    final dirty = _draftGoal != savedGoal;
+    final progress = (widget.completed / _draftGoal).clamp(0.0, 1.0).toDouble();
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
@@ -741,7 +788,9 @@ class _DailyGoalCard extends StatelessWidget {
                 ),
               ),
               IconButton.filledTonal(
-                onPressed: goal <= 1 ? null : () => onChanged(goal - 1),
+                onPressed: _draftGoal <= 1 || _saving
+                    ? null
+                    : () => setState(() => _draftGoal--),
                 icon: const Icon(Icons.remove_rounded),
                 style: IconButton.styleFrom(
                   minimumSize: const Size(42, 42),
@@ -750,14 +799,16 @@ class _DailyGoalCard extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text('$goal',
+                child: Text('$_draftGoal',
                     style: TextStyle(
                         color: context.appOnSurface,
                         fontSize: 22,
                         fontWeight: FontWeight.w900)),
               ),
               IconButton.filled(
-                onPressed: goal >= 30 ? null : () => onChanged(goal + 1),
+                onPressed: _draftGoal >= 30 || _saving
+                    ? null
+                    : () => setState(() => _draftGoal++),
                 icon: const Icon(Icons.add_rounded),
                 style: IconButton.styleFrom(
                   minimumSize: const Size(42, 42),
@@ -780,10 +831,27 @@ class _DailyGoalCard extends StatelessWidget {
           const SizedBox(height: 7),
           Align(
             alignment: Alignment.centerLeft,
-            child: Text('Bugün $completed kelime tamamlandı',
+            child: Text('Bugün ${widget.completed} kelime tamamlandı',
                 style: TextStyle(
                     color: context.appOnSurfaceVariant, fontSize: 10)),
           ),
+          if (dirty) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_rounded, size: 18),
+                label: Text(_saving ? 'Kaydediliyor' : 'Hedefi kaydet'),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -7,7 +7,9 @@ import '../data/repositories/auth_repository.dart';
 import '../data/repositories/word_repository.dart';
 import '../data/repositories/vocabulary_repository.dart';
 import '../data/repositories/dialogue_repository.dart';
+import '../data/repositories/learning_path_repository.dart';
 import '../data/models/user_profile.dart';
+import '../data/models/learning_unit.dart';
 import '../data/models/learning_content_type.dart';
 import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
@@ -174,8 +176,24 @@ final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
       );
 });
 
+final learningPathRepositoryProvider = Provider<LearningPathRepository>((ref) {
+  return LearningPathRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(vocabularyRepositoryProvider),
+  );
+});
+
+final learningPathProvider = FutureProvider.autoDispose
+    .family<LearningPathSnapshot, String>((ref, levelCap) {
+  ref.watch(todayStudyWordsRevisionProvider);
+  return ref.watch(learningPathRepositoryProvider).getPath(levelCap: levelCap);
+});
+
 final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {
-  return DialogueRepository(ref.watch(supabaseClientProvider));
+  return DialogueRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(learningPathRepositoryProvider),
+  );
 });
 
 final dailyFeaturedProvider = FutureProvider<DailyFeaturedContent>((ref) async {

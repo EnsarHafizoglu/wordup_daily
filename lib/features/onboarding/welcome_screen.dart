@@ -41,6 +41,13 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
           'Zorlandığın kelimeler tekrar listene döner. Günlük hedefin ve ilerlemen tek yerde görünür.',
       visual: _WelcomeVisual.revision,
     ),
+    _WelcomeSlideData(
+      eyebrow: 'GERÇEK HAYATTA KULLAN',
+      title: 'Kelimeleri diyalogların içinde öğren.',
+      description:
+          'Yeni kelimeleri günlük durumlardaki kısa diyaloglarda gör. Böylece yalnızca anlamını değil, nerede ve nasıl kullanıldığını da öğren.',
+      visual: _WelcomeVisual.dialogue,
+    ),
   ];
 
   @override
@@ -103,10 +110,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                         ),
                       ),
                       const Spacer(),
-                      TextButton(
-                        onPressed: () => _continueToAuth(register: false),
-                        child: const Text('Giriş yap'),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -194,17 +197,15 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                         FilledButton.icon(
                           onPressed: () => _continueToAuth(register: true),
                           icon: const Icon(Icons.auto_awesome_rounded),
-                          label: const Text('Ücretsiz dene'),
+                          label: const Text('Haydi Başlayalım'),
                         ),
                     ],
                   ),
-                  if (_page == _slides.length - 1) ...[
-                    const SizedBox(height: 5),
-                    TextButton(
-                      onPressed: () => _continueToAuth(register: false),
-                      child: const Text('Zaten hesabım var · Giriş yap'),
-                    ),
-                  ],
+                  const SizedBox(height: 5),
+                  TextButton(
+                    onPressed: () => _continueToAuth(register: false),
+                    child: const Text('Zaten hesabım var · Giriş yap'),
+                  ),
                 ],
               ),
             ),
@@ -215,7 +216,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   }
 }
 
-enum _WelcomeVisual { widget, flashcard, revision }
+enum _WelcomeVisual { widget, flashcard, revision, dialogue }
 
 class _WelcomeSlideData {
   const _WelcomeSlideData({
@@ -317,7 +318,163 @@ class _VisualPanel extends StatelessWidget {
               const _FlashcardPreview(key: ValueKey('flashcard')),
             _WelcomeVisual.revision =>
               const _RevisionPreview(key: ValueKey('revision')),
+            _WelcomeVisual.dialogue =>
+              const _DialoguePreview(key: ValueKey('dialogue')),
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _DialoguePreview extends StatelessWidget {
+  const _DialoguePreview({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 370),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: scheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: scheme.shadow.withValues(alpha: .10),
+              blurRadius: 30,
+              offset: const Offset(0, 14),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(Icons.local_cafe_rounded,
+                      color: scheme.primary, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('KAFEDE SİPARİŞ',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
+                            letterSpacing: .5,
+                          )),
+                      Text('Günlük bir durum · A1',
+                          style: TextStyle(
+                              color: scheme.onSurfaceVariant, fontSize: 11)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.volume_up_rounded, color: scheme.tertiary),
+              ],
+            ),
+            const SizedBox(height: 18),
+            const _DialogueBubble(
+                speaker: 'BARISTA', text: 'What would you like to order?'),
+            const SizedBox(height: 9),
+            const _DialogueBubble(
+              speaker: 'YOU',
+              text: 'I’d like a coffee, please.',
+              isUser: true,
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: scheme.tertiary.withValues(alpha: .10),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.lightbulb_outline_rounded,
+                      color: scheme.tertiary, size: 19),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('would like',
+                            style: TextStyle(
+                                color: scheme.onSurface,
+                                fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 3),
+                        Text('kibarca istemek · “I’d like…”',
+                            style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 12,
+                                height: 1.35)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ).animate().fadeIn(duration: 450.ms).slideY(begin: .04, end: 0),
+    );
+  }
+}
+
+class _DialogueBubble extends StatelessWidget {
+  const _DialogueBubble({
+    required this.speaker,
+    required this.text,
+    this.isUser = false,
+  });
+
+  final String speaker;
+  final String text;
+  final bool isUser;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 270),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        decoration: BoxDecoration(
+          color: isUser ? scheme.primaryContainer : scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(speaker,
+                style: TextStyle(
+                    color: isUser ? scheme.primary : scheme.tertiary,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: .7)),
+            const SizedBox(height: 3),
+            Text(text,
+                style: TextStyle(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13)),
+          ],
         ),
       ),
     );

@@ -321,12 +321,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               fontWeight: FontWeight.w900,
                             ),
                           ),
-                          const Spacer(),
-                          TextButton.icon(
-                            onPressed: () => context.go('/auth'),
-                            icon: const Icon(Icons.login_rounded, size: 18),
-                            label: const Text('Giriş yap'),
-                          ),
                         ],
                       ),
                       SizedBox(height: wide ? 26 : 18),
@@ -450,7 +444,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   IconButton(
                     onPressed: () => setState(() => _registrationStep = 2),
                     icon: Icon(Icons.arrow_back_rounded),
-                    tooltip: 'Hedef adımına dön',
+                    tooltip: 'Görünüm adımına dön',
                   ),
                   Expanded(
                     child: ClipRRect(
@@ -708,8 +702,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Widget _buildPlanStep() {
-    final isThemeStep = _registrationStep == 0;
-    final isPurposeStep = _registrationStep == 1;
+    final isPurposeStep = _registrationStep == 0;
+    final isGoalStep = _registrationStep == 1;
     final selectedGoal = _dailyGoal;
     final scheme = Theme.of(context).colorScheme;
     return Container(
@@ -757,11 +751,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ]),
           const SizedBox(height: 18),
           Text(
-            isThemeStep
-                ? 'Nasıl görünmesini istersin?'
-                : isPurposeStep
-                    ? 'İngilizceyi ne için öğreniyorsun?'
-                    : 'Sana uygun bir tempo seç',
+            isPurposeStep
+                ? 'İngilizceyi ne için öğreniyorsun?'
+                : isGoalStep
+                    ? 'Sana uygun bir tempo seç'
+                    : 'Nasıl görünmesini istersin?',
             style: Theme.of(context)
                 .textTheme
                 .headlineSmall
@@ -769,31 +763,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            isThemeStep
-                ? 'Bu görünüm tercihini daha sonra profilinden değiştirebilirsin.'
-                : isPurposeStep
-                    ? 'Hedefini seç, sana göre bir öğrenme planı hazırlayalım.'
-                    : 'Her gün ayırabileceğin kısa bir süre yeterli.',
+            isPurposeStep
+                ? 'Hedefini seç, sana göre bir öğrenme planı hazırlayalım.'
+                : isGoalStep
+                    ? 'Her gün ayırabileceğin kısa bir süre yeterli.'
+                    : 'Bu görünüm tercihini daha sonra profilinden değiştirebilirsin.',
             style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
           ),
           const SizedBox(height: 18),
-          if (isThemeStep) ...[
-            _RegistrationChoice(
-              icon: Icons.light_mode_rounded,
-              title: 'Açık tema',
-              subtitle: 'Aydınlık, sıcak ve ferah görünüm',
-              selected: !_darkThemeSelected,
-              onTap: () => _selectTheme(false),
-            ),
-            const SizedBox(height: 10),
-            _RegistrationChoice(
-              icon: Icons.dark_mode_rounded,
-              title: 'Koyu tema',
-              subtitle: 'Düşük ışıkta rahat çalışma görünümü',
-              selected: _darkThemeSelected,
-              onTap: () => _selectTheme(true),
-            ),
-          ] else if (isPurposeStep)
+          if (isPurposeStep)
             ..._purposes.map((option) => Padding(
                   padding: const EdgeInsets.only(bottom: 9),
                   child: _RegistrationChoice(
@@ -804,7 +782,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     onTap: () => setState(() => _learningPurpose = option.$1),
                   ),
                 ))
-          else ...[
+          else if (isGoalStep) ...[
             _RegistrationChoice(
               icon: Icons.bolt_rounded,
               title: 'Hafif',
@@ -843,6 +821,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     height: 1.4),
               ),
             ),
+          ] else ...[
+            _RegistrationChoice(
+              icon: Icons.light_mode_rounded,
+              title: 'Açık tema',
+              subtitle: 'Aydınlık, sıcak ve ferah görünüm',
+              selected: !_darkThemeSelected,
+              onTap: () => _selectTheme(false),
+            ),
+            const SizedBox(height: 10),
+            _RegistrationChoice(
+              icon: Icons.dark_mode_rounded,
+              title: 'Koyu tema',
+              subtitle: 'Düşük ışıkta rahat çalışma görünümü',
+              selected: _darkThemeSelected,
+              onTap: () => _selectTheme(true),
+            ),
           ],
           const SizedBox(height: 14),
           SizedBox(
@@ -855,11 +849,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     borderRadius: BorderRadius.circular(15)),
               ),
               child: Text(
-                isThemeStep
-                    ? 'Temamı seçtim · Devam et'
-                    : isPurposeStep
-                        ? 'Hedefimi seçtim · Devam et'
-                        : 'Planımı seçtim · Hesap bilgilerine geç',
+                isPurposeStep
+                    ? 'Hedefimi seçtim · Devam et'
+                    : isGoalStep
+                        ? 'Planımı seçtim · Devam et'
+                        : 'Temamı seçtim · Hesap bilgilerine geç',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
             ),

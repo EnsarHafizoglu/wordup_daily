@@ -125,12 +125,14 @@ class LearningScreen extends ConsumerStatefulWidget {
     this.initialContentType,
     this.startInReview = false,
     this.resumeSession = false,
+    this.learningUnitId,
   });
 
   final String? initialWordId;
   final LearningContentType? initialContentType;
   final bool startInReview;
   final bool resumeSession;
+  final String? learningUnitId;
 
   @override
   ConsumerState<LearningScreen> createState() => _LearningScreenState();
@@ -140,12 +142,15 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
   // null = oturum baÅŸlamadÄ±
   LearningMode? _mode;
   String _level = 'B1';
+  String _profileLevel = 'B1';
   LearningContentType? _selectedContentType;
   _SessionState _session = const _SessionState();
   bool _loading = false;
   bool _initializing = true;
   bool _answerInProgress = false;
   String? _sessionDate;
+  String? _unitNotice;
+  String? _unitDialogueId;
 
   @override
   void initState() {
@@ -159,15 +164,40 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       // Ã–nce profil, yoksa SharedPreferences
       final profile = ref.read(userProfileProvider).valueOrNull;
       if (profile != null) {
-        if (mounted) setState(() => _level = profile.level);
+        if (mounted) {
+          setState(() {
+            _level = profile.level;
+            _profileLevel = profile.level;
+          });
+        }
       } else {
         final prefs = await SharedPreferences.getInstance();
         final saved = prefs.getString('user_level');
-        if (saved != null && mounted) setState(() => _level = saved);
+        if (saved != null && mounted) {
+          setState(() {
+            _level = saved;
+            _profileLevel = saved;
+          });
+        }
       }
       if (!mounted) return;
+      final unitId = widget.learningUnitId;
+      if (unitId != null && unitId.isNotEmpty) {
+        await _startLearningUnit(unitId);
+        return;
+      }
       final wordId = widget.initialWordId;
       if (wordId != null && wordId.isNotEmpty) {
+        final allowedIds = await ref
+            .read(learningPathRepositoryProvider)
+            .getStudyableWordIds(levelCap: _profileLevel);
+        if (!allowedIds.contains(wordId)) {
+          if (mounted) {
+            setState(() => _unitNotice =
+                'Bu kelime henüz öğrenme yolunda açık değil. Önceki adımı tamamla.');
+          }
+          return;
+        }
         final word =
             await ref.read(vocabularyRepositoryProvider).getWord(wordId);
         if (!mounted) return;
@@ -208,6 +238,70 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     }
   }
 
+  Future<void> _startLearningUnit(String unitId) async {
+    final path = await ref
+        .read(learningPathRepositoryProvider)
+        .getPath(levelCap: _profileLevel);
+    if (path.requiresSignIn) {
+      if (mounted) {
+        setState(() => _unitNotice = 'Bu adımı açmak için hesabına giriş yap.');
+      }
+      return;
+    }
+    final step = path.step(unitId);
+    if (step == null) {
+      if (mounted) {
+        setState(() => _unitNotice =
+            'Bu öğrenme adımı bulunamadı veya mevcut seviyenin dışında.');
+      }
+      return;
+    }
+    _unitDialogueId = step.dialogueId;
+    if (!step.hasDialogue) {
+      if (mounted) {
+        setState(() =>
+            _unitNotice = 'Bu adıma bağlı aktif bir diyalog henüz eklenmemiş.');
+      }
+      return;
+    }
+    if (step.wordIds.isEmpty) {
+      if (mounted) {
+        setState(
+            () => _unitNotice = 'Bu adıma henüz kelime eşlemesi eklenmemiş.');
+      }
+      return;
+    }
+    if (!step.wordsUnlocked) {
+      if (mounted) {
+        setState(() => _unitNotice =
+            'Bu adım kilitli. Önceki adımdaki diyaloğu tamamlamalısın.');
+      }
+      return;
+    }
+    if (step.dialogueUnlocked) {
+      if (mounted) {
+        setState(() => _unitNotice =
+            'Bu adımın kelimeleri tamamlandı. Şimdi bağlı diyaloğu açabilirsin.');
+      }
+      return;
+    }
+
+    final unlearnedIds = step.unlearnedWordIds.toSet();
+    final words = await ref.read(vocabularyRepositoryProvider).getWords(
+          level: step.levelCode,
+          contentType: LearningContentType.vocabulary,
+          allowedWordIds: unlearnedIds,
+        );
+    if (!mounted) return;
+    if (words.isEmpty) {
+      setState(() => _unitNotice =
+          'Bu adımdaki kelime kayıtları henüz sözlükte bulunamadı.');
+      return;
+    }
+    _level = step.levelCode;
+    await _startSession(LearningMode.newWords, customWords: words);
+  }
+
   Future<bool> _restoreSession() async {
     try {
       final dailyReview = DailyReviewRepository(DatabaseHelper());
@@ -215,6 +309,11 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       if (saved == null || !mounted) return false;
       final ids = (saved['word_ids'] as List).cast<String>();
       if (ids.isEmpty) return false;
+      final studyableIds = (await ref
+              .read(learningPathRepositoryProvider)
+              .getStudyableWordIds(levelCap: _profileLevel))
+          .toSet();
+      if (ids.any((id) => !studyableIds.contains(id))) return false;
       final words = await dailyReview.getWords(ids);
       if (words.isEmpty || !mounted) return false;
       final answers = Map<String, bool>.from(saved['answers'] as Map);
@@ -356,11 +455,12 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     int? customLimit,
   }) async {
     if (plan != null || (customWords != null && customWords.isNotEmpty)) {
-      final selectedWords = plan?.words ??
+      final candidates = plan?.words ??
           StudySessionPlan.fromWords(
             customWords!,
             requestedCount: customWords.length,
           ).words;
+      final selectedWords = List<VocabularyWord>.unmodifiable(candidates);
       if (selectedWords.isEmpty) return;
       await _persistNewSession(selectedWords, mode);
       if (!mounted) return;
@@ -378,7 +478,6 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     });
 
     final repo = ref.read(vocabularyRepositoryProvider);
-
     List<VocabularyWord> words;
     switch (mode) {
       case LearningMode.newWords:
@@ -482,18 +581,18 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Kelime Bulunamadı'),
+        title: const Text('Açık kelime yok'),
         content: Text(
-          '$_level seviyesinde çalışacak kelime bulunamadı.\nFarklı bir seviye veya mod deneyin.',
+          'Bu seviyede şu an çalışabileceğin kelime bulunmuyor. Daha sonra tekrar deneyebilirsin.',
           style: TextStyle(color: context.appOnSurfaceVariant),
         ),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
-              setState(() => _mode = null);
+              context.go('/dialogues');
             },
-            child: Text('Tamam'),
+            child: const Text('Öğrenme yolunu gör'),
           ),
         ],
       ),
@@ -585,6 +684,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       );
       await dailyReview.saveStudyAnswer(
         wordId: word.id,
+        remembered: answer == WordAnswer.remembered,
         status: result.status,
         correctCount: correctCount,
         incorrectCount: incorrectCount,
@@ -619,18 +719,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       ref.read(todayStudyWordsRevisionProvider.notifier).state++;
       ref.invalidate(wordGroupCountsProvider);
 
-      setState(() {
-        _session = _session.copyWith(
-          retryQueue: nextRetryQueue,
-          answers: newAnswers,
-          failedWordIds: newFailedWordIds,
-          currentIndex: nextIndex,
-          showAnswer: false,
-          isComplete: isLast,
-        );
-      });
-
-      unawaited(_syncAnswerInBackground(
+      final sync = _syncAnswerInBackground(
         userId: user?.id,
         wordId: word.id,
         catalogKey: word.catalogKey,
@@ -648,7 +737,24 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
         vocabularyRepo: vocabularyRepo,
         dailyReview: dailyReview,
-      ));
+      );
+      if (widget.learningUnitId != null) {
+        await sync;
+        ref.invalidate(learningPathProvider(_profileLevel));
+      } else {
+        unawaited(sync);
+      }
+
+      setState(() {
+        _session = _session.copyWith(
+          retryQueue: nextRetryQueue,
+          answers: newAnswers,
+          failedWordIds: newFailedWordIds,
+          currentIndex: nextIndex,
+          showAnswer: false,
+          isComplete: isLast,
+        );
+      });
 
       if (shouldAskToRetry) {
         await _askToRetry(nextRetryQueue);
@@ -842,7 +948,12 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           _mode ?? LearningMode.newWords,
           customWords: failedWords,
         ),
-        onHome: _resetSession,
+        onHome: widget.learningUnitId == null
+            ? _resetSession
+            : () => context.go('/dialogues'),
+        onOpenDialogue: _unitDialogueId == null
+            ? null
+            : () => context.go('/dialogues/$_unitDialogueId'),
       );
     }
 
@@ -856,6 +967,17 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         onShowAnswer: _revealCurrentAnswer,
         onAnswer: _onAnswer,
         onQuit: _resetSession,
+      );
+    }
+
+    if (widget.learningUnitId != null && _unitNotice != null) {
+      return _LearningUnitNotice(
+        message: _unitNotice!,
+        dialogueId: _unitDialogueId,
+        onBack: () => context.go('/dialogues'),
+        onOpenDialogue: _unitDialogueId == null
+            ? null
+            : () => context.go('/dialogues/$_unitDialogueId'),
       );
     }
 
@@ -1619,8 +1741,8 @@ class _LobbyScreen extends ConsumerWidget {
                             width: tileWidth,
                             height: tileHeight,
                             icon: Icons.chat_bubble_outline_rounded,
-                            title: 'Diyaloglar',
-                            subtitle: 'Mekânları keşfet',
+                            title: 'Öğrenme yolu',
+                            subtitle: 'Kelimelerden diyaloğa ilerle',
                             accent: const Color(0xFF627F8E),
                             onTap: () => context.push('/dialogues'),
                           ),
@@ -2722,12 +2844,74 @@ class _CardSwipeHintSide extends StatelessWidget {
 // Oturum Tamamlama EkranÄ±
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+class _LearningUnitNotice extends StatelessWidget {
+  const _LearningUnitNotice({
+    required this.message,
+    required this.onBack,
+    this.dialogueId,
+    this.onOpenDialogue,
+  });
+
+  final String message;
+  final String? dialogueId;
+  final VoidCallback onBack;
+  final VoidCallback? onOpenDialogue;
+
+  @override
+  Widget build(BuildContext context) {
+    final canOpenDialogue = dialogueId != null && onOpenDialogue != null;
+    return Scaffold(
+      backgroundColor: context.appBackground,
+      appBar: AppBar(title: const Text('Öğrenme adımı')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                canOpenDialogue
+                    ? Icons.chat_bubble_outline_rounded
+                    : Icons.lock_outline_rounded,
+                color: Theme.of(context).colorScheme.primary,
+                size: 46,
+              ),
+              const SizedBox(height: 14),
+              Text(message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: context.appOnSurface,
+                    fontSize: 15,
+                    height: 1.45,
+                    fontWeight: FontWeight.w700,
+                  )),
+              const SizedBox(height: 18),
+              if (canOpenDialogue)
+                FilledButton.icon(
+                  onPressed: onOpenDialogue,
+                  icon: const Icon(Icons.chat_rounded),
+                  label: const Text('Diyaloğu aç'),
+                ),
+              TextButton.icon(
+                onPressed: onBack,
+                icon: const Icon(Icons.route_rounded),
+                label: const Text('Öğrenme yoluna dön'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SessionCompleteScreen extends StatelessWidget {
   final _SessionState session;
   final String level;
   final VoidCallback onRestart;
   final ValueChanged<List<VocabularyWord>> onRetryFailed;
   final VoidCallback onHome;
+  final VoidCallback? onOpenDialogue;
 
   const _SessionCompleteScreen({
     required this.session,
@@ -2735,6 +2919,7 @@ class _SessionCompleteScreen extends StatelessWidget {
     required this.onRestart,
     required this.onRetryFailed,
     required this.onHome,
+    this.onOpenDialogue,
   });
 
   @override
@@ -2972,6 +3157,23 @@ class _SessionCompleteScreen extends StatelessWidget {
                   const SizedBox(height: 24),
 
                   // Butonlar
+                  if (onOpenDialogue != null) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: onOpenDialogue,
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        label: const Text('Açılan diyaloğa geç'),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(

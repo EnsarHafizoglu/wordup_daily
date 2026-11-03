@@ -23,7 +23,7 @@ class DatabaseHelper {
     final path = join(docsDir.path, 'app_data.db');
     return await openDatabase(
       path,
-      version: 11,
+      version: 13,
       onCreate: (Database db, int version) async {
         await _createVocabularyTables(db);
         await _createDailyReviewTables(db);
@@ -54,6 +54,8 @@ class DatabaseHelper {
         if (oldVersion < 9) await _createDailyMemoryGameTable(db);
         if (oldVersion < 10) await _createAccountScopedTables(db);
         if (oldVersion < 11) await _addStudySessionModeColumns(db);
+        if (oldVersion < 12) await _addSortOrderColumn(db);
+        if (oldVersion < 13) await _addStudyOutcomeColumns(db);
       },
     );
   }
@@ -78,6 +80,7 @@ class DatabaseHelper {
         category_id TEXT NOT NULL REFERENCES categories(id),
         level TEXT NOT NULL CHECK(level IN ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')),
         is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0, 1)),
+        sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -88,6 +91,8 @@ class DatabaseHelper {
         .execute('CREATE INDEX IF NOT EXISTS words_level_idx ON words(level)');
     await db.execute(
         'CREATE INDEX IF NOT EXISTS words_favorite_idx ON words(is_favorite)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS words_sort_order_idx ON words(sort_order)');
     await _createLearningProgressTable(db);
   }
 
@@ -138,6 +143,7 @@ class DatabaseHelper {
         study_date TEXT NOT NULL,
         word_id TEXT NOT NULL REFERENCES words(id) ON DELETE CASCADE,
         is_new INTEGER NOT NULL DEFAULT 0 CHECK(is_new IN (0, 1)),
+        remembered INTEGER CHECK(remembered IN (0, 1)),
         studied_at TEXT NOT NULL,
         PRIMARY KEY(study_date, word_id)
       )
@@ -155,6 +161,31 @@ class DatabaseHelper {
           "ALTER TABLE $table ADD COLUMN mode TEXT NOT NULL DEFAULT 'newWords'",
         );
       }
+    }
+  }
+
+  Future<void> _addStudyOutcomeColumns(DatabaseExecutor db) async {
+    for (final table in [
+      'daily_study_events',
+      'account_daily_study_events',
+    ]) {
+      final columns = await db.rawQuery('PRAGMA table_info($table)');
+      if (columns.any((column) => column['name'] == 'remembered')) continue;
+      await db.execute(
+        'ALTER TABLE $table ADD COLUMN remembered INTEGER CHECK(remembered IN (0, 1))',
+      );
+    }
+  }
+
+  Future<void> _addSortOrderColumn(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(words)');
+    if (!columns.any((column) => column['name'] == 'sort_order')) {
+      await db.execute(
+        'ALTER TABLE words ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS words_sort_order_idx ON words(sort_order)',
+      );
     }
   }
 
@@ -213,6 +244,7 @@ class DatabaseHelper {
         study_date TEXT NOT NULL,
         word_id TEXT NOT NULL,
         is_new INTEGER NOT NULL DEFAULT 0 CHECK(is_new IN (0, 1)),
+        remembered INTEGER CHECK(remembered IN (0, 1)),
         studied_at TEXT NOT NULL,
         PRIMARY KEY(user_id, study_date, word_id)
       )

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/utils/cefr.dart';
 import '../models/dialogue.dart';
+import 'learning_path_repository.dart';
 
 class DialogueRepository {
   static const _favoritesKey = 'dialogue_favorite_ids';
@@ -15,18 +16,19 @@ class DialogueRepository {
   static List<Dialogue>? _catalog;
   static const _catalogCacheDuration = Duration(minutes: 5);
   static const _adventureCacheDuration = Duration(minutes: 2);
-  final Map<bool, ({DateTime expiresAt, List<Dialogue> value})> _catalogCache =
-      {};
-  final Map<bool, Future<List<Dialogue>>> _catalogLoads = {};
+  final Map<String, ({DateTime expiresAt, List<Dialogue> value})>
+      _catalogCache = {};
+  final Map<String, Future<List<Dialogue>>> _catalogLoads = {};
   final Map<String,
           ({DateTime expiresAt, List<DialogueAdventureLocation> value})>
       _adventureCache = {};
   final Map<String, Future<List<DialogueAdventureLocation>>> _adventureLoads =
       {};
 
-  DialogueRepository([this._client]);
+  DialogueRepository([this._client, this._learningPathRepository]);
 
   final SupabaseClient? _client;
+  final LearningPathRepository? _learningPathRepository;
 
   Future<DialogueLevel?> getNextAdventureLevel({required String level}) async {
     final client = _client;
@@ -66,7 +68,10 @@ class DialogueRepository {
     bool favoritesOnly = false,
     bool remoteOnly = false,
   }) async {
-    final catalog = await _loadCatalog(remoteOnly: remoteOnly);
+    final catalog = await _loadCatalog(
+      remoteOnly: remoteOnly,
+      maxLevel: maxLevel,
+    );
     final prefs = await SharedPreferences.getInstance();
     final favorites = prefs.getStringList(_favoritesKey)?.toSet() ?? {};
     final completed = prefs.getStringList(_completedKey)?.toSet() ?? {};
@@ -291,9 +296,20 @@ class DialogueRepository {
     return eligible[seed % eligible.length];
   }
 
-  Future<Dialogue?> getDialogue(String id) async {
+  Future<Dialogue?> getDialogue(String id, {String maxLevel = 'A1'}) async {
     final client = _client;
     if (client != null) {
+      try {
+        final unlocked = await _learningPathRepository?.dialogueAccess(
+          dialogueId: id,
+          levelCap: maxLevel,
+        );
+        if (unlocked == false) return null;
+      } catch (_) {
+        // Learning-path dialogues fail closed when their access state cannot
+        // be checked. Legacy dialogues remain available through the old path.
+        if (int.tryParse(id) != null) return null;
+      }
       try {
         final numericId = int.tryParse(id);
         final query = client.from('dialogues').select('*');
@@ -306,8 +322,7 @@ class DialogueRepository {
             client
                 .from('dialogue_lines')
                 .select('*')
-                .eq('dialogue_id', row['id'])
-                .order('line_no'),
+                .eq('dialogue_id', row['id']),
             client
                 .from('dialogue_quiz_questions')
                 .select('*')
@@ -448,28 +463,35 @@ class DialogueRepository {
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
 
-  Future<List<Dialogue>> _loadCatalog({bool remoteOnly = false}) async {
-    final cached = _catalogCache[remoteOnly];
+  Future<List<Dialogue>> _loadCatalog({
+    bool remoteOnly = false,
+    String? maxLevel,
+  }) async {
+    final cacheKey = '${remoteOnly ? 'remote' : 'catalog'}|${maxLevel ?? '*'}';
+    final cached = _catalogCache[cacheKey];
     if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
       return cached.value;
     }
-    final pending = _catalogLoads[remoteOnly];
+    final pending = _catalogLoads[cacheKey];
     if (pending != null) return pending;
-    final load = _fetchCatalog(remoteOnly: remoteOnly);
-    _catalogLoads[remoteOnly] = load;
+    final load = _fetchCatalog(remoteOnly: remoteOnly, maxLevel: maxLevel);
+    _catalogLoads[cacheKey] = load;
     try {
       final value = await load;
-      _catalogCache[remoteOnly] = (
+      _catalogCache[cacheKey] = (
         expiresAt: DateTime.now().add(_catalogCacheDuration),
         value: value,
       );
       return value;
     } finally {
-      _catalogLoads.remove(remoteOnly);
+      _catalogLoads.remove(cacheKey);
     }
   }
 
-  Future<List<Dialogue>> _fetchCatalog({bool remoteOnly = false}) async {
+  Future<List<Dialogue>> _fetchCatalog({
+    bool remoteOnly = false,
+    String? maxLevel,
+  }) async {
     final bundled = await _loadBundledCatalog();
     final client = _client;
     if (client != null) {
@@ -483,6 +505,21 @@ class DialogueRepository {
         final remoteRows = (rows as List)
             .map((item) => Map<String, dynamic>.from(item as Map))
             .toList();
+        if (_learningPathRepository != null) {
+          final userId = client.auth.currentUser?.id;
+          final profile = userId == null
+              ? null
+              : await client
+                  .from('profiles')
+                  .select('level')
+                  .eq('id', userId)
+                  .maybeSingle();
+          final levelCap = maxLevel ?? profile?['level']?.toString() ?? 'A1';
+          final lockedIds = await _learningPathRepository!
+              .getLockedDialogueIds(levelCap: levelCap);
+          remoteRows
+              .removeWhere((row) => lockedIds.contains(row['id'].toString()));
+        }
         final dialogueIds = remoteRows.map((row) => row['id']).toList();
         final linesByDialogue = <String, List<Map<String, dynamic>>>{};
         final quizzesByDialogue = <String, List<Map<String, dynamic>>>{};
