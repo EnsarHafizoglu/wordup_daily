@@ -21,6 +21,8 @@ class VocabularyRepository {
   final DatabaseHelper _databaseHelper;
   final SupabaseClient? _client;
   final Map<String, Future<List<Map<String, dynamic>>>> _remoteWordRows = {};
+  static final Map<String, int> _seedOrderByCatalogKey = {};
+  static final Map<String, int> _seedOrderByWord = {};
   bool _localCatalogSynced = false;
   Future<void>? _remoteCatalogSync;
 
@@ -42,6 +44,13 @@ class VocabularyRepository {
     ) as Map<String, dynamic>;
     final categories = seed['categories'] as List<dynamic>;
     final words = seed['words'] as List<dynamic>;
+    _seedOrderByCatalogKey.clear();
+    _seedOrderByWord.clear();
+    for (var i = 0; i < words.length; i++) {
+      final word = words[i] as Map<String, dynamic>;
+      _seedOrderByCatalogKey[word['id'] as String] = i;
+      _seedOrderByWord[normalizeSearchText(word['word'] as String)] = i;
+    }
     final now = DateTime.now().toUtc().toIso8601String();
 
     await database.transaction((txn) async {
@@ -53,7 +62,8 @@ class VocabularyRepository {
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
-      for (final item in words) {
+      for (var i = 0; i < words.length; i++) {
+        final item = words[i];
         final word = item as Map<String, dynamic>;
         await txn.insert(
           'words',
@@ -68,10 +78,19 @@ class VocabularyRepository {
             'category_id': word['category_id'],
             'level': word['level'],
             'is_favorite': 0,
+            'sort_order': i,
             'created_at': now,
             'updated_at': now,
           },
           conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        // Keep already cached rows in the same pedagogical order as the
+        // bundled catalog until the Supabase order has been refreshed.
+        await txn.update(
+          'words',
+          {'sort_order': i},
+          where: 'word = ? COLLATE NOCASE',
+          whereArgs: [word['word']],
         );
       }
     });
@@ -110,7 +129,9 @@ class VocabularyRepository {
     bool descending = false,
     bool unseenOnly = false,
     bool dueOnly = false,
+    Set<String>? allowedWordIds,
   }) async {
+    if (allowedWordIds != null && allowedWordIds.isEmpty) return const [];
     if (contentType == LearningContentType.collocation ||
         categoryId == 'collocations') {
       return const [];
@@ -189,6 +210,9 @@ class VocabularyRepository {
         }
         final normalizedSearch = normalizeSearchText(search.trim());
         final remoteWords = rows
+            .where((row) =>
+                allowedWordIds == null ||
+                allowedWordIds.contains(row['id'].toString()))
             .map((row) => _withExtras(_fromRemote(
                   row,
                   favoriteIds.contains(row['id'] as String),
@@ -218,6 +242,7 @@ class VocabularyRepository {
           descending: descending,
           unseenOnly: unseenOnly,
           dueOnly: dueOnly,
+          allowedWordIds: allowedWordIds,
         );
         final remoteKeys =
             remoteWords.map((word) => word.word.trim().toLowerCase()).toSet();
@@ -241,6 +266,7 @@ class VocabularyRepository {
       descending: descending,
       unseenOnly: unseenOnly,
       dueOnly: dueOnly,
+      allowedWordIds: allowedWordIds,
     );
   }
 
@@ -254,6 +280,7 @@ class VocabularyRepository {
     bool descending = false,
     bool unseenOnly = false,
     bool dueOnly = false,
+    Set<String>? allowedWordIds,
   }) async {
     final exposedIds =
         (unseenOnly || dueOnly) ? await getExposedWordIds() : <String>{};
@@ -278,6 +305,13 @@ class VocabularyRepository {
       where.add('w.level = ?');
       whereArgs.add(level);
     }
+    if (allowedWordIds != null) {
+      if (allowedWordIds.isEmpty) return const [];
+      where.add(
+        'w.id IN (${List.filled(allowedWordIds.length, '?').join(', ')})',
+      );
+      whereArgs.addAll(allowedWordIds);
+    }
     if (favoritesOnly) where.add('w.is_favorite = 1');
 
     final rows = await database.rawQuery('''
@@ -285,7 +319,7 @@ class VocabularyRepository {
       FROM words w
       JOIN categories c ON c.id = w.category_id
       ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
-      ORDER BY w.word COLLATE NOCASE ${descending ? 'DESC' : 'ASC'}
+      ORDER BY w.sort_order ASC, w.word COLLATE NOCASE ASC
     ''', whereArgs);
     final progress = (unseenOnly || dueOnly)
         ? await getLocalProgress()
@@ -348,14 +382,26 @@ class VocabularyRepository {
         for (final row in categoryRows)
           (row['name'] as String).trim().toLowerCase(): row['id'] as String,
       };
-      final wordRows = await txn.query('words', columns: ['word']);
-      final knownWords = wordRows
-          .map((row) => (row['word'] as String).trim().toLowerCase())
-          .toSet();
+      final wordRows = await txn.query('words', columns: ['id', 'word']);
+      final localIdByWord = {
+        for (final row in wordRows)
+          normalizeSearchText((row['word'] as String).trim()):
+              row['id'] as String,
+      };
 
-      for (final word in words) {
+      for (var index = 0; index < words.length; index++) {
+        final word = words[index];
         final normalizedWord = word.word.trim().toLowerCase();
-        if (knownWords.contains(normalizedWord)) continue;
+        final localId = localIdByWord[normalizeSearchText(normalizedWord)];
+        if (localId != null) {
+          await txn.update(
+            'words',
+            {'sort_order': index},
+            where: 'id = ?',
+            whereArgs: [localId],
+          );
+          continue;
+        }
 
         final normalizedCategory = word.categoryName.trim().toLowerCase();
         var categoryId = categoryIdByName[normalizedCategory];
@@ -386,12 +432,13 @@ class VocabularyRepository {
             'category_id': categoryId,
             'level': word.level,
             'is_favorite': 0,
+            'sort_order': index,
             'created_at': word.createdAt.toUtc().toIso8601String(),
             'updated_at': word.updatedAt.toUtc().toIso8601String(),
           },
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
-        knownWords.add(normalizedWord);
+        localIdByWord[normalizeSearchText(normalizedWord)] = word.id;
       }
     });
   }
@@ -408,16 +455,41 @@ class VocabularyRepository {
     final request = () async {
       final rows = <Map<String, dynamic>>[];
       const pageSize = 500;
+      var hasSupabaseSortOrder = true;
       for (var offset = 0;; offset += pageSize) {
-        var query = _client!.from('words').select('*, categories(name)');
-        if (categoryId != null) query = query.eq('category_id', categoryId);
-        if (level != null) query = query.eq('level', level);
-        final page = await query
-            .eq('is_active', true)
-            .order('word', ascending: !descending)
-            .range(offset, offset + pageSize - 1);
-        rows.addAll((page as List).cast<Map<String, dynamic>>());
+        Future<List<Map<String, dynamic>>> fetchPage({
+          required bool withSortOrder,
+        }) async {
+          var query = _client!.from('words').select('*, categories(name)');
+          if (categoryId != null) query = query.eq('category_id', categoryId);
+          if (level != null) query = query.eq('level', level);
+          final activeQuery = query.eq('is_active', true);
+          final response = withSortOrder
+              ? await activeQuery
+                  .order('sort_order', ascending: true)
+                  .order('created_at', ascending: true)
+                  .order('id', ascending: true)
+                  .range(offset, offset + pageSize - 1)
+              : await activeQuery
+                  .order('created_at', ascending: true)
+                  .order('id', ascending: true)
+                  .range(offset, offset + pageSize - 1);
+          return (response as List).cast<Map<String, dynamic>>();
+        }
+
+        List<Map<String, dynamic>> page;
+        try {
+          page = await fetchPage(withSortOrder: true);
+        } on PostgrestException catch (error) {
+          if (!error.message.toLowerCase().contains('sort_order')) rethrow;
+          hasSupabaseSortOrder = false;
+          page = await fetchPage(withSortOrder: false);
+        }
+        rows.addAll(page);
         if (page.length < pageSize) break;
+      }
+      if (!hasSupabaseSortOrder) {
+        rows.sort(_compareRemoteRowsInFallbackOrder);
       }
       return rows;
     }();
@@ -430,17 +502,47 @@ class VocabularyRepository {
     }
   }
 
+  int _compareRemoteRowsInFallbackOrder(
+    Map<String, dynamic> first,
+    Map<String, dynamic> second,
+  ) {
+    int? seedOrder(Map<String, dynamic> row) {
+      final key = row['catalog_key']?.toString();
+      if (key != null) {
+        final byKey = _seedOrderByCatalogKey[key];
+        if (byKey != null) return byKey;
+      }
+      final word = row['word']?.toString();
+      return word == null ? null : _seedOrderByWord[normalizeSearchText(word)];
+    }
+
+    final firstOrder = seedOrder(first);
+    final secondOrder = seedOrder(second);
+    if (firstOrder != null && secondOrder != null) {
+      return firstOrder.compareTo(secondOrder);
+    }
+    if (firstOrder != null) return -1;
+    if (secondOrder != null) return 1;
+    final createdOrder = (first['created_at']?.toString() ?? '')
+        .compareTo(second['created_at']?.toString() ?? '');
+    if (createdOrder != 0) return createdOrder;
+    return (first['id']?.toString() ?? '')
+        .compareTo(second['id']?.toString() ?? '');
+  }
+
   Future<List<VocabularyWord>> getWordsForGroup(
     String group, {
     String search = '',
     LearningContentType? contentType,
     String? maxLevel,
+    Set<String>? allowedWordIds,
   }) async {
     final dailyReview = DailyReviewRepository(_databaseHelper);
     final wordRequest = getWords(
       search: search,
       contentType: contentType,
       maxLevel: maxLevel,
+      allowedWordIds: allowedWordIds,
     );
     await dailyReview.syncWidgetExposures();
     final results = await Future.wait<dynamic>([

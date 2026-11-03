@@ -340,17 +340,26 @@ class StudyHistoryDayScreen extends ConsumerWidget {
   }
 }
 
-class _HistoryDayContent extends StatelessWidget {
+enum _HistoryCategory { idioms, vocabulary, phrasalVerbs, dialogues }
+
+class _HistoryDayContent extends StatefulWidget {
   const _HistoryDayContent({required this.data, required this.goal});
 
   final StudyHistoryDayData data;
   final int goal;
 
   @override
+  State<_HistoryDayContent> createState() => _HistoryDayContentState();
+}
+
+class _HistoryDayContentState extends State<_HistoryDayContent> {
+  _HistoryCategory? _selectedCategory;
+
+  @override
   Widget build(BuildContext context) {
-    final visibleWords = data.words
-        .where((item) =>
-            item.word.contentType != LearningContentType.collocation)
+    final visibleWords = widget.data.words
+        .where(
+            (item) => item.word.contentType != LearningContentType.collocation)
         .toList();
     final idioms = visibleWords
         .where((item) => item.word.contentType == LearningContentType.idiom)
@@ -360,12 +369,85 @@ class _HistoryDayContent extends StatelessWidget {
             (item) => item.word.contentType == LearningContentType.vocabulary)
         .toList();
     final phrasalVerbs = visibleWords
-        .where((item) => item.word.contentType == LearningContentType.phrasalVerb)
+        .where(
+            (item) => item.word.contentType == LearningContentType.phrasalVerb)
         .toList();
-    final isEmpty = idioms.isEmpty &&
-        vocabulary.isEmpty &&
-        phrasalVerbs.isEmpty &&
-        data.dialogues.isEmpty;
+    final categories = <_HistoryCategory, int>{
+      _HistoryCategory.idioms: idioms.length,
+      _HistoryCategory.vocabulary: vocabulary.length,
+      _HistoryCategory.phrasalVerbs: phrasalVerbs.length,
+      _HistoryCategory.dialogues: widget.data.dialogues.length,
+    };
+    final availableCategories = categories.entries
+        .where((entry) => entry.value > 0)
+        .map((entry) => entry.key)
+        .toList();
+    final isEmpty = availableCategories.isEmpty;
+    final selectedCategory = availableCategories.contains(_selectedCategory)
+        ? _selectedCategory!
+        : isEmpty
+            ? null
+            : availableCategories.first;
+
+    final categoryDetails = switch (selectedCategory) {
+      _HistoryCategory.idioms => (
+          title: 'Deyimler',
+          icon: Icons.lightbulb_outline_rounded,
+          count: idioms.length,
+          children: [
+            for (final item in idioms)
+              _HistoryWordCard(
+                item: item,
+                onTap: () => context.push(
+                  '/learn?wordId=${Uri.encodeComponent(item.word.id)}&type=idiom',
+                ),
+              ),
+          ],
+        ),
+      _HistoryCategory.vocabulary => (
+          title: 'Kelimeler',
+          icon: Icons.translate_rounded,
+          count: vocabulary.length,
+          children: [
+            for (final item in vocabulary)
+              _HistoryWordCard(
+                item: item,
+                onTap: () => context.push(
+                  '/learn?wordId=${Uri.encodeComponent(item.word.id)}',
+                ),
+              ),
+          ],
+        ),
+      _HistoryCategory.phrasalVerbs => (
+          title: 'Phrasal Verbs',
+          icon: Icons.short_text_rounded,
+          count: phrasalVerbs.length,
+          children: [
+            for (final item in phrasalVerbs)
+              _HistoryWordCard(
+                item: item,
+                onTap: () => context.push(
+                  '/learn?wordId=${Uri.encodeComponent(item.word.id)}&type=phrasal_verb',
+                ),
+              ),
+          ],
+        ),
+      _HistoryCategory.dialogues => (
+          title: 'Diyaloglar',
+          icon: Icons.chat_bubble_outline_rounded,
+          count: widget.data.dialogues.length,
+          children: [
+            for (final dialogue in widget.data.dialogues)
+              _HistoryDialogueCard(
+                dialogue: dialogue,
+                onTap: () => context.push(
+                  '/dialogues/${Uri.encodeComponent(dialogue.id)}',
+                ),
+              ),
+          ],
+        ),
+      null => null,
+    };
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
@@ -376,67 +458,109 @@ class _HistoryDayContent extends StatelessWidget {
             const _HistoryEmpty(message: 'Bu tarihte kayıtlı çalışma yok.')
           else ...[
             if (visibleWords.isNotEmpty) ...[
-              _DaySummary(items: visibleWords, goal: goal),
+              _DaySummary(items: visibleWords, goal: widget.goal),
               const SizedBox(height: 18),
             ],
-            _HistoryCategorySection(
-              title: 'Deyimler',
-              icon: Icons.lightbulb_outline_rounded,
-              count: idioms.length,
-              children: [
-                for (final item in idioms)
-                  _HistoryWordCard(
-                    item: item,
-                    onTap: () => context.push(
-                      '/learn?wordId=${Uri.encodeComponent(item.word.id)}&type=idiom',
+            Text('Çalışma türü',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 9),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final category in availableCategories)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _HistoryCategoryTab(
+                        category: category,
+                        count: categories[category]!,
+                        selected: category == selectedCategory,
+                        onTap: () =>
+                            setState(() => _selectedCategory = category),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-            _HistoryCategorySection(
-              title: 'Kelimeler',
-              icon: Icons.translate_rounded,
-              count: vocabulary.length,
-              children: [
-                for (final item in vocabulary)
-                  _HistoryWordCard(
-                    item: item,
-                    onTap: () => context.push(
-                      '/learn?wordId=${Uri.encodeComponent(item.word.id)}',
-                    ),
-                  ),
-              ],
-            ),
-            _HistoryCategorySection(
-              title: 'Phrasal Verbs',
-              icon: Icons.short_text_rounded,
-              count: phrasalVerbs.length,
-              children: [
-                for (final item in phrasalVerbs)
-                  _HistoryWordCard(
-                    item: item,
-                    onTap: () => context.push(
-                      '/learn?wordId=${Uri.encodeComponent(item.word.id)}&type=phrasal_verb',
-                    ),
-                  ),
-              ],
-            ),
-            _HistoryCategorySection(
-              title: 'Diyaloglar',
-              icon: Icons.chat_bubble_outline_rounded,
-              count: data.dialogues.length,
-              children: [
-                for (final dialogue in data.dialogues)
-                  _HistoryDialogueCard(
-                    dialogue: dialogue,
-                    onTap: () => context.push(
-                      '/dialogues/${Uri.encodeComponent(dialogue.id)}',
-                    ),
-                  ),
-              ],
-            ),
+            const SizedBox(height: 16),
+            if (categoryDetails case final details?)
+              _HistoryCategorySection(
+                title: details.title,
+                icon: details.icon,
+                count: details.count,
+                children: details.children,
+              ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _HistoryCategoryTab extends StatelessWidget {
+  const _HistoryCategoryTab({
+    required this.category,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _HistoryCategory category;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (label, icon) = switch (category) {
+      _HistoryCategory.idioms => ('Deyimler', Icons.lightbulb_outline_rounded),
+      _HistoryCategory.vocabulary => ('Kelimeler', Icons.translate_rounded),
+      _HistoryCategory.phrasalVerbs => (
+          'Phrasal verbs',
+          Icons.short_text_rounded
+        ),
+      _HistoryCategory.dialogues => (
+          'Diyaloglar',
+          Icons.chat_bubble_outline_rounded
+        ),
+    };
+    return Material(
+      color: selected ? scheme.primaryContainer : context.appSurface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon,
+                  size: 17,
+                  color:
+                      selected ? scheme.primary : context.appOnSurfaceVariant),
+              const SizedBox(width: 7),
+              Text(label,
+                  style: TextStyle(
+                    color: selected ? scheme.primary : context.appOnSurface,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  )),
+              const SizedBox(width: 7),
+              Text('$count',
+                  style: TextStyle(
+                    color:
+                        selected ? scheme.primary : context.appOnSurfaceMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  )),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -703,6 +827,7 @@ class _DaySummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final known = items.where((item) => item.remembered == true).length;
     final missed = items.where((item) => item.remembered == false).length;
+    final unrecorded = items.length - known - missed;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -719,16 +844,22 @@ class _DaySummary extends StatelessWidget {
                   color: context.appOnSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.w800)),
-          Text('$known öğrenildi',
+          Text('$known bildin',
               style: const TextStyle(
                   color: Color(0xFF4CC9A8),
                   fontSize: 11,
                   fontWeight: FontWeight.w700)),
-          Text('$missed tekrar',
+          Text('$missed bilemedin',
               style: const TextStyle(
                   color: Color(0xFFE9AF64),
                   fontSize: 11,
                   fontWeight: FontWeight.w700)),
+          if (unrecorded > 0)
+            Text('$unrecorded cevap kaydı yok',
+                style: TextStyle(
+                    color: context.appOnSurfaceMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700)),
           Text('${(items.length / goal).clamp(0.0, 1.0) * 100 ~/ 1}% hedef',
               style: TextStyle(
                   color: context.appOnSurfaceVariant,
@@ -749,10 +880,10 @@ class _HistoryWordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = item.remembered == null
-        ? 'Çalışıldı'
+        ? 'Cevap kaydı yok'
         : item.remembered!
-            ? 'Öğrendim'
-            : 'Bilemedim';
+            ? 'Bildin'
+            : 'Bilemedin';
     final color = item.remembered == true
         ? const Color(0xFF4CC9A8)
         : item.remembered == false
