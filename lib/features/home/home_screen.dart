@@ -15,9 +15,42 @@ class HomeScreen extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider).valueOrNull;
     final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
     final streak = ref.watch(dailyStudyStreakProvider).valueOrNull;
-    final counts = ref.watch(wordGroupCountsProvider).valueOrNull;
     final featured = ref.watch(dailyFeaturedProvider).valueOrNull;
+    final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
+    final plan = planAsync.valueOrNull;
     final goal = profile?.dailyGoal ?? 10;
+    final goalComplete = studied >= goal;
+    final dialoguePending = featured?.dialogue != null &&
+        !(featured?.dialogueCompletedToday ?? false);
+    final plannedDueCount = plan?.dueWordCount ?? 0;
+    final dueCount = plan?.availableDueWordCount ?? 0;
+    final planCount = plan?.wordCount ?? 0;
+    final nextStep = !goalComplete
+        ? planAsync.isLoading
+            ? 'Günlük kelime seansın hazırlanıyor.'
+            : planAsync.hasError
+                ? 'Günlük plan yüklenemedi. Öğren bölümünden yeniden deneyebilirsin.'
+                : planCount > 0
+                    ? '$planCount kelime hazır${plannedDueCount > 0 ? ' · $plannedDueCount tekrar' : ''}.'
+                    : 'Bugün için çalışılabilir kelime bulunamadı.'
+        : dialoguePending
+            ? 'Kelimeler tamamlandı. Sırada günün diyaloğu var.'
+            : dueCount > 0
+                ? 'Günlük hedef tamamlandı. $dueCount kelimenin tekrarı geldi.'
+                : 'Günlük planın tamamlandı. İstersen ek çalışma yap.';
+    final actionLabel = !goalComplete
+        ? planAsync.isLoading
+            ? 'Plan hazırlanıyor…'
+            : planAsync.hasError
+                ? 'Planı yeniden yükle'
+                : planCount > 0
+                    ? 'Planı başlat · $planCount kelime'
+                    : 'Öğrenmeye geç'
+        : dialoguePending
+            ? 'Günün diyaloğunu aç'
+            : dueCount > 0
+                ? 'Tekrarları çalış · $dueCount'
+                : 'Ek çalışma yap';
     final hour = DateTime.now().hour;
     final greeting = hour < 12
         ? 'Günaydın'
@@ -58,8 +91,8 @@ class HomeScreen extends ConsumerWidget {
                                 borderRadius: BorderRadius.circular(12),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: AppTheme.primary
-                                        .withValues(alpha: .12),
+                                    color:
+                                        AppTheme.primary.withValues(alpha: .12),
                                     blurRadius: 9,
                                     offset: const Offset(0, 3),
                                   ),
@@ -127,7 +160,20 @@ class HomeScreen extends ConsumerWidget {
                       hasDialogueTask: featured?.dialogue != null,
                       dialogueCompleted:
                           featured?.dialogueCompletedToday ?? false,
-                      onStart: () => context.go('/learn'),
+                      nextStep: nextStep,
+                      actionLabel: actionLabel,
+                      onStart: () {
+                        if (!goalComplete) {
+                          context.go('/learn');
+                        } else if (dialoguePending) {
+                          context.push(
+                              '/dialogues/${Uri.encodeComponent(featured!.dialogue!.id)}');
+                        } else if (dueCount > 0) {
+                          context.go('/learn?mode=review');
+                        } else {
+                          context.go('/learn');
+                        }
+                      },
                     ),
                   ),
                 ),
@@ -156,7 +202,9 @@ class HomeScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(22, 25, 22, 28),
                   sliver: SliverToBoxAdapter(
                     child: _QuickAccess(
-                      reviewCount: counts?['review'],
+                      reviewCount: planAsync.isLoading || planAsync.hasError
+                          ? null
+                          : dueCount,
                       onReview: () => context.go('/learn?mode=review'),
                       onMemory: () => context.go('/evening-test'),
                     ),
@@ -271,65 +319,66 @@ class _WeeklyStreakStrip extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: List.generate(
-                    7,
-                    (index) {
-                      final date = monday.add(Duration(days: index));
-                      final key = DailyReviewRepository.dateKey(date);
-                      final isToday = date.year == today.year &&
-                          date.month == today.month &&
-                          date.day == today.day;
-                      final done = completedDays.contains(key);
-                      return Semantics(
-                        button: true,
-                        label:
-                            '${date.day}.${date.month}. tarihinde çalışmaları gör',
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => onSelectDate(date),
-                          child: SizedBox(
-                            width: 24,
-                            height: 28,
-                            child: Center(
-                              child: Container(
-                                width: 22,
-                                height: 22,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: done
-                                      ? streakAccent
-                                      : Colors.transparent,
-                                  border: Border.all(
-                                    color: isToday || done
-                                        ? streakAccent
-                                        : context.appOutline,
+                        7,
+                        (index) {
+                          final date = monday.add(Duration(days: index));
+                          final key = DailyReviewRepository.dateKey(date);
+                          final isToday = date.year == today.year &&
+                              date.month == today.month &&
+                              date.day == today.day;
+                          final done = completedDays.contains(key);
+                          return Semantics(
+                            button: true,
+                            label:
+                                '${date.day}.${date.month}. tarihinde çalışmaları gör',
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => onSelectDate(date),
+                              child: SizedBox(
+                                width: 24,
+                                height: 28,
+                                child: Center(
+                                  child: Container(
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: done
+                                          ? streakAccent
+                                          : Colors.transparent,
+                                      border: Border.all(
+                                        color: isToday || done
+                                            ? streakAccent
+                                            : context.appOutline,
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: done
+                                        ? Icon(
+                                            Icons.check_rounded,
+                                            color:
+                                                Theme.of(context).brightness ==
+                                                        Brightness.dark
+                                                    ? const Color(0xFF1C2923)
+                                                    : Colors.white,
+                                            size: 15,
+                                          )
+                                        : Text(
+                                            days[index],
+                                            style: TextStyle(
+                                              color: isToday
+                                                  ? streakAccent
+                                                  : context.appOnSurfaceVariant,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
                                   ),
                                 ),
-                                alignment: Alignment.center,
-                                child: done
-                                    ? Icon(
-                                        Icons.check_rounded,
-                                        color: Theme.of(context).brightness ==
-                                                Brightness.dark
-                                            ? const Color(0xFF1C2923)
-                                            : Colors.white,
-                                        size: 15,
-                                      )
-                                    : Text(
-                                        days[index],
-                                        style: TextStyle(
-                                          color: isToday
-                                              ? streakAccent
-                                              : context.appOnSurfaceVariant,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
                               ),
                             ),
-                          ),
-                        ),
-                      );
-                    },
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(height: 1),
@@ -360,6 +409,8 @@ class _GoalHero extends StatelessWidget {
     required this.goal,
     required this.hasDialogueTask,
     required this.dialogueCompleted,
+    required this.nextStep,
+    required this.actionLabel,
     required this.onStart,
   });
 
@@ -367,6 +418,8 @@ class _GoalHero extends StatelessWidget {
   final int goal;
   final bool hasDialogueTask;
   final bool dialogueCompleted;
+  final String nextStep;
+  final String actionLabel;
   final VoidCallback onStart;
 
   @override
@@ -388,7 +441,7 @@ class _GoalHero extends StatelessWidget {
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
-              color: const Color(0xFF1D754F).withValues(alpha: isDark ? .22 : .2),
+            color: const Color(0xFF1D754F).withValues(alpha: isDark ? .22 : .2),
             blurRadius: 22,
             offset: const Offset(0, 8),
           ),
@@ -440,6 +493,23 @@ class _GoalHero extends StatelessWidget {
                     : 0,
             color: const Color(0xFFFFC66D),
           ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.arrow_forward_rounded,
+                  color: Color(0xFFFFC66D), size: 15),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(nextStep,
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: .82),
+                        fontSize: 11,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -448,15 +518,15 @@ class _GoalHero extends StatelessWidget {
               onPressed: onStart,
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFFFF9EC),
-                foregroundColor: isDark
-                    ? const Color(0xFF26372F)
-                    : AppTheme.primaryDark,
+                foregroundColor:
+                    isDark ? const Color(0xFF26372F) : AppTheme.primaryDark,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(15)),
                 textStyle:
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
-              child: Text(goalComplete ? 'Ek çalışma yap' : 'Öğrenmeye geç'),
+              child: Text(actionLabel,
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ),
         ],
@@ -499,7 +569,8 @@ class _GoalMetric extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: progress == null
-                ? Container(height: 6, color: Colors.white.withValues(alpha: .16))
+                ? Container(
+                    height: 6, color: Colors.white.withValues(alpha: .16))
                 : LinearProgressIndicator(
                     value: progress,
                     minHeight: 6,

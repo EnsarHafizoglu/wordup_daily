@@ -1,10 +1,15 @@
 import '../../data/models/vocabulary_word.dart';
 
 class StudySessionPlan {
-  StudySessionPlan._({required this.words, required this.dueWordCount});
+  StudySessionPlan._({
+    required this.words,
+    required this.dueWordCount,
+    required this.availableDueWordCount,
+  });
 
   final List<VocabularyWord> words;
   final int dueWordCount;
+  final int availableDueWordCount;
 
   int get wordCount => words.length;
 
@@ -28,6 +33,7 @@ class StudySessionPlan {
     return StudySessionPlan._(
       words: selected,
       dueWordCount: due.where((word) => selectedIds.contains(word.id)).length,
+      availableDueWordCount: due.length,
     );
   }
 

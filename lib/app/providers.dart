@@ -14,6 +14,7 @@ import '../data/models/learning_content_type.dart';
 import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
+import '../features/learning/study_session_plan.dart';
 
 final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 
@@ -174,6 +175,41 @@ final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
         contentType: LearningContentType.vocabulary,
         maxLevel: level,
       );
+});
+
+/// The home screen and the learning lobby share the same due-first daily plan.
+final dailyVocabularySessionPlanProvider =
+    FutureProvider.autoDispose<StudySessionPlan>((ref) async {
+  ref.watch(todayStudyWordsRevisionProvider);
+  final profile = ref.watch(userProfileProvider).valueOrNull;
+  final level = profile?.level ?? 'A1';
+  final goal = profile?.dailyGoal ?? 10;
+  final studied = await ref.watch(todayStudiedWordCountProvider.future);
+  final remaining = goal - studied;
+  final requestedCount = remaining > 0 ? remaining : 10;
+  final repository = ref.watch(vocabularyRepositoryProvider);
+  final results = await Future.wait([
+    repository.getWords(
+      level: level,
+      contentType: LearningContentType.vocabulary,
+      dueOnly: true,
+    ),
+    repository.getWords(
+      level: level,
+      contentType: LearningContentType.vocabulary,
+      unseenOnly: true,
+    ),
+  ]);
+  final fallbackWords = await repository.getWords(
+    level: level,
+    contentType: LearningContentType.vocabulary,
+  );
+  return StudySessionPlan.newWords(
+    dueWords: results[0],
+    unseenWords: results[1],
+    fallbackWords: fallbackWords,
+    requestedCount: requestedCount,
+  );
 });
 
 final learningPathRepositoryProvider = Provider<LearningPathRepository>((ref) {
