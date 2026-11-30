@@ -940,6 +940,13 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 
     // Oturum tamamlandı
     if (_session.isComplete) {
+      final featuredDialogue = widget.learningUnitId == null
+          ? ref.watch(dailyFeaturedProvider).valueOrNull
+          : null;
+      final nextDialogueId = _unitDialogueId ??
+          (featuredDialogue?.dialogueCompletedToday == false
+              ? featuredDialogue?.dialogue?.id
+              : null);
       return _SessionCompleteScreen(
         session: _session,
         level: _level,
@@ -951,9 +958,14 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         onHome: widget.learningUnitId == null
             ? _resetSession
             : () => context.go('/dialogues'),
-        onOpenDialogue: _unitDialogueId == null
+        onOpenDialogue: nextDialogueId == null
             ? null
-            : () => context.go('/dialogues/$_unitDialogueId'),
+            : () => context.push(
+                  '/dialogues/${Uri.encodeComponent(nextDialogueId)}',
+                ),
+        dialogueActionLabel: _unitDialogueId != null
+            ? 'Öğrenme yolu diyaloğuna geç'
+            : 'Günün diyaloğunu aç',
       );
     }
 
@@ -1495,9 +1507,7 @@ class _LobbyScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final meta = _cefrMeta[level];
     final scheme = Theme.of(context).colorScheme;
-    final planAsync = ref.watch(_categorySessionPlanProvider(
-      (level: level, type: LearningContentType.vocabulary),
-    ));
+    final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
     final profile = ref.watch(userProfileProvider).valueOrNull;
     final dailyGoal = (profile?.dailyGoal ?? 10).clamp(1, 30);
     final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
@@ -1656,10 +1666,7 @@ class _LobbyScreen extends ConsumerWidget {
                             onPressed: planAsync.isLoading || sessionSize == 0
                                 ? (planAsync.hasError
                                     ? () => ref.invalidate(
-                                            _categorySessionPlanProvider((
-                                          level: level,
-                                          type: LearningContentType.vocabulary,
-                                        )))
+                                        dailyVocabularySessionPlanProvider)
                                     : null)
                                 : () =>
                                     onStart(LearningMode.newWords, plan: plan),
@@ -2025,8 +2032,8 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                         onPressed: () => _showQuitDialog(context),
                         icon: const Icon(Icons.close_rounded),
                         style: IconButton.styleFrom(
-                          backgroundColor: AppTheme.primaryLight,
-                          foregroundColor: AppTheme.primaryDark,
+                          backgroundColor: context.appSurfaceVariant,
+                          foregroundColor: context.appOnSurface,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -2039,7 +2046,7 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                                 Text(
                                   'KELİME YOLCULUĞU',
                                   style: TextStyle(
-                                    color: AppTheme.textSecondaryLight,
+                                    color: context.appOnSurfaceMuted,
                                     fontSize: 9,
                                     letterSpacing: 1,
                                     fontWeight: FontWeight.w900,
@@ -2048,8 +2055,8 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                                 const Spacer(),
                                 Text(
                                   '${widget.session.currentIndex + 1} / ${widget.session.queue.length}',
-                                  style: const TextStyle(
-                                    color: AppTheme.textPrimaryLight,
+                                  style: TextStyle(
+                                    color: context.appOnSurface,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w900,
                                   ),
@@ -2061,7 +2068,7 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                               borderRadius: BorderRadius.circular(8),
                               child: LinearProgressIndicator(
                                 value: progress,
-                                backgroundColor: AppTheme.border,
+                                backgroundColor: context.appOutline,
                                 valueColor: const AlwaysStoppedAnimation<Color>(
                                   AppTheme.accent,
                                 ),
@@ -2154,11 +2161,10 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                                       width: cardWidth - 6,
                                       height: cardHeight - 4,
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFDCD2BF),
+                                        color: context.appSurfaceVariant,
                                         borderRadius: BorderRadius.circular(29),
                                         border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha: .3),
+                                          color: context.appOutline,
                                         ),
                                       ),
                                     ),
@@ -2172,7 +2178,8 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                                       width: cardWidth - 3,
                                       height: cardHeight - 2,
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFEBE2D1),
+                                        color: Color.lerp(
+                                            context.appSurface, color, .12)!,
                                         borderRadius: BorderRadius.circular(29),
                                       ),
                                     ),
@@ -2353,6 +2360,37 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
 // Flashcard Ã–n YÃ¼zÃ¼
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+class _FlashcardPalette {
+  _FlashcardPalette(BuildContext context, Color levelColor)
+      : surface = context.appSurface,
+        border = context.appOutline,
+        text = context.appOnSurface,
+        secondary = context.appOnSurfaceVariant,
+        exampleSurface = Theme.of(context).brightness == Brightness.dark
+            ? Color.lerp(context.appSurface, context.appSurfaceVariant, .78)!
+            : Colors.white.withValues(alpha: .72),
+        accent = Theme.of(context).brightness == Brightness.dark
+            ? HSLColor.fromColor(levelColor)
+                .withLightness(.68)
+                .withSaturation(.48)
+                .toColor()
+            : levelColor,
+        header = Theme.of(context).brightness == Brightness.dark
+            ? HSLColor.fromColor(levelColor)
+                .withLightness(.34)
+                .withSaturation(.42)
+                .toColor()
+            : levelColor;
+
+  final Color surface;
+  final Color border;
+  final Color text;
+  final Color secondary;
+  final Color exampleSurface;
+  final Color accent;
+  final Color header;
+}
+
 class _FlashcardFront extends StatelessWidget {
   final VocabularyWord word;
   final Color color;
@@ -2368,12 +2406,13 @@ class _FlashcardFront extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = _FlashcardPalette(context, color);
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F0E5),
+        color: palette.surface,
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0xFFD5C9B5), width: 1),
+        border: Border.all(color: palette.border, width: 1),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF071C16).withValues(alpha: .32),
@@ -2388,7 +2427,7 @@ class _FlashcardFront extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(18, 13, 16, 13),
             decoration: BoxDecoration(
-              color: color,
+              color: palette.header,
               borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
             ),
             child: Row(children: [
@@ -2428,20 +2467,21 @@ class _FlashcardFront extends StatelessWidget {
                         width: 48,
                         height: 48,
                         decoration: BoxDecoration(
-                          color: color.withValues(alpha: .12),
+                          color: palette.accent.withValues(alpha: .12),
                           shape: BoxShape.circle,
                           border: Border.all(
-                              color: color.withValues(alpha: .28), width: 1.5),
+                              color: palette.accent.withValues(alpha: .28),
+                              width: 1.5),
                           boxShadow: [
                             BoxShadow(
-                              color: color.withValues(alpha: .12),
+                              color: palette.accent.withValues(alpha: .12),
                               blurRadius: 12,
                               offset: const Offset(0, 4),
                             ),
                           ],
                         ),
                         child: Icon(Icons.auto_awesome_rounded,
-                            color: color, size: 23),
+                            color: palette.accent, size: 23),
                       ),
                       const SizedBox(height: 12),
                       Text(
@@ -2450,7 +2490,7 @@ class _FlashcardFront extends StatelessWidget {
                           fontSize: 39,
                           height: 1.05,
                           fontWeight: FontWeight.w900,
-                          color: const Color(0xFF203A32),
+                          color: palette.text,
                           letterSpacing: -1.5,
                         ),
                         textAlign: TextAlign.center,
@@ -2462,7 +2502,7 @@ class _FlashcardFront extends StatelessWidget {
                         Text(
                           word.pronunciation!,
                           style: TextStyle(
-                            color: const Color(0xFF738078),
+                            color: palette.secondary,
                             fontSize: 16,
                             fontStyle: FontStyle.italic,
                           ),
@@ -2476,13 +2516,13 @@ class _FlashcardFront extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: color.withValues(alpha: .1),
+                          color: palette.accent.withValues(alpha: .1),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           word.partOfSpeech,
                           style: TextStyle(
-                            color: color,
+                            color: palette.accent,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -2498,21 +2538,21 @@ class _FlashcardFront extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 18, vertical: 10),
                           decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.1),
+                            color: palette.accent.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
-                            border:
-                                Border.all(color: color.withValues(alpha: 0.3)),
+                            border: Border.all(
+                                color: palette.accent.withValues(alpha: 0.3)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(Icons.volume_up_rounded,
-                                  color: color, size: 18),
+                                  color: palette.accent, size: 18),
                               const SizedBox(width: 6),
                               Text(
                                 'Seslendir',
                                 style: TextStyle(
-                                  color: color,
+                                  color: palette.accent,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 13,
                                 ),
@@ -2527,7 +2567,7 @@ class _FlashcardFront extends StatelessWidget {
                       Text(
                         'KELİMEYİ HATIRLA',
                         style: TextStyle(
-                          color: const Color(0xFF7C867D),
+                          color: palette.secondary,
                           fontSize: 9,
                           letterSpacing: 1.1,
                           fontWeight: FontWeight.w900,
@@ -2564,12 +2604,13 @@ class _FlashcardBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = _FlashcardPalette(context, color);
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F0E5),
+        color: palette.surface,
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0xFFD5C9B5), width: 1),
+        border: Border.all(color: palette.border, width: 1),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF071C16).withValues(alpha: .32),
@@ -2583,7 +2624,7 @@ class _FlashcardBack extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(18, 13, 16, 13),
             decoration: BoxDecoration(
-              color: color,
+              color: palette.header,
               borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
             ),
             child: Row(children: [
@@ -2625,7 +2666,7 @@ class _FlashcardBack extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: color,
+                          color: palette.accent,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -2634,7 +2675,7 @@ class _FlashcardBack extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.w900,
-                          color: const Color(0xFF203A32),
+                          color: palette.text,
                         ),
                         textAlign: TextAlign.center,
                       ).animate().fadeIn(duration: 300.ms).scale(
@@ -2648,22 +2689,22 @@ class _FlashcardBack extends StatelessWidget {
                         width: double.infinity,
                         padding: const EdgeInsets.all(11),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .72),
+                          color: palette.exampleSurface,
                           borderRadius: BorderRadius.circular(14),
-                          border:
-                              Border.all(color: color.withValues(alpha: .16)),
+                          border: Border.all(
+                              color: palette.accent.withValues(alpha: .24)),
                         ),
                         child: Column(
                           children: [
                             Row(
                               children: [
                                 Icon(Icons.format_quote_rounded,
-                                    size: 14, color: color),
+                                    size: 14, color: palette.accent),
                                 const SizedBox(width: 4),
                                 Text(
                                   'Örnek',
                                   style: TextStyle(
-                                    color: color,
+                                    color: palette.accent,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -2673,7 +2714,7 @@ class _FlashcardBack extends StatelessWidget {
                                   onTap: () =>
                                       speakEnglish(tts, word.exampleEn),
                                   child: Icon(Icons.volume_up_rounded,
-                                      size: 16, color: color),
+                                      size: 16, color: palette.accent),
                                 ),
                               ],
                             ),
@@ -2682,7 +2723,7 @@ class _FlashcardBack extends StatelessWidget {
                               word.exampleEn,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: const Color(0xFF203A32),
+                                color: palette.text,
                                 fontStyle: FontStyle.italic,
                                 height: 1.5,
                               ),
@@ -2693,7 +2734,7 @@ class _FlashcardBack extends StatelessWidget {
                               word.exampleTr,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: const Color(0xFF5B6B61),
+                                color: palette.secondary,
                                 height: 1.4,
                               ),
                               textAlign: TextAlign.center,
@@ -2703,7 +2744,6 @@ class _FlashcardBack extends StatelessWidget {
                       ).animate().fadeIn(delay: 150.ms, duration: 300.ms),
 
                       const SizedBox(height: 12),
-                      const _CardSwipeHint(),
                     ],
                   ),
                 ),
@@ -2736,9 +2776,16 @@ class _ShowAnswerButton extends StatelessWidget {
           icon: const Icon(Icons.flip_rounded, size: 17),
           label: const Text('Kartı çevir · cevabı gör'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppTheme.primaryDark,
-            side: BorderSide(color: AppTheme.primary.withValues(alpha: .45)),
-            backgroundColor: AppTheme.primaryLight.withValues(alpha: .32),
+            foregroundColor: context.appPrimaryDark,
+            side: BorderSide(
+                color: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: .45)),
+            backgroundColor: Theme.of(context)
+                .colorScheme
+                .primaryContainer
+                .withValues(alpha: .32),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
             textStyle: const TextStyle(
@@ -2747,94 +2794,6 @@ class _ShowAnswerButton extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _CardSwipeHint extends StatelessWidget {
-  const _CardSwipeHint();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _CardSwipeHintSide(
-            text: 'Bilemedim',
-            icon: Icons.chevron_left_rounded,
-            color: AppTheme.error,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _CardSwipeHintSide(
-            text: 'Bildim',
-            icon: Icons.chevron_right_rounded,
-            color: AppTheme.success,
-            reverse: true,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CardSwipeHintSide extends StatelessWidget {
-  const _CardSwipeHintSide({
-    required this.text,
-    required this.icon,
-    required this.color,
-    this.reverse = false,
-  });
-
-  final String text;
-  final IconData icon;
-  final Color color;
-  final bool reverse;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment:
-          reverse ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      children: [
-        Text(
-          text,
-          style: TextStyle(
-            color: color.withValues(alpha: 0.76),
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-            height: 1.05,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          reverse ? 'Sağa kaydır' : 'Sola kaydır',
-          style: TextStyle(
-            color: const Color(0xFF738078),
-            fontSize: 9,
-            height: 1.0,
-          ),
-        ),
-      ],
-    );
-    final arrow = Icon(icon, size: 18, color: color.withValues(alpha: 0.58));
-
-    return Container(
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 9),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.055),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: color.withValues(alpha: 0.14)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: reverse
-            ? [label, const SizedBox(width: 3), arrow]
-            : [arrow, const SizedBox(width: 3), label],
       ),
     );
   }
@@ -2905,6 +2864,76 @@ class _LearningUnitNotice extends StatelessWidget {
   }
 }
 
+class _SessionNextStep extends StatelessWidget {
+  const _SessionNextStep({
+    required this.missedCount,
+    required this.hasDialogue,
+  });
+
+  final int missedCount;
+  final bool hasDialogue;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent;
+    final IconData icon;
+    final String title;
+    final String message;
+    if (missedCount > 0) {
+      accent = Theme.of(context).colorScheme.error;
+      icon = Icons.refresh_rounded;
+      title = 'Sıradaki: zorlandığın kelimeleri pekiştir';
+      message = '$missedCount kelime tekrar listene eklendi.';
+    } else if (hasDialogue) {
+      accent = Theme.of(context).colorScheme.primary;
+      icon = Icons.forum_outlined;
+      title = 'Sıradaki: günün diyaloğu';
+      message = 'Kelimeleri tamamladın. Şimdi öğrendiklerini diyalogda kullan.';
+    } else {
+      accent = const Color(0xFFB88950);
+      icon = Icons.event_repeat_rounded;
+      title = 'Tekrar planın güncellendi';
+      message =
+          'Cevaplarına göre kelimelerin tekrar zamanı kaydedildi. Sıradaki çalışmanı ana ekrandan seçebilirsin.';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: accent.withValues(alpha: .24)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: accent, size: 19),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        color: context.appOnSurface,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(message,
+                    style: TextStyle(
+                        color: context.appOnSurfaceVariant,
+                        fontSize: 11,
+                        height: 1.35)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SessionCompleteScreen extends StatelessWidget {
   final _SessionState session;
   final String level;
@@ -2912,6 +2941,7 @@ class _SessionCompleteScreen extends StatelessWidget {
   final ValueChanged<List<VocabularyWord>> onRetryFailed;
   final VoidCallback onHome;
   final VoidCallback? onOpenDialogue;
+  final String dialogueActionLabel;
 
   const _SessionCompleteScreen({
     required this.session,
@@ -2919,6 +2949,7 @@ class _SessionCompleteScreen extends StatelessWidget {
     required this.onRestart,
     required this.onRetryFailed,
     required this.onHome,
+    this.dialogueActionLabel = 'Diyaloğa geç',
     this.onOpenDialogue,
   });
 
@@ -3064,6 +3095,12 @@ class _SessionCompleteScreen extends StatelessWidget {
                     ),
                   ).animate().fadeIn(delay: 500.ms, duration: 400.ms),
 
+                  const SizedBox(height: 14),
+                  _SessionNextStep(
+                    missedCount: wrong,
+                    hasDialogue: onOpenDialogue != null,
+                  ),
+
                   // Zorlanılan Kelimeler Listesi
                   if (failedWords.isNotEmpty) ...[
                     const SizedBox(height: 20),
@@ -3093,15 +3130,6 @@ class _SessionCompleteScreen extends StatelessWidget {
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Bu kelimeleri tekrar listene ekledik. İstersen hemen şimdi sadece bunları pekiştirebilirsin:',
-                            style: TextStyle(
-                              color: context.appOnSurfaceVariant,
-                              fontSize: 12,
-                              height: 1.35,
-                            ),
                           ),
                           const SizedBox(height: 12),
                           Wrap(
@@ -3163,7 +3191,7 @@ class _SessionCompleteScreen extends StatelessWidget {
                       child: FilledButton.icon(
                         onPressed: onOpenDialogue,
                         icon: const Icon(Icons.chat_bubble_outline_rounded),
-                        label: const Text('Açılan diyaloğa geç'),
+                        label: Text(dialogueActionLabel),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(

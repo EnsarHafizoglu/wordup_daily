@@ -59,62 +59,6 @@ IconData _placeIcon(String? category) {
   return Icons.place_rounded;
 }
 
-Future<Map<String, Map<String, String>>> _voicesForSpeakers(
-  FlutterTts tts,
-  List<DialogueLine> lines,
-) async {
-  final speakerNames = lines.map((line) => line.speaker).toSet().toList();
-  final result = <String, Map<String, String>>{};
-  try {
-    final rawVoices = await tts.getVoices as List? ?? const [];
-    final voices = rawVoices
-        .whereType<Map>()
-        .map((voice) => voice.map(
-            (key, value) => MapEntry(key.toString(), value?.toString() ?? '')))
-        .where(
-            (voice) => (voice['locale'] ?? '').toLowerCase().startsWith('en'))
-        .toList();
-    if (voices.isEmpty) return result;
-
-    String voiceKey(Map<String, String> voice) =>
-        '${voice['name'] ?? ''}|${voice['locale'] ?? ''}';
-    final used = <String>{};
-    for (var i = 0; i < speakerNames.length; i++) {
-      final wantFemale = i == 0;
-      final preferredList = voices.where((voice) {
-        final name = (voice['name'] ?? '').toLowerCase();
-        final matchesGender = wantFemale
-            ? name.contains('female') ||
-                name.contains('woman') ||
-                name.contains('sfg')
-            : (name.contains('male') && !name.contains('female')) ||
-                name.contains('man') ||
-                name.contains('sfb');
-        return matchesGender && !used.contains(voiceKey(voice));
-      }).toList();
-      final exactEnglish = voices
-          .where((voice) =>
-              (voice['locale'] ?? '').toLowerCase() == 'en-us' &&
-              !used.contains(voiceKey(voice)))
-          .toList();
-      final anyOther =
-          voices.where((voice) => !used.contains(voiceKey(voice))).toList();
-      final picked = (preferredList.isNotEmpty ? preferredList.first : null) ??
-          (exactEnglish.isNotEmpty ? exactEnglish.first : null) ??
-          (anyOther.isNotEmpty ? anyOther.first : voices[i % voices.length]);
-      used.add(voiceKey(picked));
-      final name = picked['name'] ?? '';
-      final locale = picked['locale'] ?? 'en-US';
-      if (name.isNotEmpty) {
-        result[speakerNames[i]] = {'name': name, 'locale': locale};
-      }
-    }
-  } catch (_) {
-    // Some Android TTS engines do not expose their installed voice list.
-  }
-  return result;
-}
-
 class DialogueDetailScreen extends ConsumerStatefulWidget {
   const DialogueDetailScreen({super.key, required this.dialogueId});
 
@@ -132,21 +76,37 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
   int? _selectedOption;
   int _correctAnswers = 0;
   bool _quizFinished = false;
+  int _lineIndex = 0;
+  String? _autoSpokenDialogueId;
+  bool _dialogueFinished = false;
 
   Future<void> _speak(String text) async {
     await speakEnglish(ref.read(_dialogueTtsProvider), text);
   }
 
-  Future<void> _speakAll(Dialogue dialogue) async {
-    final tts = ref.read(_dialogueTtsProvider);
-    await tts.stop();
-    await tts.setLanguage('en-US');
-    await tts.awaitSpeakCompletion(true);
-    final voices = await _voicesForSpeakers(tts, dialogue.lines);
-    for (final line in dialogue.lines) {
-      final voice = voices[line.speaker];
-      if (voice != null) await tts.setVoice(voice);
-      await tts.speak(line.textEn);
+  Future<void> _nextLine(Dialogue dialogue) async {
+    if (_lineIndex < dialogue.lines.length - 1) {
+      final nextIndex = _lineIndex + 1;
+      setState(() {
+        _lineIndex = nextIndex;
+        _showTranslation.remove(nextIndex);
+      });
+      await _speak(dialogue.lines[nextIndex].textEn);
+      return;
+    }
+    if (dialogue.quiz.isNotEmpty) {
+      setState(() {
+        _quizStarted = true;
+        _quizIndex = 0;
+        _selectedOption = null;
+        _correctAnswers = 0;
+        _quizFinished = false;
+      });
+    } else if (!dialogue.isCompleted) {
+      await _completeDialogue(dialogue);
+      if (mounted) setState(() => _dialogueFinished = true);
+    } else {
+      setState(() => _dialogueFinished = true);
     }
   }
 
@@ -250,6 +210,15 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
               ),
             );
           }
+          if (dialogue.lines.isNotEmpty &&
+              _autoSpokenDialogueId != dialogue.id) {
+            _autoSpokenDialogueId = dialogue.id;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_quizStarted) {
+                _speak(dialogue.lines[_lineIndex].textEn);
+              }
+            });
+          }
           return DialogueGameBackdrop(
             scene: DialogueBackdropScene.conversation,
             accent: Theme.of(context).colorScheme.tertiary,
@@ -270,6 +239,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                       )
                     : _ConversationView(
                         dialogue: dialogue,
+                        currentLineIndex: _lineIndex,
                         showTranslation: _showTranslation,
                         onToggleTranslation: (index) {
                           setState(() {
@@ -281,21 +251,13 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                           });
                         },
                         onSpeakLine: (line) => _speak(line.textEn),
-                        onSpeakAll: () => _speakAll(dialogue),
+                        onSpeakAll: () => _speak(dialogue.lines.isEmpty
+                            ? ''
+                            : dialogue.lines[_lineIndex].textEn),
+                        onNextLine: () => _nextLine(dialogue),
+                        finished: _dialogueFinished,
                         onFavorite: () => _toggleFavorite(dialogue),
                         onFavoritePhrases: () => _favoriteLinkedWords(dialogue),
-                        onComplete: dialogue.isCompleted
-                            ? null
-                            : () => _completeDialogue(dialogue),
-                        onStartQuiz: dialogue.quiz.isEmpty
-                            ? null
-                            : () => setState(() {
-                                  _quizStarted = true;
-                                  _quizIndex = 0;
-                                  _selectedOption = null;
-                                  _correctAnswers = 0;
-                                  _quizFinished = false;
-                                }),
                       ),
               ),
             ),
@@ -368,25 +330,27 @@ class _LessonGuideCard extends StatelessWidget {
 class _ConversationView extends ConsumerWidget {
   const _ConversationView({
     required this.dialogue,
+    required this.currentLineIndex,
     required this.showTranslation,
     required this.onToggleTranslation,
     required this.onSpeakLine,
     required this.onSpeakAll,
+    required this.onNextLine,
+    required this.finished,
     required this.onFavorite,
     required this.onFavoritePhrases,
-    required this.onComplete,
-    required this.onStartQuiz,
   });
 
   final Dialogue dialogue;
+  final int currentLineIndex;
   final Set<int> showTranslation;
   final ValueChanged<int> onToggleTranslation;
   final ValueChanged<DialogueLine> onSpeakLine;
   final VoidCallback onSpeakAll;
+  final VoidCallback onNextLine;
+  final bool finished;
   final VoidCallback onFavorite;
   final VoidCallback onFavoritePhrases;
-  final VoidCallback? onComplete;
-  final VoidCallback? onStartQuiz;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -502,7 +466,7 @@ class _ConversationView extends ConsumerWidget {
               child: FilledButton.icon(
                 onPressed: onSpeakAll,
                 icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Baştan dinle'),
+                label: const Text('Tekrar dinle'),
               ),
             ),
             const SizedBox(width: 8),
@@ -542,7 +506,9 @@ class _ConversationView extends ConsumerWidget {
             ),
             const SizedBox(width: 7),
             Text(
-              '${dialogue.lines.length} replik',
+              dialogue.lines.isEmpty
+                  ? 'Replik yok'
+                  : 'Replik ${currentLineIndex + 1} / ${dialogue.lines.length}',
               style: TextStyle(
                 color: context.appOnSurfaceMuted,
                 fontSize: 10,
@@ -559,156 +525,211 @@ class _ConversationView extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 13),
-        ...List.generate(dialogue.lines.length, (index) {
-          final line = dialogue.lines[index];
-          final mine = index.isOdd;
-          final bubbleColor = mine
-              ? scheme.primaryContainer.withValues(alpha: .92)
-              : context.appSurface;
-          return Align(
-            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * .84,
+        if (dialogue.lines.isNotEmpty) ...[
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(.04, .02),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
               ),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (!mine) ...[
-                      _SpeakerAvatar(label: line.speaker, mine: false),
-                      const SizedBox(width: 8),
-                    ],
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(14, 11, 10, 7),
-                        decoration: BoxDecoration(
-                          color: bubbleColor,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(20),
-                            topRight: const Radius.circular(20),
-                            bottomLeft: Radius.circular(mine ? 20 : 6),
-                            bottomRight: Radius.circular(mine ? 6 : 20),
-                          ),
-                          border: Border.all(
-                            color: mine
-                                ? scheme.primary.withValues(alpha: .22)
-                                : context.appOutline,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: .045),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            child: Builder(
+                key: ValueKey(currentLineIndex),
+                builder: (context) {
+                  final index =
+                      currentLineIndex.clamp(0, dialogue.lines.length - 1);
+                  final line = dialogue.lines[index];
+                  final mine = index.isOdd;
+                  final bubbleColor = mine
+                      ? scheme.primaryContainer.withValues(alpha: .92)
+                      : context.appSurface;
+                  return Align(
+                    alignment:
+                        mine ? Alignment.centerRight : Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .84,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(
-                              line.speaker.toUpperCase(),
-                              style: TextStyle(
-                                color: mine ? scheme.primary : AppTheme.coral,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 9,
-                                letterSpacing: .8,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              line.textEn,
-                              style: TextStyle(
-                                color: context.appOnSurface,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4,
-                              ),
-                            ),
-                            if (showTranslation.contains(index)) ...[
-                              const SizedBox(height: 9),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(9),
+                            if (!mine) ...[
+                              _SpeakerAvatar(label: line.speaker, mine: false),
+                              const SizedBox(width: 8),
+                            ],
+                            Flexible(
+                              child: Container(
+                                padding:
+                                    const EdgeInsets.fromLTRB(14, 11, 10, 7),
                                 decoration: BoxDecoration(
-                                  color: context.appBackground
-                                      .withValues(alpha: .7),
-                                  borderRadius: BorderRadius.circular(12),
+                                  color: bubbleColor,
+                                  borderRadius: BorderRadius.only(
+                                    topLeft: const Radius.circular(20),
+                                    topRight: const Radius.circular(20),
+                                    bottomLeft: Radius.circular(mine ? 20 : 6),
+                                    bottomRight: Radius.circular(mine ? 6 : 20),
+                                  ),
+                                  border: Border.all(
+                                    color: mine
+                                        ? scheme.primary.withValues(alpha: .22)
+                                        : context.appOutline,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          Colors.black.withValues(alpha: .045),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(line.textTr,
-                                        style: TextStyle(
-                                          color: context.appOnSurfaceVariant,
-                                          fontSize: 13,
-                                          height: 1.35,
-                                        )),
-                                    if (line.usageNote != null) ...[
-                                      const SizedBox(height: 5),
-                                      Text(line.usageNote!,
-                                          style: TextStyle(
-                                            color: context.appOnSurfaceMuted,
-                                            fontSize: 11,
-                                            height: 1.35,
-                                          )),
+                                    Text(
+                                      line.speaker.toUpperCase(),
+                                      style: TextStyle(
+                                        color: mine
+                                            ? scheme.primary
+                                            : AppTheme.coral,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 9,
+                                        letterSpacing: .8,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      line.textEn,
+                                      style: TextStyle(
+                                        color: context.appOnSurface,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    if (showTranslation.contains(index)) ...[
+                                      const SizedBox(height: 9),
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(9),
+                                        decoration: BoxDecoration(
+                                          color: context.appBackground
+                                              .withValues(alpha: .7),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(line.textTr,
+                                                style: TextStyle(
+                                                  color: context
+                                                      .appOnSurfaceVariant,
+                                                  fontSize: 13,
+                                                  height: 1.35,
+                                                )),
+                                            if (line.usageNote != null) ...[
+                                              const SizedBox(height: 5),
+                                              Text(line.usageNote!,
+                                                  style: TextStyle(
+                                                    color: context
+                                                        .appOnSurfaceMuted,
+                                                    fontSize: 11,
+                                                    height: 1.35,
+                                                  )),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
                                     ],
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 5),
+                                            minimumSize: const Size(0, 30),
+                                          ),
+                                          onPressed: () =>
+                                              onToggleTranslation(index),
+                                          icon: Icon(
+                                            showTranslation.contains(index)
+                                                ? Icons.translate_rounded
+                                                : Icons.translate_outlined,
+                                            size: 15,
+                                          ),
+                                          label: Text(
+                                            showTranslation.contains(index)
+                                                ? 'Gizle'
+                                                : 'Çeviri',
+                                            style:
+                                                const TextStyle(fontSize: 11),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          constraints:
+                                              const BoxConstraints.tightFor(
+                                                  width: 32, height: 30),
+                                          tooltip: 'Bu repliği dinle',
+                                          onPressed: () => onSpeakLine(line),
+                                          icon: const Icon(
+                                              Icons.volume_up_rounded,
+                                              size: 18),
+                                        ),
+                                      ],
+                                    ),
                                   ],
                                 ),
                               ),
-                            ],
-                            const SizedBox(height: 2),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 5),
-                                    minimumSize: const Size(0, 30),
-                                  ),
-                                  onPressed: () => onToggleTranslation(index),
-                                  icon: Icon(
-                                    showTranslation.contains(index)
-                                        ? Icons.translate_rounded
-                                        : Icons.translate_outlined,
-                                    size: 15,
-                                  ),
-                                  label: Text(
-                                    showTranslation.contains(index)
-                                        ? 'Gizle'
-                                        : 'Çeviri',
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  constraints: const BoxConstraints.tightFor(
-                                      width: 32, height: 30),
-                                  tooltip: 'Bu repliği dinle',
-                                  onPressed: () => onSpeakLine(line),
-                                  icon: const Icon(Icons.volume_up_rounded,
-                                      size: 18),
-                                ),
-                              ],
                             ),
+                            if (mine) ...[
+                              const SizedBox(width: 8),
+                              _SpeakerAvatar(label: line.speaker, mine: true),
+                            ],
                           ],
                         ),
                       ),
                     ),
-                    if (mine) ...[
-                      const SizedBox(width: 8),
-                      _SpeakerAvatar(label: line.speaker, mine: true),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
+                  );
+                }),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            onPressed: finished ? null : onNextLine,
+            icon: Icon(currentLineIndex >= dialogue.lines.length - 1
+                ? (dialogue.quiz.isNotEmpty
+                    ? Icons.quiz_rounded
+                    : Icons.check_rounded)
+                : Icons.arrow_forward_rounded),
+            label: Text(finished
+                ? 'Diyalog tamamlandı'
+                : currentLineIndex >= dialogue.lines.length - 1
+                    ? (dialogue.quiz.isNotEmpty
+                        ? 'Sorulara geç'
+                        : 'Diyaloğu bitir')
+                    : 'Sonraki replik'),
+          ),
+        ] else if (dialogue.quiz.isNotEmpty) ...[
+          FilledButton.icon(
+            onPressed: finished ? null : () => onNextLine(),
+            icon: const Icon(Icons.quiz_rounded),
+            label: Text(finished ? 'Diyalog tamamlandı' : 'Sorulara geç'),
+          ),
+        ],
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: onFavoritePhrases,
@@ -717,18 +738,6 @@ class _ConversationView extends ConsumerWidget {
         ),
         _LinkedWords(ids: dialogue.linkedWordIds),
         const SizedBox(height: 12),
-        if (onComplete != null)
-          FilledButton.icon(
-            onPressed: onComplete,
-            icon: const Icon(Icons.check_circle_outline_rounded),
-            label: const Text('Diyaloğu tamamlandı olarak işaretle'),
-          ),
-        if (onStartQuiz != null)
-          FilledButton.icon(
-            onPressed: onStartQuiz,
-            icon: const Icon(Icons.quiz_outlined),
-            label: const Text('Anlama testine geç'),
-          ),
       ],
     );
   }

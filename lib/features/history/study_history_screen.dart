@@ -200,7 +200,7 @@ class _StudyHistoryScreenState extends ConsumerState<StudyHistoryScreen> {
                                     .map((day) => Expanded(
                                           child: Center(
                                             child: Text(day,
-                                                style: TextStyle(
+                                                style: const TextStyle(
                                                     color: AppTheme.textMuted,
                                                     fontSize: 10,
                                                     fontWeight:
@@ -384,10 +384,8 @@ class _HistoryDayContentState extends State<_HistoryDayContent> {
         .toList();
     final isEmpty = availableCategories.isEmpty;
     final selectedCategory = availableCategories.contains(_selectedCategory)
-        ? _selectedCategory!
-        : isEmpty
-            ? null
-            : availableCategories.first;
+        ? _selectedCategory
+        : null;
 
     final categoryDetails = switch (selectedCategory) {
       _HistoryCategory.idioms => (
@@ -478,8 +476,10 @@ class _HistoryDayContentState extends State<_HistoryDayContent> {
                         category: category,
                         count: categories[category]!,
                         selected: category == selectedCategory,
-                        onTap: () =>
-                            setState(() => _selectedCategory = category),
+                        onTap: () => setState(() {
+                          _selectedCategory =
+                              _selectedCategory == category ? null : category;
+                        }),
                       ),
                     ),
                 ],
@@ -492,6 +492,15 @@ class _HistoryDayContentState extends State<_HistoryDayContent> {
                 icon: details.icon,
                 count: details.count,
                 children: details.children,
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
+                child: Text(
+                  'Yaptığın çalışmaları görmek için bir tür seç.',
+                  style:
+                      TextStyle(color: context.appOnSurfaceMuted, fontSize: 12),
+                ),
               ),
           ],
         ],

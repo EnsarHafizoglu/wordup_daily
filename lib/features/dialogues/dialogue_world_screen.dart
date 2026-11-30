@@ -288,7 +288,7 @@ class _WorldMap extends StatelessWidget {
               const SizedBox(height: 12),
               _ZigZagRoute(
                 nodeCount: places.length,
-                nodeHeight: 92,
+                nodeHeight: 108,
                 completedEdges: completePlaces.takeWhile((done) => done).length,
                 children: [
                   for (var index = 0; index < places.length; index++)
@@ -805,7 +805,7 @@ class _PlaceMapNode extends StatelessWidget {
             ? 'BAŞLANGIÇ DURAĞI'
             : 'DURAK ${place.sequenceNo}';
     return SizedBox(
-      height: 92,
+      height: 108,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final sideSpace = (constraints.maxWidth * .22 - 27).clamp(0.0, 80.0);
@@ -1097,7 +1097,7 @@ class _PlaceStory extends StatelessWidget {
             _ZigZagRoute(
               nodeCount: scenes.length,
               completedEdges: sceneDone.takeWhile((done) => done).length,
-              nodeHeight: 104,
+              nodeHeight: 126,
               children: List.generate(scenes.length, (index) {
                 final scene = scenes[index];
                 final dialogue = byId[scene.dialogueId]!;
@@ -1211,7 +1211,7 @@ class _SceneMapNode extends StatelessWidget {
     final left = index.isEven;
     const nodeColor = Color(0xFFB9824B);
     final label = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: context.appSurface,
         borderRadius: BorderRadius.circular(16),
@@ -1269,21 +1269,21 @@ class _SceneMapNode extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                   color: context.appOnSurface,
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w800)),
           Text(scene.description,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                   color: context.appOnSurfaceVariant,
-                  fontSize: 9,
-                  height: 1.25)),
+                  fontSize: 10,
+                  height: 1.35)),
         ],
       ),
     );
     final badge = Container(
-      width: 48,
-      height: 48,
+      width: 54,
+      height: 54,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: nodeColor,
@@ -1303,7 +1303,7 @@ class _SceneMapNode extends StatelessWidget {
       ),
     );
     return SizedBox(
-      height: 104,
+      height: 126,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final sideSpace = (constraints.maxWidth * .22 - 24).clamp(0.0, 80.0);
@@ -1313,7 +1313,7 @@ class _SceneMapNode extends StatelessWidget {
               onTap: onTap,
               borderRadius: BorderRadius.circular(18),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: 11),
                 child: Row(
                   children: left
                       ? [

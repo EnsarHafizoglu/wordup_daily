@@ -246,28 +246,19 @@ class DialogueRepository {
     required String level,
     DateTime? date,
   }) async {
-    final selectedDate = date ?? DateTime.now();
+    // Daily dialogue follows curriculum order, not a date-based random index.
     final client = _client;
-    if (client != null) {
-      try {
-        final schedule = await client
-            .from('daily_dialogues')
-            .select('dialogue_id')
-            .eq('display_date', _dateKey(selectedDate))
-            .eq('level', level)
-            .maybeSingle();
-        final dialogueId = schedule?['dialogue_id']?.toString();
-        if (dialogueId != null) {
-          final scheduled = await getDialogue(dialogueId);
-          if (scheduled != null) return scheduled;
-        }
-      } catch (_) {
-        // Older projects may not have the daily schedule table yet.
-      }
+    final prefs = await SharedPreferences.getInstance();
+    final selectedDate = date ?? DateTime.now();
+    final dateKey = _dateKey(selectedDate);
+    final selectionKey = 'daily_dialogue_${level}_$dateKey';
+    final localCompleted =
+        prefs.getStringList(_completedKey)?.toSet() ?? <String>{};
+    final selectedId = prefs.getString(selectionKey);
+    if (selectedId != null) {
+      final selected = await getDialogue(selectedId, maxLevel: level);
+      if (selected != null) return selected;
     }
-
-    final seed =
-        selectedDate.year * 10000 + selectedDate.month * 100 + selectedDate.day;
     if (client != null) {
       try {
         final eligibleLevels =
@@ -282,18 +273,48 @@ class DialogueRepository {
         final ids = (rows as List)
             .map((row) => (row as Map)['id'].toString())
             .toList(growable: false);
-        if (ids.isNotEmpty) return await getDialogue(ids[seed % ids.length]);
+        if (ids.isNotEmpty) {
+          final progress = await _loadRemoteProgressForIds(ids);
+          for (final id in ids) {
+            final completed = progress[id]?['is_completed'] == true ||
+                localCompleted.contains(id);
+            if (completed) continue;
+            final selected = await getDialogue(id, maxLevel: level);
+            if (selected != null) {
+              await prefs.setString(selectionKey, id);
+              return selected;
+            }
+          }
+          // Once the full route is complete, start again from its first item.
+          final selected = await getDialogue(ids.first, maxLevel: level);
+          if (selected != null) {
+            await prefs.setString(selectionKey, ids.first);
+            return selected;
+          }
+        }
       } catch (error) {
         debugPrint('Günlük diyalog seçimi alınamadı: $error');
       }
     }
 
     final bundled = await _loadBundledCatalog();
-    final eligible = bundled
-        .where((item) => isLevelAtOrBelow(item.level, level))
-        .toList(growable: false);
+    final eligible =
+        bundled.where((item) => isLevelAtOrBelow(item.level, level)).toList()
+          ..sort((a, b) {
+            final levelOrder = cefrRank(a.level).compareTo(cefrRank(b.level));
+            return levelOrder != 0
+                ? levelOrder
+                : a.sequenceNo.compareTo(b.sequenceNo);
+          });
     if (eligible.isEmpty) return null;
-    return eligible[seed % eligible.length];
+    for (final dialogue in eligible) {
+      if (!localCompleted.contains(dialogue.id)) {
+        await prefs.setString(selectionKey, dialogue.id);
+        return dialogue;
+      }
+    }
+    await prefs.setString(selectionKey, eligible.first.id);
+    return eligible.first;
   }
 
   Future<Dialogue?> getDialogue(String id, {String maxLevel = 'A1'}) async {
@@ -515,8 +536,8 @@ class DialogueRepository {
                   .eq('id', userId)
                   .maybeSingle();
           final levelCap = maxLevel ?? profile?['level']?.toString() ?? 'A1';
-          final lockedIds = await _learningPathRepository!
-              .getLockedDialogueIds(levelCap: levelCap);
+          final lockedIds = await _learningPathRepository.getLockedDialogueIds(
+              levelCap: levelCap);
           remoteRows
               .removeWhere((row) => lockedIds.contains(row['id'].toString()));
         }

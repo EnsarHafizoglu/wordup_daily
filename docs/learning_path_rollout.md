@@ -42,7 +42,6 @@ istemci tarafından çağrılmıyor; tek seviye döndürdüğü için seviye ge�
 birleştirmek amacıyla aynı tablolardan istemci tarafında hesap yapılıyor. Mevcut
 diyalog tablolarını koruyun.
 
-Öğrenme adımı tabloları şu an boş olduğu için yol ekranı boş-durum mesajı
-gösterir; kelime çalışma ekranı ilgisiz veya kilitli kelimelere geri dönmez.
-Ders/diyalog/kelime seed verisi, kelime eşlemesi gözden geçirildikten sonra
-ayrıca hazırlanmalıdır; bu değişiklik eşlemeleri uydurmaz.
+Öğrenme adımı tabloları boş bırakılabilir. Bu durumda yol ekranı boş-durum
+mesajı gösterir; kelime çalışma ekranı ilgisiz veya kilitli kelimelere geri
+dönmez. Bu akışta Supabase'e öğrenme yolu verisi eklenmez.
