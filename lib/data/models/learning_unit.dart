@@ -15,6 +15,7 @@ class LearningUnitStep {
     required this.hasDialogue,
     this.category = '',
     this.description = '',
+    this.waitsForTomorrow = false,
   });
 
   final String id;
@@ -32,6 +33,10 @@ class LearningUnitStep {
   final bool hasDialogue;
   final String category;
   final String description;
+
+  /// The stop before this one was finished today. Only one new stop opens
+  /// per day, so this one opens at local midnight.
+  final bool waitsForTomorrow;
 
   /// Turkish title first, English as a fallback.
   String get displayTitle => titleTr.isNotEmpty
@@ -74,6 +79,9 @@ class LearningPathSnapshot {
     }
     return null;
   }
+
+  /// Today's stop is done and the next one opens tomorrow.
+  bool get finishedForToday => currentStep?.waitsForTomorrow ?? false;
 
   int get completedCount => steps.where((s) => s.dialogueCompleted).length;
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,12 +10,13 @@ import '../../data/models/learning_unit.dart';
 import 'unit_word_chips.dart';
 
 /// Where a stop on the path stands, from the learner's point of view.
-enum _StopState { done, dialogueReady, wordsNeeded, locked, notReady }
+enum _StopState { done, dialogueReady, wordsNeeded, tomorrow, locked, notReady }
 
 _StopState _stateOf(LearningUnitStep step) {
   if (step.dialogueCompleted) return _StopState.done;
   if (!step.isReady) return _StopState.notReady;
   if (step.dialogueUnlocked) return _StopState.dialogueReady;
+  if (step.waitsForTomorrow) return _StopState.tomorrow;
   if (step.canStudyWords) return _StopState.wordsNeeded;
   return _StopState.locked;
 }
@@ -25,6 +28,12 @@ void _openStep(BuildContext context, LearningUnitStep step) {
       context.push('/dialogues/${Uri.encodeComponent(step.dialogueId)}');
     case _StopState.wordsNeeded:
       context.push('/learn?unitId=${Uri.encodeComponent(step.id)}');
+    case _StopState.tomorrow:
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Bugünlük durağını bitirdin. Bu durak yarın açılacak.'),
+        ));
     case _StopState.locked:
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -102,6 +111,8 @@ class LearningPathScreen extends ConsumerWidget {
                         const SizedBox(height: 8),
                         if (current == null)
                           const LearningPathDoneCard()
+                        else if (current.waitsForTomorrow)
+                          LearningPathTodayDoneCard(next: current)
                         else
                           LearningPathCurrentCard(step: current),
                         const SizedBox(height: 24),
@@ -436,6 +447,175 @@ class LearningPathCurrentCard extends StatelessWidget {
   }
 }
 
+/// Shown once today's stop is finished: only one new stop opens a day, so
+/// the learner sees when the next one opens and the streak they kept.
+class LearningPathTodayDoneCard extends ConsumerStatefulWidget {
+  const LearningPathTodayDoneCard({super.key, required this.next});
+
+  final LearningUnitStep next;
+
+  @override
+  ConsumerState<LearningPathTodayDoneCard> createState() =>
+      _LearningPathTodayDoneCardState();
+}
+
+class _LearningPathTodayDoneCardState
+    extends ConsumerState<LearningPathTodayDoneCard> {
+  Timer? _timer;
+  Duration _left = Duration.zero;
+
+  static Duration _untilMidnight() {
+    final now = DateTime.now();
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    return midnight.difference(now);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _left = _untilMidnight();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final left = _untilMidnight();
+      // A new day began: reload the path so the next stop opens.
+      if (left > _left) {
+        final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
+        ref.invalidate(learningPathProvider(level));
+        ref.invalidate(dailyStudyStreakProvider);
+      }
+      if (mounted) setState(() => _left = left);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final streak = ref.watch(dailyStudyStreakProvider).valueOrNull?.count ?? 0;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final countdown = '${two(_left.inHours)}:'
+        '${two(_left.inMinutes.remainder(60))}:'
+        '${two(_left.inSeconds.remainder(60))}';
+    final dueCount = ref.watch(dueWordsProvider).valueOrNull?.length ?? 0;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: context.appHeroGradient,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        boxShadow: AppTheme.heroShadow(context.isDarkMode),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(children: [
+            Icon(Icons.check_circle_rounded,
+                color: AppTheme.heroHighlight, size: 26),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text('Bugünlük bitti!',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            'Bugünün durağını tamamladın. Yarın yeni durak açılacak: '
+            '“${widget.next.displayTitle}”.',
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: .85),
+                fontSize: 14,
+                height: 1.4),
+          ),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(
+              child: _TodayDoneStat(
+                icon: Icons.schedule_rounded,
+                value: countdown,
+                label: 'Yeni durağa kalan',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _TodayDoneStat(
+                icon: Icons.local_fire_department_rounded,
+                value: '$streak gün',
+                label: 'Serin',
+              ),
+            ),
+          ]),
+          if (dueCount > 0) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () => context.go('/learn?mode=review'),
+                icon: const Icon(Icons.replay_rounded),
+                label: Text('İstersen tekrar yap · $dueCount kelime'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppTheme.primary,
+                  textStyle: const TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TodayDoneStat extends StatelessWidget {
+  const _TodayDoneStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: AppTheme.heroHighlight, size: 20),
+            const SizedBox(height: 6),
+            Text(value,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w800)),
+            Text(label,
+                style: TextStyle(
+                    color: Colors.white.withValues(alpha: .75),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+}
+
 class LearningPathDoneCard extends StatelessWidget {
   const LearningPathDoneCard({super.key});
 
@@ -497,6 +677,7 @@ class LearningPathStopRow extends StatelessWidget {
       _StopState.dialogueReady => 'Diyalog hazır',
       _StopState.wordsNeeded =>
         '${step.unlearnedWordIds.length} kelime öğrenmen gerekiyor',
+      _StopState.tomorrow => 'Yarın açılacak',
       _StopState.locked => 'Kilitli',
       _StopState.notReady => 'İçerik hazırlanıyor',
     };

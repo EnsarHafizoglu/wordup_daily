@@ -336,6 +336,13 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       }
       return;
     }
+    if (step.waitsForTomorrow) {
+      if (mounted) {
+        setState(() => _unitNotice = 'Bugünün durağını bitirdin. '
+            'Bu durağın kelimeleri yarın açılacak.');
+      }
+      return;
+    }
     if (!step.wordsUnlocked) {
       if (mounted) {
         setState(() => _unitNotice =

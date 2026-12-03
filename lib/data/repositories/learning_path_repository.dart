@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -81,6 +83,25 @@ class LearningPathRepository {
   }
 
   static const _completedDialoguesKey = 'dialogue_completed_ids';
+  static const _completionHistoryKey = 'dialogue_completion_history';
+
+  static String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  /// Dialogues this device recorded as first finished today.
+  static Set<String> _localCompletedToday(SharedPreferences prefs) {
+    final encoded = prefs.getString(_completionHistoryKey);
+    if (encoded == null) return {};
+    try {
+      final history = jsonDecode(encoded) as Map;
+      final today = history[_dateKey(DateTime.now())];
+      return today is List ? today.map((id) => id.toString()).toSet() : {};
+    } on FormatException {
+      return {};
+    }
+  }
 
   void _syncCompletedDialogues(String userId, Set<String> dialogueIds) {
     final rows = [
@@ -154,7 +175,7 @@ class LearningPathRepository {
     final lookups = await Future.wait<dynamic>([
       _readAll((from, to) => _client
           .from('user_dialogue_progress')
-          .select('dialogue_id,is_completed')
+          .select('dialogue_id,is_completed,completed_at')
           .eq('user_id', userId)
           .order('dialogue_id')
           .range(from, to)),
@@ -189,10 +210,21 @@ class LearningPathRepository {
       }
     }
 
-    final remoteCompleted = (lookups[0] as List<Map<String, dynamic>>)
+    final remoteRows = (lookups[0] as List<Map<String, dynamic>>)
         .where((row) => row['is_completed'] == true)
-        .map((row) => row['dialogue_id'].toString())
-        .toSet();
+        .toList();
+    final remoteCompleted =
+        remoteRows.map((row) => row['dialogue_id'].toString()).toSet();
+    // One new stop a day: a stop finished today keeps the next one closed
+    // until local midnight. The server's completion time wins; the device
+    // date is used only for a finish that has not reached the server yet.
+    final todayKey = _dateKey(DateTime.now());
+    final completedTodayIds = <String>{
+      for (final row in remoteRows)
+        if (DateTime.tryParse(row['completed_at']?.toString() ?? '')
+            case final at? when _dateKey(at.toLocal()) == todayKey)
+          row['dialogue_id'].toString(),
+    };
     // A dialogue finished while offline is stored on the device first. Count
     // it here so the next stop opens, and push it to the server again.
     final prefs = lookups[1] as SharedPreferences;
@@ -207,6 +239,9 @@ class LearningPathRepository {
       ...remoteCompleted,
       ...localCompleted.intersection(pathDialogueIds),
     };
+    completedTodayIds.addAll(
+      _localCompletedToday(prefs).difference(remoteCompleted),
+    );
     final dialogueInfo = <String, Map<String, dynamic>>{
       for (final row in content.dialogues) row['id'].toString(): row,
     };
@@ -220,6 +255,7 @@ class LearningPathRepository {
 
     final steps = <LearningUnitStep>[];
     var previousDialogueCompleted = true;
+    var previousCompletedToday = false;
     for (final row in unitRows) {
       final unitId = row['id'].toString();
       final dialogueId = row['dialogue_id']?.toString() ?? '';
@@ -231,8 +267,12 @@ class LearningPathRepository {
       final hasDialogue = dialogueId.isNotEmpty;
       final wordsComplete =
           ids.isNotEmpty && learnedForUnit.length == ids.length;
-      final wordsUnlocked = previousDialogueCompleted && hasDialogue;
       final dialogueCompleted = completedDialogueIds.contains(dialogueId);
+      final waitsForTomorrow = previousDialogueCompleted &&
+          previousCompletedToday &&
+          !dialogueCompleted;
+      final wordsUnlocked =
+          previousDialogueCompleted && hasDialogue && !waitsForTomorrow;
       // A finished dialogue stays open for replay even if a word later drops
       // back to "new" after a reset.
       final dialogueUnlocked =
@@ -255,8 +295,10 @@ class LearningPathRepository {
         dialogueUnlocked: dialogueUnlocked,
         dialogueCompleted: dialogueCompleted,
         hasDialogue: hasDialogue,
+        waitsForTomorrow: waitsForTomorrow,
       ));
       previousDialogueCompleted = dialogueCompleted && hasDialogue;
+      previousCompletedToday = completedTodayIds.contains(dialogueId);
     }
 
     return LearningPathSnapshot(

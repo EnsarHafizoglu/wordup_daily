@@ -572,6 +572,17 @@ class _LockedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final step = this.step;
+    if (step != null && step.waitsForTomorrow) {
+      return _MessageView(
+        icon: Icons.nightlight_round,
+        accent: AppTheme.accentDark,
+        title: 'Yarın açılacak',
+        message: 'Bugünün durağını bitirdin. Günde bir yeni durak açılıyor; '
+            '“${step.displayTitle}” yarın seni bekliyor.',
+        primaryLabel: 'Öğrenme yoluna dön',
+        onPrimary: () => context.go('/learn'),
+      );
+    }
     if (step != null && step.wordsUnlocked && step.canStudyWords) {
       final remaining = step.unlearnedWordIds.length;
       return _MessageView(
@@ -1268,7 +1279,13 @@ class _ResultView extends StatelessWidget {
     final String nextLabel;
     final VoidCallback onNext;
     String? nextDescription;
-    if (next != null && next.canStudyWords) {
+    final restUntilTomorrow = next != null && next.waitsForTomorrow;
+    if (restUntilTomorrow) {
+      nextLabel = 'Öğrenme yoluna dön';
+      nextDescription = 'Bugünlük bitti! Günde bir yeni durak açılıyor. '
+          '“${next.displayTitle}” yarın seni bekliyor.';
+      onNext = () => context.go('/learn');
+    } else if (next != null && next.canStudyWords) {
       nextLabel = 'Sıradaki kelimeleri öğren';
       nextDescription = '“${next.displayTitle}” diyaloğunu açmak için '
           '${next.unlearnedWordIds.length} yeni kelime öğren.';
@@ -1366,7 +1383,7 @@ class _ResultView extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      inPath && firstTime
+                      inPath && firstTime && !restUntilTomorrow
                           ? 'İlerlemen kaydedildi ve sıradaki durak açıldı.'
                           : 'İlerlemen kaydedildi.',
                       style: TextStyle(

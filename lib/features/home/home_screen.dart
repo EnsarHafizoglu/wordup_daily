@@ -18,6 +18,7 @@ class HomeScreen extends ConsumerWidget {
     final userLevelCode = profile?.level ?? 'A1';
     final pathAsync = ref.watch(learningPathProvider(userLevelCode));
     final pathStep = pathAsync.valueOrNull?.currentStep;
+    final finishedForToday = pathAsync.valueOrNull?.finishedForToday ?? false;
     final dialoguesToday =
         ref.watch(todayDialogueCountProvider).valueOrNull ?? 0;
     final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
@@ -50,6 +51,17 @@ class HomeScreen extends ConsumerWidget {
       actionLabel = 'Diyaloğu oyna';
       onStart = () => context
           .push('/dialogues/${Uri.encodeComponent(pathStep.dialogueId)}');
+    } else if (finishedForToday) {
+      // One new stop a day: after it, only reviews until tomorrow.
+      nextStep = dueCount > 0
+          ? 'Bugünün durağını bitirdin. Yarın yeni durak açılacak. '
+              'İstersen $dueCount kelimeyi tekrar et.'
+          : 'Bugünlük bitti! Yarın yeni durak açılacak.';
+      actionLabel =
+          dueCount > 0 ? 'Tekrarları çalış · $dueCount' : 'Öğrenme yolunu gör';
+      onStart = dueCount > 0
+          ? () => context.go('/learn?mode=review')
+          : () => context.go('/learn');
     } else if (!goalComplete && planCount > 0) {
       nextStep = '$planCount kelime hazır'
           '${plannedDueCount > 0 ? ' · $plannedDueCount tekrar' : ''}.';

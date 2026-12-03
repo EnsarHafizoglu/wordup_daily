@@ -495,6 +495,10 @@ class _LobbyScreen extends ConsumerWidget {
     final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
     final plan = planAsync.valueOrNull;
     final sessionSize = plan?.wordCount ?? 0;
+    // Once today's stop is done, no new words until tomorrow: only reviews.
+    final finishedForToday =
+        ref.watch(learningPathProvider(level)).valueOrNull?.finishedForToday ??
+            false;
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -552,37 +556,39 @@ class _LobbyScreen extends ConsumerWidget {
                       accent: AppTheme.coral,
                       onTap: () => context.go('/learn?mode=review'),
                     ),
-                    const SizedBox(height: 22),
-                    Text('EK ÇALIŞMA',
+                    if (!finishedForToday) ...[
+                      const SizedBox(height: 22),
+                      Text('EK ÇALIŞMA',
+                          style: TextStyle(
+                              color: context.appOnSurfaceMuted,
+                              fontSize: 11,
+                              letterSpacing: 1.1,
+                              fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Öğrenme yolunun dışında, seviyendeki kelimelerle serbest çalış.',
                         style: TextStyle(
-                            color: context.appOnSurfaceMuted,
-                            fontSize: 11,
-                            letterSpacing: 1.1,
-                            fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Öğrenme yolunun dışında, seviyendeki kelimelerle serbest çalış.',
-                      style: TextStyle(
-                          color: context.appOnSurfaceVariant,
-                          fontSize: 12,
-                          height: 1.35),
-                    ),
-                    const SizedBox(height: 8),
-                    _StudyCategoryTile(
-                      width: double.infinity,
-                      height: 70,
-                      icon: Icons.translate_rounded,
-                      title: 'Serbest kelime çalışması',
-                      subtitle: planAsync.isLoading
-                          ? 'Kelimeler hazırlanıyor…'
-                          : sessionSize == 0
-                              ? 'Bu seviyede yeni kelime kalmadı'
-                              : '$sessionSize kelimelik kısa seans',
-                      accent: context.appOnSurfaceMuted,
-                      onTap: planAsync.isLoading || sessionSize == 0
-                          ? null
-                          : () => onStart(LearningMode.newWords, plan: plan),
-                    ),
+                            color: context.appOnSurfaceVariant,
+                            fontSize: 12,
+                            height: 1.35),
+                      ),
+                      const SizedBox(height: 8),
+                      _StudyCategoryTile(
+                        width: double.infinity,
+                        height: 70,
+                        icon: Icons.translate_rounded,
+                        title: 'Serbest kelime çalışması',
+                        subtitle: planAsync.isLoading
+                            ? 'Kelimeler hazırlanıyor…'
+                            : sessionSize == 0
+                                ? 'Bu seviyede yeni kelime kalmadı'
+                                : '$sessionSize kelimelik kısa seans',
+                        accent: context.appOnSurfaceMuted,
+                        onTap: planAsync.isLoading || sessionSize == 0
+                            ? null
+                            : () => onStart(LearningMode.newWords, plan: plan),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -680,6 +686,8 @@ class _TodayPathSection extends ConsumerWidget {
           children: [
             if (current == null)
               const LearningPathDoneCard()
+            else if (current.waitsForTomorrow)
+              LearningPathTodayDoneCard(next: current)
             else
               LearningPathCurrentCard(step: current),
             if (upcoming.isNotEmpty) ...[
