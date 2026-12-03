@@ -286,16 +286,21 @@ class _CurrentStepCard extends StatelessWidget {
     final state = _stateOf(step);
     final primary = Theme.of(context).colorScheme.primary;
     final wordsLeft = step.unlearnedWordIds.length;
+    final known = step.wordIds.length - wordsLeft;
     final (String task, String button, IconData icon) = switch (state) {
       _StopState.wordsNeeded => (
-          'Bu diyaloğu açmak için içinde geçen şu $wordsLeft kelimeyi öğren. '
-              'Öğrenince diyalog hemen açılır.',
+          known > 0
+              ? 'Bu diyalogda geçen ${step.wordIds.length} kelimenin $known '
+                  'tanesini zaten biliyorsun. Kalan $wordsLeft kelimeyi '
+                  'öğrenince diyalog hemen açılır.'
+              : 'Bu diyalogda geçen şu $wordsLeft kelimeyi öğren. '
+                  'Öğrenince diyalog hemen açılır.',
           'Kelimeleri öğren ($wordsLeft)',
           Icons.school_rounded,
         ),
       _ => (
           'Kelimeleri öğrendin, diyalog hazır. Konuşmayı dinle ve '
-              'mini testi çöz.',
+              'önemli cümleleri sesli tekrar et.',
           'Diyaloğu başlat',
           Icons.play_arrow_rounded,
         ),

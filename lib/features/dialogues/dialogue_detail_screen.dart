@@ -579,7 +579,8 @@ class _LockedView extends StatelessWidget {
         accent: AppTheme.accentDark,
         title: 'Önce kelimeleri öğren',
         message: '“${step.displayTitle}” diyaloğu, içinde geçen kelimeleri '
-            'öğrendiğinde açılır. Şu $remaining kelimeyi öğren:',
+            'öğrendiğinde açılır. İşaretli olanları zaten biliyorsun; '
+            'kalan $remaining kelimeyi öğren:',
         extra: UnitWordChips(
           wordIds: step.wordIds,
           learnedIds: step.learnedWordIds,
