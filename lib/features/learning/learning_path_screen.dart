@@ -29,18 +29,9 @@ void _openStep(BuildContext context, LearningUnitStep step) {
     case _StopState.wordsNeeded:
       context.push('/learn?unitId=${Uri.encodeComponent(step.id)}');
     case _StopState.tomorrow:
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-          content: Text('Bugünlük durağını bitirdin. Bu durak yarın açılacak.'),
-        ));
     case _StopState.locked:
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-          content: Text(
-              'Bu durak kilitli. Önce “Şimdi sırada” kartındaki adımı tamamla.'),
-        ));
+      // Stops ahead open as a read-only preview.
+      context.push('/dialogues/${Uri.encodeComponent(step.dialogueId)}');
     case _StopState.notReady:
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -677,8 +668,8 @@ class LearningPathStopRow extends StatelessWidget {
       _StopState.dialogueReady => 'Diyalog hazır',
       _StopState.wordsNeeded =>
         '${step.unlearnedWordIds.length} kelime öğrenmen gerekiyor',
-      _StopState.tomorrow => 'Yarın açılacak',
-      _StopState.locked => 'Kilitli',
+      _StopState.tomorrow => 'Yarın açılacak · önizle',
+      _StopState.locked => 'Kilitli · önizle',
       _StopState.notReady => 'İçerik hazırlanıyor',
     };
     final lineColor = context.appOutline;
