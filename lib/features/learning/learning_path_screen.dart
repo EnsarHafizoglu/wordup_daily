@@ -6,6 +6,40 @@ import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/learning_unit.dart';
 
+/// Where a stop on the path stands, from the learner's point of view.
+enum _StopState { done, dialogueReady, wordsNeeded, locked, notReady }
+
+_StopState _stateOf(LearningUnitStep step) {
+  if (step.dialogueCompleted) return _StopState.done;
+  if (!step.isReady) return _StopState.notReady;
+  if (step.dialogueUnlocked) return _StopState.dialogueReady;
+  if (step.canStudyWords) return _StopState.wordsNeeded;
+  return _StopState.locked;
+}
+
+void _openStep(BuildContext context, LearningUnitStep step) {
+  switch (_stateOf(step)) {
+    case _StopState.done:
+    case _StopState.dialogueReady:
+      context.push('/dialogues/${Uri.encodeComponent(step.dialogueId)}');
+    case _StopState.wordsNeeded:
+      context.push('/learn?unitId=${Uri.encodeComponent(step.id)}');
+    case _StopState.locked:
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text(
+              'Bu durak kilitli. Önce “Şimdi sırada” kartındaki adımı tamamla.'),
+        ));
+    case _StopState.notReady:
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Bu durağın içeriği henüz hazırlanıyor.'),
+        ));
+  }
+}
+
 class LearningPathScreen extends ConsumerWidget {
   const LearningPathScreen({super.key});
 
@@ -16,14 +50,13 @@ class LearningPathScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: context.appBackground,
-      appBar: AppBar(title: const Text('Öğrenme yolu')),
+      appBar: AppBar(title: const Text('Diyaloglar')),
       body: path.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => _PathMessage(
           icon: Icons.cloud_off_rounded,
           title: 'Öğrenme yolu yüklenemedi',
-          message:
-              'Bağlantını kontrol edip yeniden dene. Yol tabloları ve okuma izinleri Supabase’de hazır olmalı.',
+          message: 'İnternet bağlantını kontrol edip yeniden dene.',
           action: 'Yeniden dene',
           onPressed: () => ref.invalidate(learningPathProvider(level)),
         ),
@@ -33,53 +66,70 @@ class LearningPathScreen extends ConsumerWidget {
               icon: Icons.lock_outline_rounded,
               title: 'Öğrenme yolu için giriş yap',
               message:
-                  'Adımlar, hesabındaki kelime ve diyalog ilerlemesine göre açılır.',
+                  'Duraklar, hesabındaki kelime ve diyalog ilerlemesine göre açılır.',
             );
           }
           if (snapshot.isEmpty) {
             return const _PathMessage(
               icon: Icons.route_outlined,
-              title: 'Öğrenme yolu henüz hazır değil',
+              title: 'Bu seviye henüz hazır değil',
               message:
-                  'Bu seviye için öğrenme adımları henüz eklenmemiş. İçerikler eklendiğinde rotan burada görünecek.',
+                  'Bu seviyenin diyalogları eklendiğinde rotan burada görünecek.',
             );
           }
 
+          final steps = snapshot.steps;
+          final current = snapshot.currentStep;
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(learningPathProvider(level)),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 34),
-                  children: [
-                    _PathHero(level: level, steps: snapshot.steps),
-                    const SizedBox(height: 22),
-                    Row(
-                      children: [
-                        Text('ÖĞRENME ROTASI',
-                            style: TextStyle(
-                                color: context.appOnSurfaceMuted,
-                                fontSize: 10,
-                                letterSpacing: 1.2,
-                                fontWeight: FontWeight.w900)),
-                        const Spacer(),
-                        Text('${snapshot.steps.length} durak',
-                            style: TextStyle(
-                                color: context.appOnSurfaceVariant,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700)),
-                      ],
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                      sliver: SliverList.list(children: [
+                        _PathHero(
+                          level: level,
+                          completed: snapshot.completedCount,
+                          total: steps.length,
+                        ),
+                        const SizedBox(height: 18),
+                        const _SectionLabel('ŞİMDİ SIRADA'),
+                        const SizedBox(height: 8),
+                        if (current == null)
+                          const _AllDoneCard()
+                        else
+                          _CurrentStepCard(step: current),
+                        const SizedBox(height: 24),
+                        Row(children: [
+                          const _SectionLabel('TÜM DURAKLAR'),
+                          const Spacer(),
+                          Text(
+                              '${snapshot.completedCount} / ${steps.length} tamamlandı',
+                              style: TextStyle(
+                                  color: context.appOnSurfaceVariant,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700)),
+                        ]),
+                        const SizedBox(height: 10),
+                      ]),
                     ),
-                    const SizedBox(height: 10),
-                    _LearningRoute(steps: snapshot.steps),
-                    const SizedBox(height: 8),
-                    Text('Her durağı tamamla, yeni yolların kilidini aç.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: context.appOnSurfaceMuted,
-                            fontSize: 11,
-                            height: 1.4)),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
+                      sliver: SliverList.builder(
+                        itemCount: steps.length,
+                        itemBuilder: (context, index) => _StopRow(
+                          step: steps[index],
+                          number: index + 1,
+                          isCurrent: steps[index].id == current?.id,
+                          isFirst: index == 0,
+                          isLast: index == steps.length - 1,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -91,520 +141,439 @@ class LearningPathScreen extends ConsumerWidget {
   }
 }
 
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text,
+      style: TextStyle(
+          color: context.appOnSurfaceMuted,
+          fontSize: 11,
+          letterSpacing: 1.1,
+          fontWeight: FontWeight.w800));
+}
+
 class _PathHero extends StatelessWidget {
-  const _PathHero({required this.level, required this.steps});
+  const _PathHero({
+    required this.level,
+    required this.completed,
+    required this.total,
+  });
 
   final String level;
-  final List<LearningUnitStep> steps;
+  final int completed;
+  final int total;
 
   @override
   Widget build(BuildContext context) {
-    final completed = steps.where((step) => step.dialogueCompleted).length;
-    final progress = steps.isEmpty ? 0.0 : completed / steps.length;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final progress = total == 0 ? 0.0 : completed / total;
     return Container(
-      padding: const EdgeInsets.all(19),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
-        gradient: AppTheme.heroLinearGradient(dark),
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primary.withValues(alpha: .2),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        gradient: context.appHeroGradient,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        boxShadow: AppTheme.heroShadow(context.isDarkMode),
       ),
-      child: Stack(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned(
-            right: -12,
-            top: -15,
-            child: Icon(Icons.route_rounded,
-                size: 92, color: Colors.white.withValues(alpha: .06)),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                const Icon(Icons.explore_rounded,
-                    size: 15, color: AppTheme.heroHighlight),
-                const SizedBox(width: 7),
-                Text('SEVİYE $level  ·  KELİME VE DİYALOG ROTASI',
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: .78),
-                        fontSize: 9,
-                        letterSpacing: 1,
-                        fontWeight: FontWeight.w900)),
-              ]),
-              const SizedBox(height: 9),
-              const Text('İngilizce yolculuğun',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 23,
-                      height: 1.08,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -.45)),
-              const SizedBox(height: 6),
-              Text('Kelimeleri öğren, diyalogları tamamla ve rotanda ilerle.',
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: .77),
-                      fontSize: 12,
-                      height: 1.4)),
-              const SizedBox(height: 16),
-              Row(children: [
-                _HeroPill(
-                    icon: Icons.place_outlined,
-                    label: '${steps.length} öğrenme durağı'),
-                const SizedBox(width: 8),
-                _HeroPill(
-                    icon: Icons.check_circle_outline_rounded,
-                    label: '$completed tamamlandı'),
-              ]),
-              const SizedBox(height: 15),
-              Row(children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 7,
-                      backgroundColor: Colors.white.withValues(alpha: .18),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppTheme.heroHighlight),
-                    ),
-                  ),
+          Text('SEVİYE $level',
+              style: TextStyle(
+                  color: Colors.white.withValues(alpha: .8),
+                  fontSize: 11,
+                  letterSpacing: 1.1,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text('Diyalog yolculuğun',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.4)),
+          const SizedBox(height: 14),
+          // The loop every stop follows, so the learner knows the rules.
+          const Row(children: [
+            Expanded(
+                child: _LoopStep(
+                    icon: Icons.school_rounded, label: 'Kelimeleri\nöğren')),
+            _LoopArrow(),
+            Expanded(
+                child: _LoopStep(
+                    icon: Icons.forum_rounded, label: 'Diyaloğu\noyna')),
+            _LoopArrow(),
+            Expanded(
+                child: _LoopStep(
+                    icon: Icons.lock_open_rounded,
+                    label: 'Sonraki\ndurak açılır')),
+          ]),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 7,
+                  backgroundColor: Colors.white.withValues(alpha: .2),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppTheme.heroHighlight),
                 ),
-                const SizedBox(width: 10),
-                Text('$completed / ${steps.length}',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900)),
-              ]),
-            ],
-          ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text('$completed / $total',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800)),
+          ]),
         ],
       ),
     );
   }
 }
 
-class _HeroPill extends StatelessWidget {
-  const _HeroPill({required this.icon, required this.label});
+class _LoopStep extends StatelessWidget {
+  const _LoopStep({required this.icon, required this.label});
 
   final IconData icon;
   final String label;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .09),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withValues(alpha: .12)),
+  Widget build(BuildContext context) => Column(children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white.withValues(alpha: .15),
+          ),
+          child: Icon(icon, size: 18, color: AppTheme.heroHighlight),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: AppTheme.heroHighlight, size: 13),
-          const SizedBox(width: 5),
-          Text(label,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                height: 1.25,
+                fontWeight: FontWeight.w700)),
+      ]);
+}
+
+class _LoopArrow extends StatelessWidget {
+  const _LoopArrow();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Icon(Icons.arrow_forward_rounded,
+            size: 16, color: Colors.white.withValues(alpha: .6)),
+      );
+}
+
+class _CurrentStepCard extends StatelessWidget {
+  const _CurrentStepCard({required this.step});
+
+  final LearningUnitStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _stateOf(step);
+    final primary = Theme.of(context).colorScheme.primary;
+    final wordsLeft = step.unlearnedWordIds.length;
+    final (String task, String button, IconData icon) = switch (state) {
+      _StopState.wordsNeeded => (
+          'Bu diyaloğu açmak için önce $wordsLeft kelime öğren. '
+              'Kelimeleri bitirince diyalog otomatik açılır.',
+          'Kelimeleri öğren ($wordsLeft)',
+          Icons.school_rounded,
+        ),
+      _ => (
+          'Kelimeleri öğrendin, diyalog hazır. Konuşmayı dinle ve '
+              'mini testi çöz.',
+          'Diyaloğu başlat',
+          Icons.play_arrow_rounded,
+        ),
+    };
+    final learned = step.learnedWordIds.length;
+    final total = step.wordIds.length;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(
+            color: AppTheme.accent.withValues(alpha: .6), width: 1.5),
+        boxShadow: AppTheme.softShadow(context.isDarkMode),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.accent.withValues(alpha: .16),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text('DURAK ${step.sequenceNo}',
+                  style: const TextStyle(
+                      color: AppTheme.accentDark,
+                      fontSize: 11,
+                      letterSpacing: .6,
+                      fontWeight: FontWeight.w800)),
+            ),
+            if (step.category.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(step.category,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: context.appOnSurfaceMuted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 10),
+          Text(step.displayTitle,
+              style: TextStyle(
+                  color: context.appOnSurface,
+                  fontSize: 21,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800)),
+          if (step.titleTr.isNotEmpty && step.titleEn.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(step.titleEn,
+                style: TextStyle(
+                    color: context.appOnSurfaceVariant, fontSize: 14)),
+          ],
+          const SizedBox(height: 12),
+          Text(task,
+              style: TextStyle(
+                  color: context.appOnSurfaceVariant,
+                  fontSize: 14,
+                  height: 1.45)),
+          if (total > 0) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: learned / total,
+                    minHeight: 6,
+                    backgroundColor: context.appOutline,
+                    valueColor: AlwaysStoppedAnimation<Color>(primary),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text('$learned / $total kelime',
+                  style: TextStyle(
+                      color: context.appOnSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700)),
+            ]),
+          ],
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: () => _openStep(context, step),
+              icon: Icon(icon),
+              label: Text(button),
+              style: FilledButton.styleFrom(
+                textStyle: const TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AllDoneCard extends StatelessWidget {
+  const _AllDoneCard();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: AppTheme.teal.withValues(alpha: .1),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        ),
+        child: Row(children: [
+          const Icon(Icons.emoji_events_rounded,
+              color: AppTheme.accent, size: 32),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Bu seviyedeki tüm durakları tamamladın! İstediğin diyaloğu '
+              'aşağıdan tekrar oynayabilirsin.',
+              style: TextStyle(
+                  color: context.appOnSurface,
+                  fontSize: 14,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600),
+            ),
+          ),
         ]),
       );
 }
 
-class _LearningRoute extends StatefulWidget {
-  const _LearningRoute({required this.steps});
-
-  final List<LearningUnitStep> steps;
-
-  @override
-  State<_LearningRoute> createState() => _LearningRouteState();
-}
-
-class _LearningRouteState extends State<_LearningRoute>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1500),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final completedEdges =
-        widget.steps.takeWhile((step) => step.dialogueCompleted).length;
-    return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, _) => CustomPaint(
-        painter: _LearningRoutePainter(
-          nodeCount: widget.steps.length,
-          nodeHeight: 118,
-          completedEdges: completedEdges,
-          progress: Curves.easeInOut.transform(_pulse.value),
-          completedColor: AppTheme.teal,
-          pendingColor: context.appOutline.withValues(alpha: .8),
-          activeColor: AppTheme.accent,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var index = 0; index < widget.steps.length; index++)
-              _LearningMapNode(
-                step: widget.steps[index],
-                index: index,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LearningMapNode extends StatelessWidget {
-  const _LearningMapNode({required this.step, required this.index});
-
-  final LearningUnitStep step;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    final completed = step.dialogueCompleted;
-    final active = !completed && (step.wordsUnlocked || step.dialogueUnlocked);
-    final Color accent = !step.isReady
-        ? Theme.of(context).colorScheme.error
-        : completed
-            ? AppTheme.teal
-            : active
-                ? AppTheme.accent
-                : context.appOnSurfaceMuted;
-    final IconData icon = !step.isReady
-        ? Icons.error_outline_rounded
-        : completed
-            ? Icons.check_rounded
-            : active
-                ? Icons.auto_awesome_rounded
-                : Icons.lock_rounded;
-    final title = step.titleTr.isNotEmpty
-        ? step.titleTr
-        : step.titleEn.isNotEmpty
-            ? step.titleEn
-            : 'Diyalog ${step.sequenceNo}';
-    final status = !step.isReady
-        ? 'İÇERİK HAZIRLANIYOR'
-        : completed
-            ? 'TAMAMLANDI'
-            : step.dialogueUnlocked
-                ? 'DİYALOG AÇILDI'
-                : step.wordsUnlocked
-                    ? 'KELİMELERİ ÖĞREN'
-                    : 'KİLİTLİ · ÖNCEKİ DURAĞI TAMAMLA';
-    final isLeft = index.isEven;
-
-    return SizedBox(
-      height: 118,
-      child: LayoutBuilder(builder: (context, constraints) {
-        final sideSpace = (constraints.maxWidth * .22 - 28).clamp(0.0, 76.0);
-        final badge = _RouteBadge(
-          icon: icon,
-          accent: accent,
-          active: active,
-          completed: completed,
-        );
-        final card = _LearningStopCard(
-          step: step,
-          title: title,
-          status: status,
-          accent: accent,
-          active: active,
-          completed: completed,
-        );
-        return Row(
-          children: isLeft
-              ? [
-                  SizedBox(width: sideSpace),
-                  badge,
-                  const SizedBox(width: 9),
-                  Expanded(child: card),
-                ]
-              : [
-                  Expanded(child: card),
-                  const SizedBox(width: 9),
-                  badge,
-                  SizedBox(width: sideSpace),
-                ],
-        );
-      }),
-    );
-  }
-}
-
-class _RouteBadge extends StatelessWidget {
-  const _RouteBadge({
-    required this.icon,
-    required this.accent,
-    required this.active,
-    required this.completed,
-  });
-
-  final IconData icon;
-  final Color accent;
-  final bool active;
-  final bool completed;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 54,
-        height: 54,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: accent,
-          border: Border.all(color: context.appBackground, width: 3),
-          boxShadow: [
-            BoxShadow(
-              color: accent.withValues(alpha: active ? .38 : .2),
-              blurRadius: active ? 18 : 11,
-              spreadRadius: active ? 2 : 0,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Icon(icon, color: Colors.white, size: completed ? 25 : 22),
-      );
-}
-
-class _LearningStopCard extends StatelessWidget {
-  const _LearningStopCard({
+class _StopRow extends StatelessWidget {
+  const _StopRow({
     required this.step,
-    required this.title,
-    required this.status,
-    required this.accent,
-    required this.active,
-    required this.completed,
+    required this.number,
+    required this.isCurrent,
+    required this.isFirst,
+    required this.isLast,
   });
 
   final LearningUnitStep step;
-  final String title;
-  final String status;
-  final Color accent;
-  final bool active;
-  final bool completed;
+  final int number;
+  final bool isCurrent;
+  final bool isFirst;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-        decoration: BoxDecoration(
-          color: context.appSurface,
-          borderRadius: BorderRadius.circular(18),
-          border:
-              Border.all(color: accent.withValues(alpha: active ? .5 : .28)),
-          boxShadow: [
-            BoxShadow(
-              color: accent.withValues(alpha: active ? .12 : .06),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Row(children: [
-              Icon(
-                  completed
-                      ? Icons.check_circle_rounded
-                      : Icons.explore_rounded,
-                  size: 11,
-                  color: accent),
-              const SizedBox(width: 5),
+    final state = _stateOf(step);
+    final primary = Theme.of(context).colorScheme.primary;
+    final locked = state == _StopState.locked || state == _StopState.notReady;
+    final Color nodeColor = switch (state) {
+      _StopState.done => AppTheme.teal,
+      _ when isCurrent => AppTheme.accent,
+      _StopState.dialogueReady || _StopState.wordsNeeded => primary,
+      _ => context.appOutline,
+    };
+    final String status = switch (state) {
+      _StopState.done => 'Tamamlandı · tekrar oynayabilirsin',
+      _StopState.dialogueReady => 'Diyalog hazır',
+      _StopState.wordsNeeded =>
+        '${step.unlearnedWordIds.length} kelime öğrenmen gerekiyor',
+      _StopState.locked => 'Kilitli',
+      _StopState.notReady => 'İçerik hazırlanıyor',
+    };
+    final lineColor = context.appOutline;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 40,
+            child: Column(children: [
               Expanded(
-                child: Text(status,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: accent,
-                        fontSize: 8,
-                        letterSpacing: .55,
-                        fontWeight: FontWeight.w900)),
+                child: Container(
+                    width: 2, color: isFirst ? Colors.transparent : lineColor),
               ),
-              Text(step.sequenceNo.toString().padLeft(2, '0'),
-                  style: TextStyle(
-                      color: context.appOnSurfaceMuted,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w900)),
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: locked ? context.appSurface : nodeColor,
+                  border: Border.all(
+                      color: locked ? lineColor : nodeColor, width: 2),
+                ),
+                child: switch (state) {
+                  _StopState.done => const Icon(Icons.check_rounded,
+                      size: 18, color: Colors.white),
+                  _StopState.locked || _StopState.notReady => Icon(
+                      Icons.lock_rounded,
+                      size: 15,
+                      color: context.appOnSurfaceMuted),
+                  _ => Text('$number',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800)),
+                },
+              ),
+              Expanded(
+                child: Container(
+                    width: 2, color: isLast ? Colors.transparent : lineColor),
+              ),
             ]),
-            const SizedBox(height: 3),
-            Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    color: context.appOnSurface,
-                    fontSize: 15,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -.2)),
-            const SizedBox(height: 3),
-            Text('${step.wordIds.length} kelime · ${step.titleEn}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    color: context.appOnSurfaceVariant,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700)),
-            if (step.canStudyWords || step.dialogueUnlocked) ...[
-              const SizedBox(height: 6),
-              Row(children: [
-                if (step.canStudyWords)
-                  Expanded(
-                    child: SizedBox(
-                      height: 30,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () => context.push(
-                            '/learn?unitId=${Uri.encodeComponent(step.id)}'),
-                        icon: const Icon(Icons.school_rounded, size: 14),
-                        label: Text(
-                            'Kelimeler · ${step.unlearnedWordIds.length}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 9)),
-                        style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 7)),
-                      ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Opacity(
+                opacity: locked ? .6 : 1,
+                child: Material(
+                  color: context.appSurface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: isCurrent
+                          ? AppTheme.accent.withValues(alpha: .7)
+                          : context.appOutline,
+                      width: isCurrent ? 1.5 : 1,
                     ),
                   ),
-                if (step.canStudyWords && step.dialogueUnlocked)
-                  const SizedBox(width: 6),
-                if (step.dialogueUnlocked)
-                  Expanded(
-                    child: SizedBox(
-                      height: 30,
-                      child: FilledButton.icon(
-                        onPressed: () =>
-                            context.push('/dialogues/${step.dialogueId}'),
-                        icon: const Icon(Icons.chat_bubble_outline_rounded,
-                            size: 13),
-                        label: Text(completed ? 'Diyaloğu aç' : 'Diyaloğa geç',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 9)),
-                        style: FilledButton.styleFrom(
-                            backgroundColor: colorScheme.primary,
-                            padding: const EdgeInsets.symmetric(horizontal: 6)),
-                      ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openStep(context, step),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(step.displayTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: context.appOnSurface,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 3),
+                              Text(status,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: state == _StopState.done
+                                          ? AppTheme.tealDark
+                                          : context.appOnSurfaceVariant,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          locked
+                              ? Icons.lock_outline_rounded
+                              : Icons.chevron_right_rounded,
+                          color: context.appOnSurfaceMuted,
+                          size: locked ? 18 : 22,
+                        ),
+                      ]),
                     ),
                   ),
-              ]),
-            ],
-          ],
-        ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
-}
-
-class _LearningRoutePainter extends CustomPainter {
-  const _LearningRoutePainter({
-    required this.nodeCount,
-    required this.nodeHeight,
-    required this.completedEdges,
-    required this.progress,
-    required this.completedColor,
-    required this.pendingColor,
-    required this.activeColor,
-  });
-
-  final int nodeCount;
-  final double nodeHeight;
-  final int completedEdges;
-  final double progress;
-  final Color completedColor;
-  final Color pendingColor;
-  final Color activeColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (nodeCount < 2) return;
-    final activeEdge = completedEdges.clamp(0, nodeCount - 2);
-    for (var index = 0; index < nodeCount - 1; index++) {
-      final start = Offset(size.width * (index.isEven ? .22 : .78),
-          nodeHeight * index + nodeHeight / 2);
-      final end = Offset(size.width * (index.isEven ? .78 : .22),
-          nodeHeight * (index + 1) + nodeHeight / 2);
-      final middleY = (start.dy + end.dy) / 2;
-      final path = Path()
-        ..moveTo(start.dx, start.dy)
-        ..cubicTo(start.dx, middleY, end.dx, middleY, end.dx, end.dy);
-      final done = index < completedEdges;
-      final color = done
-          ? completedColor
-          : index == activeEdge
-              ? activeColor.withValues(alpha: .78)
-              : pendingColor;
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = done || index == activeEdge ? 4 : 3
-          ..strokeCap = StrokeCap.round,
-      );
-      if (!done && index != activeEdge) {
-        final dotPaint = Paint()..color = pendingColor.withValues(alpha: .72);
-        for (var dot = 1; dot <= 4; dot++) {
-          final point = _pointOnCurve(start, end, middleY, dot / 5);
-          canvas.drawCircle(point, 1.5, dotPaint);
-        }
-      }
-      if (!done && index == activeEdge) {
-        final point = _pointOnCurve(start, end, middleY, progress);
-        canvas.drawCircle(
-          point,
-          5 + progress * 2,
-          Paint()..color = activeColor.withValues(alpha: .18 + progress * .14),
-        );
-        canvas.drawCircle(point, 3, Paint()..color = activeColor);
-      }
-    }
-  }
-
-  Offset _pointOnCurve(Offset start, Offset end, double middleY, double t) {
-    final inverse = 1 - t;
-    final p1 = Offset(start.dx, middleY);
-    final p2 = Offset(end.dx, middleY);
-    return Offset(
-      inverse * inverse * inverse * start.dx +
-          3 * inverse * inverse * t * p1.dx +
-          3 * inverse * t * t * p2.dx +
-          t * t * t * end.dx,
-      inverse * inverse * inverse * start.dy +
-          3 * inverse * inverse * t * p1.dy +
-          3 * inverse * t * t * p2.dy +
-          t * t * t * end.dy,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _LearningRoutePainter oldDelegate) =>
-      oldDelegate.nodeCount != nodeCount ||
-      oldDelegate.nodeHeight != nodeHeight ||
-      oldDelegate.completedEdges != completedEdges ||
-      oldDelegate.progress != progress ||
-      oldDelegate.completedColor != completedColor ||
-      oldDelegate.pendingColor != pendingColor ||
-      oldDelegate.activeColor != activeColor;
 }
 
 class _PathMessage extends StatelessWidget {
@@ -637,14 +606,14 @@ class _PathMessage extends StatelessWidget {
                 style: TextStyle(
                   color: context.appOnSurface,
                   fontSize: 18,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w800,
                 )),
             const SizedBox(height: 7),
             Text(message,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: context.appOnSurfaceVariant,
-                  fontSize: 13,
+                  fontSize: 14,
                   height: 1.45,
                 )),
             if (action != null && onPressed != null) ...[

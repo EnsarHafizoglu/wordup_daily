@@ -1,0 +1,225 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:wordup_daily/app/providers.dart';
+import 'package:wordup_daily/core/theme/app_theme.dart';
+import 'package:wordup_daily/data/models/dialogue.dart';
+import 'package:wordup_daily/data/models/learning_unit.dart';
+import 'package:wordup_daily/data/models/user_profile.dart';
+import 'package:wordup_daily/data/repositories/dialogue_repository.dart';
+import 'package:wordup_daily/data/repositories/learning_path_repository.dart';
+import 'package:wordup_daily/features/dialogues/dialogue_detail_screen.dart';
+import 'package:wordup_daily/features/learning/learning_path_screen.dart';
+
+LearningUnitStep _step(
+  int no, {
+  bool completed = false,
+  bool unlocked = false,
+  bool wordsUnlocked = false,
+  int learned = 0,
+}) =>
+    LearningUnitStep(
+      id: 'unit-$no',
+      levelCode: 'A1',
+      sequenceNo: no,
+      dialogueId: '$no',
+      titleEn: 'Dialogue $no',
+      titleTr: 'Diyalog başlığı $no',
+      category: 'Kafe',
+      wordIds: const ['w1', 'w2'],
+      learnedWordIds: {if (learned > 0) 'w1', if (learned > 1) 'w2'},
+      wordsUnlocked: wordsUnlocked,
+      wordsComplete: learned == 2,
+      dialogueUnlocked: unlocked,
+      dialogueCompleted: completed,
+      hasDialogue: true,
+    );
+
+class _FakePathRepo implements LearningPathRepository {
+  _FakePathRepo(this.steps);
+
+  List<LearningUnitStep> steps;
+
+  @override
+  Future<LearningPathSnapshot> getPath({required String levelCap}) async =>
+      LearningPathSnapshot(levelCap: levelCap, steps: steps);
+
+  @override
+  Future<({LearningUnitStep step, LearningUnitStep? next})?> stepForDialogue({
+    required String dialogueId,
+    required String levelCap,
+  }) async {
+    final index = steps.indexWhere((s) => s.dialogueId == dialogueId);
+    if (index < 0) return null;
+    return (
+      step: steps[index],
+      next: index + 1 < steps.length ? steps[index + 1] : null,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeDialogueRepo implements DialogueRepository {
+  final completed = <String>[];
+
+  @override
+  Future<Dialogue?> getDialogue(String id,
+          {String maxLevel = 'A1', bool checkAccess = true}) async =>
+      Dialogue(
+        id: id,
+        titleEn: 'Order a Coffee',
+        titleTr: 'Kahve siparişi ver',
+        scenario: 'Küçük bir kahve sipariş et.',
+        level: 'A1',
+        category: 'Kafe',
+        lines: const [
+          DialogueLine(
+              speaker: 'Staff',
+              textEn: 'Hi! What can I get you?',
+              textTr: 'Merhaba! Ne alırsınız?'),
+          DialogueLine(
+              speaker: 'You',
+              textEn: 'A small coffee, please.',
+              textTr: 'Küçük bir kahve, lütfen.'),
+        ],
+        quiz: const [
+          DialogueQuizQuestion(
+            prompt: 'What does the customer order?',
+            options: ['Tea', 'A small coffee', 'Water'],
+            correctIndex: 1,
+            explanation: '“A small coffee, please.” diyor.',
+          ),
+        ],
+      );
+
+  @override
+  Future<void> markCompleted(String id) async => completed.add(id);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Widget _app(List<Override> overrides, String location) {
+  final router = GoRouter(initialLocation: location, routes: [
+    GoRoute(path: '/dialogues', builder: (_, __) => const LearningPathScreen()),
+    GoRoute(
+      path: '/dialogues/:id',
+      builder: (_, state) =>
+          DialogueDetailScreen(dialogueId: state.pathParameters['id']!),
+    ),
+    GoRoute(
+        path: '/learn',
+        builder: (_, state) => Scaffold(body: Text('learn ${state.uri}'))),
+  ]);
+  return ProviderScope(
+    overrides: [
+      userProfileProvider.overrideWith((ref) async => UserProfile(
+            id: 'u',
+            level: 'A1',
+            dailyGoal: 10,
+            createdAt: DateTime(2026),
+            updatedAt: DateTime(2026),
+          )),
+      ...overrides,
+    ],
+    child: MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('flutter_tts'), (_) async => 1);
+  });
+
+  testWidgets('learning path shows the one thing to do next', (tester) async {
+    final steps = [
+      _step(1,
+          completed: true, unlocked: true, wordsUnlocked: true, learned: 2),
+      _step(2, wordsUnlocked: true, learned: 1),
+      _step(3),
+    ];
+    await tester.pumpWidget(_app([
+      learningPathProvider.overrideWith((ref, level) async =>
+          LearningPathSnapshot(levelCap: level, steps: steps)),
+    ], '/dialogues'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ŞİMDİ SIRADA'), findsOneWidget);
+    expect(find.text('Kelimeleri öğren (1)'), findsOneWidget);
+    await tester.tap(find.text('Kelimeleri öğren (1)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('unitId=unit-2'), findsOneWidget);
+  });
+
+  testWidgets('dialogue: intro, conversation, quiz, result and next step',
+      (tester) async {
+    final dialogues = _FakeDialogueRepo();
+    final path = _FakePathRepo([
+      _step(1, unlocked: true, wordsUnlocked: true, learned: 2),
+      _step(2, wordsUnlocked: true),
+    ]);
+    await tester.pumpWidget(_app([
+      learningPathRepositoryProvider.overrideWithValue(path),
+      dialogueRepositoryProvider.overrideWithValue(dialogues),
+      learningPathProvider
+          .overrideWith((ref, level) => path.getPath(levelCap: level)),
+    ], '/dialogues/1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Diyaloğu başlat'), findsOneWidget);
+    await tester.tap(find.text('Diyaloğu başlat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hi! What can I get you?'), findsOneWidget);
+    expect(find.text('A small coffee, please.'), findsNothing);
+
+    // Tapping a line reveals its translation.
+    await tester.tap(find.text('Hi! What can I get you?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Merhaba! Ne alırsınız?'), findsOneWidget);
+
+    await tester.tap(find.text('Devam'));
+    await tester.pumpAndSettle();
+    expect(find.text('A small coffee, please.'), findsOneWidget);
+    expect(find.text('Hi! What can I get you?'), findsOneWidget,
+        reason: 'earlier lines stay visible');
+
+    await tester.tap(find.text('Mini teste geç'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tea'));
+    await tester.pumpAndSettle();
+    // The answer is locked once picked.
+    await tester.tap(find.text('A small coffee'));
+    await tester.pumpAndSettle();
+    expect(find.text('Doğru cevap işaretlendi'), findsOneWidget);
+
+    // Step 2 becomes the next stop after completion.
+    path.steps = [
+      _step(1,
+          completed: true, unlocked: true, wordsUnlocked: true, learned: 2),
+      _step(2, wordsUnlocked: true),
+    ];
+    await tester.tap(find.text('Sonucu gör'));
+    await tester.pumpAndSettle();
+    expect(dialogues.completed, ['1']);
+    expect(find.text('0 / 1 doğru'), findsOneWidget);
+    expect(find.text('Sıradaki kelimeleri öğren'), findsOneWidget);
+  });
+
+  testWidgets('locked dialogue tells the learner what to do', (tester) async {
+    final path = _FakePathRepo([_step(1, wordsUnlocked: true, learned: 1)]);
+    await tester.pumpWidget(_app([
+      learningPathRepositoryProvider.overrideWithValue(path),
+      dialogueRepositoryProvider.overrideWithValue(_FakeDialogueRepo()),
+    ], '/dialogues/1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Önce kelimeleri öğren'), findsOneWidget);
+    expect(find.text('Kelimeleri öğren'), findsOneWidget);
+  });
+}

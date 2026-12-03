@@ -13,7 +13,6 @@ import '../features/profile/profile_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
 import '../features/history/study_history_screen.dart';
 import '../features/dialogues/dialogue_detail_screen.dart';
-import '../features/dialogues/dialogue_world_screen.dart';
 import '../data/models/learning_content_type.dart';
 import '../features/onboarding/level_selection_screen.dart';
 import '../features/onboarding/widget_setup_screen.dart';
@@ -313,16 +312,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _shortTransitionPage(
               state: state,
               child: const LearningPathScreen(),
-            ),
-          ),
-          GoRoute(
-            path: '/dialogues/place/:placeId',
-            name: 'dialogue-place',
-            pageBuilder: (context, state) => _shortTransitionPage(
-              state: state,
-              child: DialoguePlaceScreen(
-                placeId: state.pathParameters['placeId'] ?? '',
-              ),
             ),
           ),
           GoRoute(
