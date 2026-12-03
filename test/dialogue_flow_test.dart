@@ -62,13 +62,13 @@ class _FakePathRepo implements LearningPathRepository {
   List<LearningUnitStep> steps;
 
   @override
-  Future<LearningPathSnapshot> getPath({required String levelCap}) async =>
-      LearningPathSnapshot(levelCap: levelCap, steps: steps);
+  Future<LearningPathSnapshot> getPath({required String startLevel}) async =>
+      LearningPathSnapshot(startLevel: startLevel, steps: steps);
 
   @override
   Future<({LearningUnitStep step, LearningUnitStep? next})?> stepForDialogue({
     required String dialogueId,
-    required String levelCap,
+    required String startLevel,
   }) async {
     final index = steps.indexWhere((s) => s.dialogueId == dialogueId);
     if (index < 0) return null;
@@ -191,7 +191,7 @@ void main() {
     ];
     await tester.pumpWidget(_app([
       learningPathProvider.overrideWith((ref, level) async =>
-          LearningPathSnapshot(levelCap: level, steps: steps)),
+          LearningPathSnapshot(startLevel: level, steps: steps)),
       wordsByIdsProvider.overrideWith((ref, ids) async => [
             _word('w1', 'coffee', 'kahve'),
             _word('w2', 'small', 'küçük'),
@@ -223,7 +223,7 @@ void main() {
       dialogueRepositoryProvider.overrideWithValue(dialogues),
       speechRecognizerProvider.overrideWithValue(_FakeRecognizer()),
       learningPathProvider
-          .overrideWith((ref, level) => path.getPath(levelCap: level)),
+          .overrideWith((ref, level) => path.getPath(startLevel: level)),
     ], '/dialogues/1'));
     await tester.pumpAndSettle();
 
@@ -295,7 +295,7 @@ void main() {
       speechRecognizerProvider
           .overrideWithValue(_FakeRecognizer(available: false)),
       learningPathProvider
-          .overrideWith((ref, level) => path.getPath(levelCap: level)),
+          .overrideWith((ref, level) => path.getPath(startLevel: level)),
     ], '/dialogues/1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Diyaloğu başlat'));

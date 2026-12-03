@@ -220,9 +220,11 @@ final learningPathRepositoryProvider = Provider<LearningPathRepository>((ref) {
 // Kept alive so the home plan and the dialogue tab show the path instantly;
 // it is refreshed whenever a word is studied or a dialogue is finished.
 final learningPathProvider =
-    FutureProvider.family<LearningPathSnapshot, String>((ref, levelCap) {
+    FutureProvider.family<LearningPathSnapshot, String>((ref, startLevel) {
   ref.watch(todayStudyWordsRevisionProvider);
-  return ref.watch(learningPathRepositoryProvider).getPath(levelCap: levelCap);
+  return ref
+      .watch(learningPathRepositoryProvider)
+      .getPath(startLevel: startLevel);
 });
 
 final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {

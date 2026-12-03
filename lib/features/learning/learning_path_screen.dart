@@ -51,7 +51,7 @@ class LearningPathScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: context.appBackground,
-      appBar: AppBar(title: const Text('Diyaloglar')),
+      appBar: AppBar(title: const Text('Öğrenme yolu')),
       body: path.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => _PathMessage(
@@ -92,7 +92,7 @@ class LearningPathScreen extends ConsumerWidget {
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
                       sliver: SliverList.list(children: [
-                        _PathHero(
+                        LearningPathHero(
                           level: level,
                           completed: snapshot.completedCount,
                           total: steps.length,
@@ -101,9 +101,9 @@ class LearningPathScreen extends ConsumerWidget {
                         const _SectionLabel('ŞİMDİ SIRADA'),
                         const SizedBox(height: 8),
                         if (current == null)
-                          const _AllDoneCard()
+                          const LearningPathDoneCard()
                         else
-                          _CurrentStepCard(step: current),
+                          LearningPathCurrentCard(step: current),
                         const SizedBox(height: 24),
                         Row(children: [
                           const _SectionLabel('TÜM DURAKLAR'),
@@ -122,13 +122,31 @@ class LearningPathScreen extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
                       sliver: SliverList.builder(
                         itemCount: steps.length,
-                        itemBuilder: (context, index) => _StopRow(
-                          step: steps[index],
-                          number: index + 1,
-                          isCurrent: steps[index].id == current?.id,
-                          isFirst: index == 0,
-                          isLast: index == steps.length - 1,
-                        ),
+                        itemBuilder: (context, index) {
+                          final step = steps[index];
+                          final row = LearningPathStopRow(
+                            step: step,
+                            number: step.sequenceNo,
+                            isCurrent: step.id == current?.id,
+                            isFirst: index == 0,
+                            isLast: index == steps.length - 1,
+                          );
+                          final newLevel = index == 0 ||
+                              steps[index - 1].levelCode != step.levelCode;
+                          if (!newLevel) return row;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.only(
+                                    top: index == 0 ? 0 : 14, bottom: 6),
+                                child:
+                                    _SectionLabel('${step.levelCode} SEVİYESİ'),
+                              ),
+                              row,
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -156,8 +174,9 @@ class _SectionLabel extends StatelessWidget {
           fontWeight: FontWeight.w800));
 }
 
-class _PathHero extends StatelessWidget {
-  const _PathHero({
+class LearningPathHero extends StatelessWidget {
+  const LearningPathHero({
+    super.key,
     required this.level,
     required this.completed,
     required this.total,
@@ -180,14 +199,14 @@ class _PathHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('SEVİYE $level',
+          Text('$level SEVİYESİNDEN BAŞLAYAN YOL',
               style: TextStyle(
                   color: Colors.white.withValues(alpha: .8),
                   fontSize: 11,
                   letterSpacing: 1.1,
                   fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          const Text('Diyalog yolculuğun',
+          const Text('Öğrenme yolun',
               style: TextStyle(
                   color: Colors.white,
                   fontSize: 24,
@@ -276,8 +295,8 @@ class _LoopArrow extends StatelessWidget {
       );
 }
 
-class _CurrentStepCard extends StatelessWidget {
-  const _CurrentStepCard({required this.step});
+class LearningPathCurrentCard extends StatelessWidget {
+  const LearningPathCurrentCard({super.key, required this.step});
 
   final LearningUnitStep step;
 
@@ -326,7 +345,7 @@ class _CurrentStepCard extends StatelessWidget {
                 color: AppTheme.accent.withValues(alpha: .16),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Text('DURAK ${step.sequenceNo}',
+              child: Text('${step.levelCode} · DURAK ${step.sequenceNo}',
                   style: const TextStyle(
                       color: AppTheme.accentDark,
                       fontSize: 11,
@@ -417,8 +436,8 @@ class _CurrentStepCard extends StatelessWidget {
   }
 }
 
-class _AllDoneCard extends StatelessWidget {
-  const _AllDoneCard();
+class LearningPathDoneCard extends StatelessWidget {
+  const LearningPathDoneCard({super.key});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -433,8 +452,8 @@ class _AllDoneCard extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Bu seviyedeki tüm durakları tamamladın! İstediğin diyaloğu '
-              'aşağıdan tekrar oynayabilirsin.',
+              'Tüm durakları tamamladın! İstediğin diyaloğu öğrenme yolundan '
+              'tekrar oynayabilirsin.',
               style: TextStyle(
                   color: context.appOnSurface,
                   fontSize: 14,
@@ -446,8 +465,9 @@ class _AllDoneCard extends StatelessWidget {
       );
 }
 
-class _StopRow extends StatelessWidget {
-  const _StopRow({
+class LearningPathStopRow extends StatelessWidget {
+  const LearningPathStopRow({
+    super.key,
     required this.step,
     required this.number,
     required this.isCurrent,

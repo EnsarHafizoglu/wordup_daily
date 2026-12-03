@@ -39,14 +39,17 @@ const wordExtrasById = <String, WordExtraData>{
         exampleTr: 'Yerini yaşlı bir yolcuya verdi.',
       ),
     ],
-    grammarNote: 'give up + noun / give up + -ing: give up chocolate, give up trying.',
+    grammarNote:
+        'give up + noun / give up + -ing: give up chocolate, give up trying.',
   ),
   'pv_find_out': WordExtraData(
     grammarNote: 'find out + clause / about + noun: find out what happened.',
-    usageNote: 'Bilgiyi keşfetmek veya öğrenmek; “find” tek başına “bulmak”tır.',
+    usageNote:
+        'Bilgiyi keşfetmek veya öğrenmek; “find” tek başına “bulmak”tır.',
   ),
   'pv_look_forward_to': WordExtraData(
-    grammarNote: 'look forward to + noun / -ing. “to” bir preposition’dır: looking forward to seeing you.',
+    grammarNote:
+        'look forward to + noun / -ing. “to” bir preposition’dır: looking forward to seeing you.',
   ),
   'id_break_the_ice': WordExtraData(
     usageNote:
@@ -59,7 +62,8 @@ const wordExtrasById = <String, WordExtraData>{
         meaningTr: 'devam et; buyur; oturabilirsin',
         exampleEn: 'No, go ahead. The seat is free.',
         exampleTr: 'Hayır, buyur. Yer boş.',
-        note: 'Bu bağlamda izin vermek: sandalyeye oturabilirsin. “Vazgeçmek” anlamına gelmez.',
+        note:
+            'Bu bağlamda izin vermek: sandalyeye oturabilirsin. “Vazgeçmek” anlamına gelmez.',
       ),
     ],
     usageNote:

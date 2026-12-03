@@ -51,7 +51,7 @@ extension LearningContentTypeX on LearningContentType {
     return switch (id) {
       'vocabulary' => LearningContentType.vocabulary,
       'phrasal_verb' => LearningContentType.phrasalVerb,
-      'idiom' => LearningContentType.idiom,
+      // Idioms were removed from the app; old links open the default screen.
       'collocation' => LearningContentType.collocation,
       'dialogue' => LearningContentType.dialogue,
       _ => null,

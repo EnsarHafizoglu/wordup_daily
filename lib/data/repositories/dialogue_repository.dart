@@ -90,7 +90,7 @@ class DialogueRepository {
       try {
         final unlocked = await _learningPathRepository?.dialogueAccess(
           dialogueId: id,
-          levelCap: maxLevel,
+          startLevel: maxLevel,
         );
         if (unlocked == false) return null;
       } catch (_) {
@@ -303,9 +303,9 @@ class DialogueRepository {
                   .select('level')
                   .eq('id', userId)
                   .maybeSingle();
-          final levelCap = maxLevel ?? profile?['level']?.toString() ?? 'A1';
+          final startLevel = maxLevel ?? profile?['level']?.toString() ?? 'A1';
           final lockedIds = await _learningPathRepository.getLockedDialogueIds(
-              levelCap: levelCap);
+              startLevel: startLevel);
           remoteRows
               .removeWhere((row) => lockedIds.contains(row['id'].toString()));
         }

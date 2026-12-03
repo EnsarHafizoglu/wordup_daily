@@ -79,6 +79,7 @@ class LearningPathRepository {
     });
     return request;
   }
+
   static const _completedDialoguesKey = 'dialogue_completed_ids';
 
   void _syncCompletedDialogues(String userId, Set<String> dialogueIds) {
@@ -99,11 +100,11 @@ class LearningPathRepository {
         .then((_) {}, onError: (_) {});
   }
 
-  Future<LearningPathSnapshot> getPath({required String levelCap}) async {
+  Future<LearningPathSnapshot> getPath({required String startLevel}) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) {
       return LearningPathSnapshot(
-        levelCap: levelCap,
+        startLevel: startLevel,
         steps: const [],
         requiresSignIn: true,
       );
@@ -120,16 +121,18 @@ class LearningPathRepository {
       for (final row in levelRows)
         row['code'].toString(): (row['sort_order'] as num).toInt(),
     };
-    final capOrder = levelOrder[levelCap];
-    if (capOrder == null) {
-      return LearningPathSnapshot(levelCap: levelCap, steps: const []);
+    // The path starts at the learner's own level and continues upwards.
+    // Lower levels are treated as already known, so they never block.
+    final startOrder = levelOrder[startLevel];
+    if (startOrder == null) {
+      return LearningPathSnapshot(startLevel: startLevel, steps: const []);
     }
     final includedLevels = levelOrder.entries
-        .where((entry) => entry.value <= capOrder)
+        .where((entry) => entry.value >= startOrder)
         .map((entry) => entry.key)
         .toList();
     if (includedLevels.isEmpty) {
-      return LearningPathSnapshot(levelCap: levelCap, steps: const []);
+      return LearningPathSnapshot(startLevel: startLevel, steps: const []);
     }
 
     final content = await _loadContent(includedLevels);
@@ -141,7 +144,7 @@ class LearningPathRepository {
         return (a['sequence_no'] as num).compareTo(b['sequence_no'] as num);
       });
     if (unitRows.isEmpty) {
-      return LearningPathSnapshot(levelCap: levelCap, steps: const []);
+      return LearningPathSnapshot(startLevel: startLevel, steps: const []);
     }
 
     final dialogueIds = unitRows
@@ -257,21 +260,21 @@ class LearningPathRepository {
     }
 
     return LearningPathSnapshot(
-      levelCap: levelCap,
+      startLevel: startLevel,
       steps: List.unmodifiable(steps),
     );
   }
 
-  Future<List<String>> getStudyableWordIds({required String levelCap}) async {
-    final path = await getPath(levelCap: levelCap);
+  Future<List<String>> getStudyableWordIds({required String startLevel}) async {
+    final path = await getPath(startLevel: startLevel);
     return path.studyableWordIds.toSet().toList();
   }
 
   Future<List<String>> getUnlearnedWordIds({
     required String unitId,
-    required String levelCap,
+    required String startLevel,
   }) async {
-    final path = await getPath(levelCap: levelCap);
+    final path = await getPath(startLevel: startLevel);
     final step = path.step(unitId);
     if (step == null || !step.wordsUnlocked || !step.hasDialogue) {
       return const [];
@@ -279,31 +282,25 @@ class LearningPathRepository {
     return step.unlearnedWordIds;
   }
 
+  /// Path dialogues the learner cannot open yet. Dialogues of levels below
+  /// the learner's are not on the path and stay open.
   Future<Set<String>> getLockedDialogueIds({
-    required String levelCap,
+    required String startLevel,
   }) async {
-    final units =
-        (await _client.from('learning_units').select('dialogue_id') as List)
-            .map((row) => Map<String, dynamic>.from(row as Map))
-            .where((row) => row['dialogue_id'] != null)
-            .map((row) => row['dialogue_id'].toString())
-            .toSet();
-    if (units.isEmpty) return const {};
-    final path = await getPath(levelCap: levelCap);
-    final unlocked = path.steps
-        .where((step) => step.dialogueUnlocked)
+    final path = await getPath(startLevel: startLevel);
+    return path.steps
+        .where((step) => !step.dialogueUnlocked)
         .map((step) => step.dialogueId)
         .toSet();
-    return units.difference(unlocked);
   }
 
   /// The learning-path stop that owns [dialogueId], with the stop after it.
   /// Returns null when the dialogue is not part of the learning path.
   Future<({LearningUnitStep step, LearningUnitStep? next})?> stepForDialogue({
     required String dialogueId,
-    required String levelCap,
+    required String startLevel,
   }) async {
-    final path = await getPath(levelCap: levelCap);
+    final path = await getPath(startLevel: startLevel);
     for (var index = 0; index < path.steps.length; index++) {
       final step = path.steps[index];
       if (step.dialogueId != dialogueId) continue;
@@ -312,29 +309,20 @@ class LearningPathRepository {
         next: index + 1 < path.steps.length ? path.steps[index + 1] : null,
       );
     }
-    final unit = await _client
-        .from('learning_units')
-        .select('id')
-        .eq('dialogue_id', dialogueId)
-        .maybeSingle();
-    if (unit == null) return null;
-    // Part of a higher level than the learner's: treat it as locked.
-    throw const LearningPathLockedException();
+    // Not on the learner's path: a lower level, which is open to everyone.
+    return null;
   }
 
   Future<bool?> dialogueAccess({
     required String dialogueId,
-    required String levelCap,
+    required String startLevel,
   }) async {
-    final unit = await _client
-        .from('learning_units')
-        .select('id')
-        .eq('dialogue_id', dialogueId)
-        .maybeSingle();
-    if (unit == null) return null;
-    final path = await getPath(levelCap: levelCap);
-    final step = path.step(unit['id'].toString());
-    return step?.dialogueUnlocked ?? false;
+    final path = await getPath(startLevel: startLevel);
+    for (final step in path.steps) {
+      if (step.dialogueId == dialogueId) return step.dialogueUnlocked;
+    }
+    // Not on the learner's path: a lower level or not a path dialogue.
+    return null;
   }
 }
 

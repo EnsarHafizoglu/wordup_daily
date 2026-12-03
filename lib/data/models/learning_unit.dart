@@ -51,12 +51,12 @@ class LearningUnitStep {
 
 class LearningPathSnapshot {
   const LearningPathSnapshot({
-    required this.levelCap,
+    required this.startLevel,
     required this.steps,
     this.requiresSignIn = false,
   });
 
-  final String levelCap;
+  final String startLevel;
   final List<LearningUnitStep> steps;
   final bool requiresSignIn;
 

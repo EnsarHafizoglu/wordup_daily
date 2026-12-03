@@ -493,15 +493,8 @@ class _LobbyScreen extends ConsumerWidget {
     final meta = _cefrMeta[level];
     final scheme = Theme.of(context).colorScheme;
     final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
-    final profile = ref.watch(userProfileProvider).valueOrNull;
-    final dailyGoal = (profile?.dailyGoal ?? 10).clamp(1, 30);
-    final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
-    final goalCompleted = studied >= dailyGoal;
     final plan = planAsync.valueOrNull;
     final sessionSize = plan?.wordCount ?? 0;
-    final dueCount = plan?.dueWordCount ?? 0;
-    final progress = (studied / dailyGoal).clamp(0.0, 1.0).toDouble();
-    final isBeginner = level == 'A1';
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -509,250 +502,89 @@ class _LobbyScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 700),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text('Öğren',
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(fontWeight: FontWeight.w900)),
-                      ),
-                      Material(
-                        color: context.appSurface,
-                        borderRadius: BorderRadius.circular(22),
-                        child: InkWell(
-                          onTap: () => context.go('/level-selection/edit'),
-                          borderRadius: BorderRadius.circular(22),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            child: Text(
-                                '$level · ${meta?.label ?? 'Başlangıç'}',
-                                style: TextStyle(
-                                    color: scheme.primary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(19),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: AppTheme.heroGradientLight,
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.primaryDark.withValues(alpha: .2),
-                          blurRadius: 24,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            child: RefreshIndicator(
+              onRefresh: () async =>
+                  ref.invalidate(learningPathProvider(level)),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    goalCompleted
-                                        ? 'GÜNLÜK HEDEF TAMAMLANDI'
-                                        : 'BUGÜNÜN ÖĞRENME PLANI',
-                                    style: const TextStyle(
-                                      color: AppTheme.heroHighlight,
-                                      fontSize: 10,
-                                      letterSpacing: 1.1,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 9),
-                                  Text(
-                                    planAsync.isLoading
-                                        ? 'Planın hazırlanıyor'
-                                        : planAsync.hasError
-                                            ? 'Plan yüklenemedi'
-                                            : goalCompleted
-                                                ? 'İstersen devam et'
-                                                : 'Küçük adımlar, büyük ilerleme.',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    planAsync.hasError
-                                        ? 'Tekrar deneyerek planını yenileyebilirsin.'
-                                        : '$sessionSize kelimelik seans · ${dueCount > 0 ? '$dueCount tekrar' : 'yeni kelimeler'}',
-                                    style: TextStyle(
-                                      color:
-                                          Colors.white.withValues(alpha: .72),
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 58,
-                              height: 58,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  CircularProgressIndicator(
-                                    value: progress,
-                                    strokeWidth: 5,
-                                    backgroundColor:
-                                        Colors.white.withValues(alpha: .18),
-                                    valueColor: const AlwaysStoppedAnimation(
-                                      AppTheme.heroHighlight,
-                                    ),
-                                  ),
-                                  Text(
-                                    '$studied/$dailyGoal',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                        Expanded(
+                          child: Text('Öğren',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineMedium
+                                  ?.copyWith(fontWeight: FontWeight.w900)),
                         ),
-                        const SizedBox(height: 17),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: FilledButton(
-                            onPressed: planAsync.isLoading || sessionSize == 0
-                                ? (planAsync.hasError
-                                    ? () => ref.invalidate(
-                                        dailyVocabularySessionPlanProvider)
-                                    : null)
-                                : () =>
-                                    onStart(LearningMode.newWords, plan: plan),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: AppTheme.primaryDark,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(15)),
-                              textStyle: AppTheme.font(
-                                  fontSize: 13, fontWeight: FontWeight.w900),
-                            ),
-                            child: Text(
-                              planAsync.isLoading
-                                  ? 'Kelimeler hazırlanıyor…'
-                                  : planAsync.hasError
-                                      ? 'Tekrar dene'
-                                      : goalCompleted
-                                          ? 'Ek çalışma başlat · $sessionSize kelime'
-                                          : 'Çalışmaya başla · $sessionSize kelime',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                        Material(
+                          color: context.appSurface,
+                          borderRadius: BorderRadius.circular(22),
+                          child: InkWell(
+                            onTap: () => context.go('/level-selection/edit'),
+                            borderRadius: BorderRadius.circular(22),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              child: Text(
+                                  '$level · ${meta?.label ?? 'Başlangıç'}',
+                                  style: TextStyle(
+                                      color: scheme.primary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800)),
                             ),
                           ),
                         ),
-                        if (!planAsync.isLoading &&
-                            !planAsync.hasError &&
-                            sessionSize == 0) ...[
-                          const SizedBox(height: 9),
-                          Text(
-                            'Bu seviyede yeni kelime kalmadı. Tekrar bölümünden çalışabilirsin.',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: .76),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 17),
-                  Text('Ne öğrenmek istersin?',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 10),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final tileWidth = constraints.maxWidth;
-                      const tileHeight = 82.0;
-                      return Column(
-                        children: [
-                          _StudyCategoryTile(
-                            width: tileWidth,
-                            height: tileHeight,
-                            icon: Icons.translate_rounded,
-                            title: 'Kelimeler',
-                            subtitle: 'Günlük sözcükler',
-                            accent: AppTheme.teal,
-                            onTap: () => context.go('/learn?type=vocabulary'),
-                          ),
-                          const SizedBox(height: 8),
-                          _StudyCategoryTile(
-                            width: tileWidth,
-                            height: tileHeight,
-                            icon: Icons.lightbulb_outline_rounded,
-                            title: 'Deyimler',
-                            subtitle: isBeginner
-                                ? 'A2’den başlar'
-                                : 'Günlük deyimler',
-                            locked: isBeginner,
-                            accent: AppTheme.accent,
-                            onTap: isBeginner
-                                ? null
-                                : () => context.go('/learn?type=idiom'),
-                          ),
-                          const SizedBox(height: 8),
-                          _StudyCategoryTile(
-                            width: tileWidth,
-                            height: tileHeight,
-                            icon: Icons.chat_bubble_outline_rounded,
-                            title: 'Öğrenme yolu',
-                            subtitle: 'Kelimelerden diyaloğa ilerle',
-                            accent: AppTheme.levelA2,
-                            onTap: () => context.push('/dialogues'),
-                          ),
-                          const SizedBox(height: 8),
-                          _StudyCategoryTile(
-                            width: tileWidth,
-                            height: tileHeight,
-                            icon: Icons.replay_rounded,
-                            title: 'Tekrar',
-                            subtitle: 'Tekrar zamanı gelenler',
-                            accent: AppTheme.coral,
-                            onTap: () => context.go('/learn?mode=review'),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
+                    const SizedBox(height: 14),
+                    _TodayPathSection(level: level),
+                    const SizedBox(height: 18),
+                    _StudyCategoryTile(
+                      width: double.infinity,
+                      height: 82,
+                      icon: Icons.replay_rounded,
+                      title: 'Tekrar',
+                      subtitle: 'Öğrendiğin kelimeleri unutma',
+                      accent: AppTheme.coral,
+                      onTap: () => context.go('/learn?mode=review'),
+                    ),
+                    const SizedBox(height: 22),
+                    Text('EK ÇALIŞMA',
+                        style: TextStyle(
+                            color: context.appOnSurfaceMuted,
+                            fontSize: 11,
+                            letterSpacing: 1.1,
+                            fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Öğrenme yolunun dışında, seviyendeki kelimelerle serbest çalış.',
+                      style: TextStyle(
+                          color: context.appOnSurfaceVariant,
+                          fontSize: 12,
+                          height: 1.35),
+                    ),
+                    const SizedBox(height: 8),
+                    _StudyCategoryTile(
+                      width: double.infinity,
+                      height: 70,
+                      icon: Icons.translate_rounded,
+                      title: 'Serbest kelime çalışması',
+                      subtitle: planAsync.isLoading
+                          ? 'Kelimeler hazırlanıyor…'
+                          : sessionSize == 0
+                              ? 'Bu seviyede yeni kelime kalmadı'
+                              : '$sessionSize kelimelik kısa seans',
+                      accent: context.appOnSurfaceMuted,
+                      onTap: planAsync.isLoading || sessionSize == 0
+                          ? null
+                          : () => onStart(LearningMode.newWords, plan: plan),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -760,6 +592,180 @@ class _LobbyScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The learner's current stop on the learning path, shown as today's work.
+class _TodayPathSection extends ConsumerWidget {
+  const _TodayPathSection({required this.level});
+
+  final String level;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pathAsync = ref.watch(learningPathProvider(level));
+    final profile = ref.watch(userProfileProvider).valueOrNull;
+    final dailyGoal = (profile?.dailyGoal ?? 10).clamp(1, 30);
+    final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
+    final goalProgress = (studied / dailyGoal).clamp(0.0, 1.0).toDouble();
+
+    Widget label(String text) => Text(text,
+        style: TextStyle(
+            color: context.appOnSurfaceMuted,
+            fontSize: 11,
+            letterSpacing: 1.1,
+            fontWeight: FontWeight.w800));
+
+    final goalRow = Row(children: [
+      Icon(Icons.local_fire_department_rounded,
+          size: 18,
+          color: studied >= dailyGoal
+              ? AppTheme.accent
+              : context.appOnSurfaceMuted),
+      const SizedBox(width: 6),
+      Text(
+        studied >= dailyGoal
+            ? 'Günlük hedef tamam · $studied kelime'
+            : 'Bugün $studied / $dailyGoal kelime',
+        style: TextStyle(
+            color: context.appOnSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: goalProgress,
+            minHeight: 5,
+            backgroundColor: context.appOutline,
+            valueColor: const AlwaysStoppedAnimation(AppTheme.accent),
+          ),
+        ),
+      ),
+    ]);
+
+    final body = pathAsync.when<Widget>(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (_, __) => _PathNotice(
+        icon: Icons.cloud_off_rounded,
+        text: 'Öğrenme yolu yüklenemedi. İnternet bağlantını kontrol et.',
+        action: 'Yeniden dene',
+        onPressed: () => ref.invalidate(learningPathProvider(level)),
+      ),
+      data: (snapshot) {
+        if (snapshot.requiresSignIn) {
+          return const _PathNotice(
+            icon: Icons.lock_outline_rounded,
+            text: 'Öğrenme yolun için giriş yap. Duraklar hesabındaki '
+                'ilerlemeye göre açılır.',
+          );
+        }
+        if (snapshot.isEmpty) {
+          return const _PathNotice(
+            icon: Icons.route_outlined,
+            text: 'Bu seviyenin öğrenme yolu henüz hazır değil.',
+          );
+        }
+        final steps = snapshot.steps;
+        final current = snapshot.currentStep;
+        final currentIndex =
+            current == null ? steps.length : steps.indexOf(current);
+        final upcoming = steps.skip(currentIndex + 1).take(3).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (current == null)
+              const LearningPathDoneCard()
+            else
+              LearningPathCurrentCard(step: current),
+            if (upcoming.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              label('SIRADAKİ DURAKLAR'),
+              const SizedBox(height: 6),
+              for (var i = 0; i < upcoming.length; i++)
+                LearningPathStopRow(
+                  step: upcoming[i],
+                  number: upcoming[i].sequenceNo,
+                  isCurrent: false,
+                  isFirst: i == 0,
+                  isLast: i == upcoming.length - 1,
+                ),
+            ],
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => context.push('/dialogues'),
+                icon: const Icon(Icons.route_rounded, size: 18),
+                label: Text(
+                    'Tüm öğrenme yolunu gör · ${snapshot.completedCount}/${steps.length}'),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        label('BUGÜNKÜ ÇALIŞMAN'),
+        const SizedBox(height: 8),
+        goalRow,
+        const SizedBox(height: 12),
+        body,
+      ],
+    );
+  }
+}
+
+class _PathNotice extends StatelessWidget {
+  const _PathNotice({
+    required this.icon,
+    required this.text,
+    this.action,
+    this.onPressed,
+  });
+
+  final IconData icon;
+  final String text;
+  final String? action;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: context.appSurface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          border: Border.all(color: context.appOutline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(icon, color: context.appOnSurfaceMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(text,
+                    style: TextStyle(
+                        color: context.appOnSurfaceVariant,
+                        fontSize: 14,
+                        height: 1.4)),
+              ),
+            ]),
+            if (action != null) ...[
+              const SizedBox(height: 10),
+              FilledButton(onPressed: onPressed, child: Text(action!)),
+            ],
+          ],
+        ),
+      );
 }
 
 class _StudyCategoryTile extends StatelessWidget {
@@ -771,7 +777,6 @@ class _StudyCategoryTile extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     required this.accent,
-    this.locked = false,
   });
 
   final double width;
@@ -781,7 +786,6 @@ class _StudyCategoryTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onTap;
   final Color accent;
-  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -873,9 +877,7 @@ class _StudyCategoryTile extends StatelessWidget {
                           ),
                           alignment: Alignment.center,
                           child: Icon(
-                            locked
-                                ? Icons.lock_outline_rounded
-                                : Icons.arrow_outward_rounded,
+                            Icons.arrow_outward_rounded,
                             size: 16,
                             color: accent,
                           ),

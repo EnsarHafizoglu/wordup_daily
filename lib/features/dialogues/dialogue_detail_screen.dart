@@ -38,7 +38,7 @@ Future<_DialogueScreenData> _loadScreenData(Ref ref, String id) async {
   try {
     unit = await ref
         .read(learningPathRepositoryProvider)
-        .stepForDialogue(dialogueId: id, levelCap: level);
+        .stepForDialogue(dialogueId: id, startLevel: level);
   } on LearningPathLockedException {
     return const _DialogueScreenData(locked: true);
   } catch (_) {
@@ -160,7 +160,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     try {
       next = (await ref
               .read(learningPathRepositoryProvider)
-              .stepForDialogue(dialogueId: dialogue.id, levelCap: level))
+              .stepForDialogue(dialogueId: dialogue.id, startLevel: level))
           ?.next;
     } catch (_) {
       next = null;
