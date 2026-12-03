@@ -890,15 +890,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           word: wordText,
         );
         if (cloudWordId == null) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Bu kelime çevrimiçi sözlükte bulunamadı; cihazda kaydedildi.',
-                ),
-              ),
-            );
-          }
+          // Yalnızca uygulamayla gelen yerel kelime: ilerleme cihazda zaten
+          // kaydedildi. Kullanıcıyı her kartta uyarmaya gerek yok.
+          debugPrint('Word "$wordText" is local-only; skipped cloud sync.');
         } else {
           cloudSyncStep = 'ilerleme kaydı';
           await wordRepo.upsertProgress(
