@@ -1,0 +1,126 @@
+{
+ "level": "A2",
+ "dialogues": [
+  {
+   "key": "path_a2_001",
+   "title": "Feeling Under the Weather",
+   "title_tr": "Keyifsiz bir gün",
+   "category": "Sağlık",
+   "description": "Komşun hasta olduğunu söylüyor, ona yardım ediyorsun.",
+   "lines": [
+    [
+     "You",
+     "Hi, neighbor! You look tired. Are you OK?",
+     "Merhaba komşu! Yorgun görünüyorsun. İyi misin?"
+    ],
+    [
+     "Neighbor",
+     "I feel a bit under the weather today.",
+     "Bugün biraz keyifsizim."
+    ],
+    [
+     "You",
+     "Oh no. Can I look after your dog this evening?",
+     "Ah hayır. Bu akşam köpeğine bakabilir miyim?"
+    ],
+    [
+     "Neighbor",
+     "That is kind of you. You may take him to the park.",
+     "Çok naziksin. Onu parka götürebilirsin."
+    ],
+    [
+     "You",
+     "No problem, it's a piece of cake. I also have some soup for you. It is healthy and delicious.",
+     "Sorun değil, çocuk oyuncağı. Sana biraz da çorba getirdim. Sağlıklı ve lezzetli."
+    ],
+    [
+     "Neighbor",
+     "Thank you! I want to find out why I feel so weak.",
+     "Teşekkürler! Neden bu kadar halsiz hissettiğimi öğrenmek istiyorum."
+    ],
+    [
+     "You",
+     "Remember to see a doctor tomorrow.",
+     "Yarın doktora gitmeyi unutma."
+    ],
+    [
+     "Neighbor",
+     "I will. I never give up!",
+     "Gideceğim. Asla pes etmem!"
+    ]
+   ],
+   "word_ids": [
+    "759099ab-1168-466d-a0c1-f07ce4ca2867",
+    "e7c8f2ba-c179-42ec-8711-f1b1d76ec410",
+    "0a492e76-c162-44f6-832e-74870dc20145",
+    "c63cd603-a042-46eb-ad14-e0d2234b3d88",
+    "48c8f163-0433-4c64-84cd-4343ff4a0ac4",
+    "420a0a70-b69b-437d-b3fd-20a532a73e87",
+    "68dee1cc-09cb-4bf5-9e38-6f32031bf7f6",
+    "06f35c8d-c330-4bf6-8163-d523f52aa60e",
+    "9f8dfe64-0cc8-47c7-bcd4-9ac748311279",
+    "613b8e34-e999-46ca-87a1-ebb8969a423c",
+    "a630ed0b-5b58-4624-b41a-6c9b7638967f"
+   ]
+  },
+  {
+   "key": "path_a2_002",
+   "title": "Ready for a Journey",
+   "title_tr": "Yolculuğa hazır",
+   "category": "Seyahat",
+   "description": "İş görüşmesi için başka bir şehre gitmeden önce arkadaşınla konuşuyorsun.",
+   "lines": [
+    [
+     "Friend",
+     "Are you ready for your journey?",
+     "Yolculuğuna hazır mısın?"
+    ],
+    [
+     "You",
+     "Almost. My luggage is very heavy!",
+     "Neredeyse. Bavulum çok ağır!"
+    ],
+    [
+     "Friend",
+     "Is the interview tomorrow?",
+     "Görüşme yarın mı?"
+    ],
+    [
+     "You",
+     "Yes. I am excited but a little nervous.",
+     "Evet. Heyecanlıyım ama biraz gerginim."
+    ],
+    [
+     "Friend",
+     "Tell a small joke to break the ice.",
+     "Buzları eritmek için küçük bir şaka yap."
+    ],
+    [
+     "You",
+     "Good idea. Then I will explain why they should choose me.",
+     "İyi fikir. Sonra neden beni seçmeleri gerektiğini anlatacağım."
+    ],
+    [
+     "Friend",
+     "Do you have the train ticket on your phone?",
+     "Tren bileti telefonunda mı?"
+    ],
+    [
+     "You",
+     "Yes, but I forgot my password!",
+     "Evet ama şifremi unuttum!"
+    ]
+   ],
+   "word_ids": [
+    "f3445ba5-fb10-4ee6-bd78-1e9899c7b1b1",
+    "767dc6d9-c4e4-4e77-9d43-e9db1560c954",
+    "97c5d1c5-8461-4df9-86fe-f951e58d63b9",
+    "b970cdac-0422-47ed-9535-0eafdf0e4b79",
+    "63e308bf-3e21-42ee-925a-02144ed34417",
+    "0585a213-b095-4dcd-9391-b368dbda59ce",
+    "048cdc57-51e0-4f16-bb0a-d05ac8569627",
+    "aa152a9b-f323-4efc-a5a5-17bc26d6ab8b"
+   ]
+  }
+ ]
+}
