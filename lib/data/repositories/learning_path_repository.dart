@@ -11,6 +11,74 @@ class LearningPathRepository {
   final VocabularyRepository _vocabularyRepository;
 
   static const _learnedStatuses = {'learning', 'review', 'mastered'};
+  static const _pageSize = 1000;
+
+  /// The path's content (stops, their words and dialogue titles) changes only
+  /// when new content is published, so it is fetched once per app run.
+  static final _contentCache = <String, Future<_PathContent>>{};
+
+  /// Supabase returns at most 1000 rows per request; read every page.
+  static Future<List<Map<String, dynamic>>> _readAll(
+    PostgrestTransformBuilder<List<Map<String, dynamic>>> Function(
+            int from, int to)
+        page,
+  ) async {
+    final rows = <Map<String, dynamic>>[];
+    for (var from = 0;; from += _pageSize) {
+      final batch = await page(from, from + _pageSize - 1);
+      rows.addAll(batch.map(Map<String, dynamic>.from));
+      if (batch.length < _pageSize) return rows;
+    }
+  }
+
+  Future<_PathContent> _loadContent(List<String> levels) {
+    final key = levels.join(',');
+    final cached = _contentCache[key];
+    if (cached != null) return cached;
+    final request = () async {
+      final units = await _readAll((from, to) => _client
+          .from('learning_units')
+          .select('id,level_code,sequence_no,dialogue_id')
+          .inFilter('level_code', levels)
+          .order('id')
+          .range(from, to));
+      final unitIds = units.map((row) => row['id'].toString()).toSet();
+      final dialogueIds = units
+          .map((row) => row['dialogue_id'])
+          .where((id) => id != null)
+          .toList();
+      final results = await Future.wait<List<Map<String, dynamic>>>([
+        _readAll((from, to) => _client
+            .from('learning_unit_words')
+            .select('unit_id,word_id,sequence_no')
+            .order('unit_id')
+            .order('sequence_no')
+            .range(from, to)),
+        dialogueIds.isEmpty
+            ? Future.value(const [])
+            : _readAll((from, to) => _client
+                .from('dialogues')
+                .select('id,title,title_tr,category,description')
+                .inFilter('id', dialogueIds)
+                .order('id')
+                .range(from, to)).catchError((_) => <Map<String, dynamic>>[]),
+      ]);
+      return _PathContent(
+        units: units,
+        unitWords: results[0]
+            .where((row) => unitIds.contains(row['unit_id'].toString()))
+            .toList(),
+        dialogues: results[1],
+      );
+    }();
+    _contentCache[key] = request;
+    // A failed request should not be remembered.
+    request.catchError((Object _) {
+      _contentCache.remove(key);
+      return _PathContent.empty;
+    });
+    return request;
+  }
   static const _completedDialoguesKey = 'dialogue_completed_ids';
 
   void _syncCompletedDialogues(String userId, Set<String> dialogueIds) {
@@ -64,13 +132,8 @@ class LearningPathRepository {
       return LearningPathSnapshot(levelCap: levelCap, steps: const []);
     }
 
-    final unitRows = (await _client
-            .from('learning_units')
-            .select('id,level_code,sequence_no,dialogue_id')
-            .inFilter('level_code', includedLevels) as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList()
-      ..sort((a, b) {
+    final content = await _loadContent(includedLevels);
+    final unitRows = [...content.units]..sort((a, b) {
         final levelComparison = (levelOrder[a['level_code']] ?? 0).compareTo(
           levelOrder[b['level_code']] ?? 0,
         );
@@ -81,49 +144,35 @@ class LearningPathRepository {
       return LearningPathSnapshot(levelCap: levelCap, steps: const []);
     }
 
-    final unitIds = unitRows.map((row) => row['id'].toString()).toList();
     final dialogueIds = unitRows
         .map((row) => row['dialogue_id'])
         .where((id) => id != null)
         .toList();
-    // These lookups are independent, so fetch them together.
     final lookups = await Future.wait<dynamic>([
-      _client
-          .from('learning_unit_words')
-          .select('unit_id,word_id,sequence_no')
-          .inFilter('unit_id', unitIds),
-      dialogueIds.isEmpty
-          ? Future.value(const [])
-          : _client
-              .from('user_dialogue_progress')
-              .select('dialogue_id,is_completed')
-              .eq('user_id', userId)
-              .inFilter('dialogue_id', dialogueIds),
-      dialogueIds.isEmpty
-          ? Future.value(const [])
-          : _client
-              .from('dialogues')
-              .select('id,title,title_tr,category,description')
-              .inFilter('id', dialogueIds)
-              .then<List<dynamic>>((rows) => rows as List,
-                  onError: (_) => const []),
+      _readAll((from, to) => _client
+          .from('user_dialogue_progress')
+          .select('dialogue_id,is_completed')
+          .eq('user_id', userId)
+          .order('dialogue_id')
+          .range(from, to)),
       SharedPreferences.getInstance(),
     ]);
-    final wordRows = (lookups[0] as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList();
+    final wordRows = [...content.unitWords];
     wordRows.sort(
         (a, b) => (a['sequence_no'] as num).compareTo(b['sequence_no'] as num));
     final wordIds = wordRows.map((row) => row['word_id'].toString()).toSet();
 
     final learnedIds = <String>{};
     if (wordIds.isNotEmpty) {
-      final remoteProgress = (await _client
+      // Every path word can be in play, so read the learner's whole progress
+      // instead of sending thousands of ids in the request URL.
+      final remoteProgress = (await _readAll((from, to) => _client
               .from('user_word_progress')
               .select('word_id,status')
               .eq('user_id', userId)
-              .inFilter('word_id', wordIds.toList()) as List)
-          .map((row) => Map<String, dynamic>.from(row as Map));
+              .order('word_id')
+              .range(from, to)))
+          .where((row) => wordIds.contains(row['word_id'].toString()));
       learnedIds.addAll(
         remoteProgress
             .where((row) => _learnedStatuses.contains(row['status']))
@@ -137,14 +186,13 @@ class LearningPathRepository {
       }
     }
 
-    final remoteCompleted = (lookups[1] as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
+    final remoteCompleted = (lookups[0] as List<Map<String, dynamic>>)
         .where((row) => row['is_completed'] == true)
         .map((row) => row['dialogue_id'].toString())
         .toSet();
     // A dialogue finished while offline is stored on the device first. Count
     // it here so the next stop opens, and push it to the server again.
-    final prefs = lookups[3] as SharedPreferences;
+    final prefs = lookups[1] as SharedPreferences;
     final localCompleted =
         prefs.getStringList(_completedDialoguesKey)?.toSet() ?? <String>{};
     final pathDialogueIds = dialogueIds.map((id) => id.toString()).toSet();
@@ -157,8 +205,7 @@ class LearningPathRepository {
       ...localCompleted.intersection(pathDialogueIds),
     };
     final dialogueInfo = <String, Map<String, dynamic>>{
-      for (final row in lookups[2] as List)
-        (row as Map)['id'].toString(): Map<String, dynamic>.from(row),
+      for (final row in content.dialogues) row['id'].toString(): row,
     };
 
     final wordIdsByUnit = <String, List<String>>{};
@@ -289,6 +336,20 @@ class LearningPathRepository {
     final step = path.step(unit['id'].toString());
     return step?.dialogueUnlocked ?? false;
   }
+}
+
+class _PathContent {
+  const _PathContent({
+    required this.units,
+    required this.unitWords,
+    required this.dialogues,
+  });
+
+  static const empty = _PathContent(units: [], unitWords: [], dialogues: []);
+
+  final List<Map<String, dynamic>> units;
+  final List<Map<String, dynamic>> unitWords;
+  final List<Map<String, dynamic>> dialogues;
 }
 
 class LearningPathLockedException implements Exception {
