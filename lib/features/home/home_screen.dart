@@ -216,12 +216,11 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-Color _accent(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? Theme.of(context).colorScheme.tertiary
-        : AppTheme.teal;
+Color _accent(BuildContext context) => context.isDarkMode
+    ? Theme.of(context).colorScheme.secondary
+    : AppTheme.accentDark;
 
-const Color _streakAccent = Color(0xFFF5862A);
+const Color _streakAccent = AppTheme.accent;
 
 class _WeeklyStreakStrip extends StatelessWidget {
   const _WeeklyStreakStrip({
@@ -702,7 +701,11 @@ class _ContentCard extends StatelessWidget {
                 color: scheme.primaryContainer,
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
-              child: Icon(icon, size: 20, color: scheme.primary),
+              child: Icon(icon,
+                  size: 20,
+                  color: context.isDarkMode
+                      ? scheme.primary
+                      : AppTheme.accentDark),
             ),
             const SizedBox(width: 12),
             Expanded(

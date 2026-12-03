@@ -358,7 +358,7 @@ class _GoalMapBadge extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x334F5BD5),
+                      color: Color(0x33000000),
                       blurRadius: 10,
                       offset: Offset(0, 5),
                     ),

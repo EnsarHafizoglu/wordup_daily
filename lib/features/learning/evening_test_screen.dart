@@ -22,9 +22,9 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
   static const _wordsPerRound = 6;
   static const _matchPalette = [
     Color(0xFF3F8F7A),
-    Color(0xFF4C6FD8),
+    Color(0xFF3F7FA6),
     Color(0xFFC05B52),
-    Color(0xFF8A62C7),
+    Color(0xFF8C6B4F),
     Color(0xFFB0782F),
     Color(0xFFC04F7C),
     Color(0xFF287F91),
