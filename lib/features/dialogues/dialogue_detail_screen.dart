@@ -45,22 +45,7 @@ Future<_DialogueScreenData> _loadScreenData(Ref ref, String id) async {
     unit = null;
   }
   if (unit != null && !unit.step.dialogueUnlocked) {
-    // Upcoming stops can be read ahead as a preview; finishing them still
-    // follows the path.
-    Dialogue? preview;
-    try {
-      preview = await ref
-          .read(dialogueRepositoryProvider)
-          .getDialogue(id, maxLevel: level, checkAccess: false);
-    } catch (_) {
-      preview = null;
-    }
-    return _DialogueScreenData(
-      dialogue: preview,
-      step: unit.step,
-      next: unit.next,
-      locked: true,
-    );
+    return _DialogueScreenData(step: unit.step, next: unit.next, locked: true);
   }
   final dialogue = await ref
       .read(dialogueRepositoryProvider)
@@ -272,17 +257,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
               ref.invalidate(_dialogueScreenProvider(widget.dialogueId)),
         ),
         data: (screen) {
-          if (screen.locked) {
-            final preview = screen.dialogue;
-            if (preview == null || preview.lines.isEmpty) {
-              return _LockedView(step: screen.step);
-            }
-            return _PreviewView(
-              dialogue: preview,
-              step: screen.step,
-              onSpeak: _speak,
-            );
-          }
+          if (screen.locked) return _LockedView(step: screen.step);
           final dialogue = screen.dialogue;
           if (dialogue == null) {
             return _MessageView(
@@ -584,152 +559,6 @@ class _MessageView extends StatelessWidget {
               ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A stop ahead on the path, opened read-only: the learner sees the whole
-/// conversation, but playing and finishing it waits for its turn.
-class _PreviewView extends StatelessWidget {
-  const _PreviewView({
-    required this.dialogue,
-    required this.step,
-    required this.onSpeak,
-  });
-
-  final Dialogue dialogue;
-  final LearningUnitStep? step;
-  final void Function(String text) onSpeak;
-
-  @override
-  Widget build(BuildContext context) {
-    final step = this.step;
-    final title =
-        dialogue.titleTr.isNotEmpty ? dialogue.titleTr : dialogue.titleEn;
-    final String reason;
-    String? actionLabel;
-    VoidCallback? onAction;
-    if (step != null && step.waitsForTomorrow) {
-      reason = 'Bugünün durağını bitirdin. Bu diyaloğu yarın oynayabilirsin.';
-    } else if (step != null && step.canStudyWords) {
-      reason = 'Oynamak için önce bu diyalogdaki '
-          '${step.unlearnedWordIds.length} kelimeyi öğren.';
-      actionLabel = 'Kelimeleri öğren';
-      onAction =
-          () => context.go('/learn?unitId=${Uri.encodeComponent(step.id)}');
-    } else {
-      reason = 'Öğrenme yolunda sırası gelince oynayabilirsin.';
-    }
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.accent.withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(18),
-                border:
-                    Border.all(color: AppTheme.accent.withValues(alpha: .4)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    const Icon(Icons.visibility_rounded,
-                        color: AppTheme.accentDark, size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                      step == null
-                          ? 'ÖNİZLEME'
-                          : 'ÖNİZLEME · ${step.levelCode} DURAK ${step.sequenceNo}',
-                      style: const TextStyle(
-                          color: AppTheme.accentDark,
-                          fontSize: 12,
-                          letterSpacing: .6,
-                          fontWeight: FontWeight.w800),
-                    ),
-                  ]),
-                  const SizedBox(height: 8),
-                  Text(title,
-                      style: TextStyle(
-                          color: context.appOnSurface,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 6),
-                  Text(reason,
-                      style: TextStyle(
-                          color: context.appOnSurfaceVariant,
-                          fontSize: 14,
-                          height: 1.4)),
-                  if (onAction != null) ...[
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: onAction,
-                      icon: const Icon(Icons.school_rounded),
-                      label: Text(actionLabel!),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            for (final line in dialogue.lines)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Material(
-                  color: context.appSurface,
-                  borderRadius: BorderRadius.circular(16),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => onSpeak(line.textEn),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: context.appOutline),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(children: [
-                            Expanded(
-                              child: Text(line.speaker,
-                                  style: TextStyle(
-                                      color:
-                                          Theme.of(context).colorScheme.primary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800)),
-                            ),
-                            Icon(Icons.volume_up_rounded,
-                                size: 18, color: context.appOnSurfaceMuted),
-                          ]),
-                          const SizedBox(height: 4),
-                          Text(line.textEn,
-                              style: TextStyle(
-                                  color: context.appOnSurface,
-                                  fontSize: 16,
-                                  height: 1.35,
-                                  fontWeight: FontWeight.w600)),
-                          if (line.textTr.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(line.textTr,
-                                style: TextStyle(
-                                    color: context.appOnSurfaceVariant,
-                                    fontSize: 14,
-                                    height: 1.35)),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
         ),
       ),
     );

@@ -197,14 +197,16 @@ void main() {
             _word('w2', 'small', 'küçük'),
           ]),
     ], '/dialogues'));
-    await tester.pumpAndSettle();
+    // The map has looping animations, so pump frames instead of settling.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('ŞİMDİ SIRADA'), findsOneWidget);
-    // The card names the exact words that unlock the dialogue.
-    expect(find.textContaining('small', findRichText: true), findsOneWidget);
-    expect(find.text('Kelimeleri öğren (1)'), findsOneWidget);
-    await tester.tap(find.text('Kelimeleri öğren (1)'));
-    await tester.pumpAndSettle();
+    expect(find.text('SEN BURADASIN'), findsOneWidget);
+    expect(find.text('1 kelime öğren'), findsOneWidget);
+    expect(find.text('Tamamlandı · tekrar oyna'), findsOneWidget);
+    await tester.tap(find.text('1 kelime öğren'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('unitId=unit-2'), findsOneWidget);
   });
 
@@ -269,18 +271,15 @@ void main() {
     expect(find.text('Sıradaki kelimeleri öğren'), findsOneWidget);
   });
 
-  testWidgets('locked dialogue opens as a preview with the next step',
-      (tester) async {
+  testWidgets('locked dialogue tells the learner what to do', (tester) async {
     final path = _FakePathRepo([_step(1, wordsUnlocked: true, learned: 1)]);
     await tester.pumpWidget(_app([
       learningPathRepositoryProvider.overrideWithValue(path),
       dialogueRepositoryProvider.overrideWithValue(_FakeDialogueRepo()),
     ], '/dialogues/1'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('ÖNİZLEME'), findsOneWidget);
-    expect(find.textContaining('kelimeyi öğren'), findsOneWidget);
+    expect(find.text('Önce kelimeleri öğren'), findsOneWidget);
     expect(find.text('Kelimeleri öğren'), findsOneWidget);
-    expect(find.text('Diyaloğu başlat'), findsNothing);
   });
 
   testWidgets('speaking step never blocks without a microphone',

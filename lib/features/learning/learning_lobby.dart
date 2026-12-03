@@ -657,15 +657,10 @@ class _TodayPathSection extends ConsumerWidget {
                   isLast: i == upcoming.length - 1,
                 ),
             ],
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => context.push('/dialogues'),
-                icon: const Icon(Icons.route_rounded, size: 18),
-                label: Text(
-                    'Tüm öğrenme yolunu gör · ${snapshot.completedCount}/${steps.length}'),
-              ),
+            const SizedBox(height: 16),
+            LearningPathMapButton(
+              completed: snapshot.completedCount,
+              total: steps.length,
             ),
           ],
         );

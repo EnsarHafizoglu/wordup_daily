@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,6 +10,8 @@ import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/learning_unit.dart';
 import 'unit_word_chips.dart';
+
+part 'learning_path_map.dart';
 
 /// Where a stop on the path stands, from the learner's point of view.
 enum _StopState { done, dialogueReady, wordsNeeded, tomorrow, locked, notReady }
@@ -29,9 +33,18 @@ void _openStep(BuildContext context, LearningUnitStep step) {
     case _StopState.wordsNeeded:
       context.push('/learn?unitId=${Uri.encodeComponent(step.id)}');
     case _StopState.tomorrow:
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Bugünlük durağını bitirdin. Bu durak yarın açılacak.'),
+        ));
     case _StopState.locked:
-      // Stops ahead open as a read-only preview.
-      context.push('/dialogues/${Uri.encodeComponent(step.dialogueId)}');
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text(
+              'Bu durak kilitli. Önce “Şimdi sırada” kartındaki adımı tamamla.'),
+        ));
     case _StopState.notReady:
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -50,8 +63,19 @@ class LearningPathScreen extends ConsumerWidget {
     final path = ref.watch(learningPathProvider(level));
 
     return Scaffold(
-      backgroundColor: context.appBackground,
-      appBar: AppBar(title: const Text('Öğrenme yolu')),
+      backgroundColor: _mapBase,
+      appBar: AppBar(
+        title: const Text('Yol haritası',
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w800)),
+        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: _mapBase,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
       body: path.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => _PathMessage(
@@ -79,101 +103,14 @@ class LearningPathScreen extends ConsumerWidget {
             );
           }
 
-          final steps = snapshot.steps;
-          final current = snapshot.currentStep;
-          return RefreshIndicator(
+          return _LearningPathMap(
+            snapshot: snapshot,
             onRefresh: () async => ref.invalidate(learningPathProvider(level)),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-                      sliver: SliverList.list(children: [
-                        LearningPathHero(
-                          level: level,
-                          completed: snapshot.completedCount,
-                          total: steps.length,
-                        ),
-                        const SizedBox(height: 18),
-                        const _SectionLabel('ŞİMDİ SIRADA'),
-                        const SizedBox(height: 8),
-                        if (current == null)
-                          const LearningPathDoneCard()
-                        else if (current.waitsForTomorrow)
-                          LearningPathTodayDoneCard(next: current)
-                        else
-                          LearningPathCurrentCard(step: current),
-                        const SizedBox(height: 24),
-                        Row(children: [
-                          const _SectionLabel('TÜM DURAKLAR'),
-                          const Spacer(),
-                          Text(
-                              '${snapshot.completedCount} / ${steps.length} tamamlandı',
-                              style: TextStyle(
-                                  color: context.appOnSurfaceVariant,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700)),
-                        ]),
-                        const SizedBox(height: 10),
-                      ]),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 32),
-                      sliver: SliverList.builder(
-                        itemCount: steps.length,
-                        itemBuilder: (context, index) {
-                          final step = steps[index];
-                          final row = LearningPathStopRow(
-                            step: step,
-                            number: step.sequenceNo,
-                            isCurrent: step.id == current?.id,
-                            isFirst: index == 0,
-                            isLast: index == steps.length - 1,
-                          );
-                          final newLevel = index == 0 ||
-                              steps[index - 1].levelCode != step.levelCode;
-                          if (!newLevel) return row;
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                padding: EdgeInsets.only(
-                                    top: index == 0 ? 0 : 14, bottom: 6),
-                                child:
-                                    _SectionLabel('${step.levelCode} SEVİYESİ'),
-                              ),
-                              row,
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           );
         },
       ),
     );
   }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(text,
-      style: TextStyle(
-          color: context.appOnSurfaceMuted,
-          fontSize: 11,
-          letterSpacing: 1.1,
-          fontWeight: FontWeight.w800));
 }
 
 class LearningPathHero extends StatelessWidget {
@@ -668,8 +605,8 @@ class LearningPathStopRow extends StatelessWidget {
       _StopState.dialogueReady => 'Diyalog hazır',
       _StopState.wordsNeeded =>
         '${step.unlearnedWordIds.length} kelime öğrenmen gerekiyor',
-      _StopState.tomorrow => 'Yarın açılacak · önizle',
-      _StopState.locked => 'Kilitli · önizle',
+      _StopState.tomorrow => 'Yarın açılacak',
+      _StopState.locked => 'Kilitli',
       _StopState.notReady => 'İçerik hazırlanıyor',
     };
     final lineColor = context.appOutline;
