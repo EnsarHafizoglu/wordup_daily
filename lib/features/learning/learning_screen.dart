@@ -1083,8 +1083,8 @@ class _CategoryLearningLobby extends ConsumerWidget {
     final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
     final progress = (studied / goal).clamp(0.0, 1.0).toDouble();
     final accent = contentType == LearningContentType.vocabulary
-        ? const Color(0xFF54836D)
-        : const Color(0xFFAD8050);
+        ? AppTheme.teal
+        : AppTheme.accent;
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -1147,12 +1147,12 @@ class _CategoryLearningLobby extends ConsumerWidget {
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xFF24493D), Color(0xFF376B58)],
+                        colors: AppTheme.heroGradientLight,
                       ),
                       borderRadius: BorderRadius.circular(25),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF24493D).withValues(alpha: .18),
+                          color: AppTheme.primaryDark.withValues(alpha: .18),
                           blurRadius: 22,
                           offset: const Offset(0, 10),
                         ),
@@ -1167,7 +1167,7 @@ class _CategoryLearningLobby extends ConsumerWidget {
                               const Text(
                                 'BUGÜNÜN SEANSI',
                                 style: TextStyle(
-                                  color: Color(0xFFD9B77B),
+                                  color: AppTheme.heroHighlight,
                                   fontSize: 10,
                                   letterSpacing: 1.1,
                                   fontWeight: FontWeight.w900,
@@ -1250,7 +1250,7 @@ class _CategoryLearningLobby extends ConsumerWidget {
                                 icon: Icons.replay_rounded,
                                 label: 'Tekrar',
                                 count: plan?.dueWordCount ?? 0,
-                                color: const Color(0xFFAD8050),
+                                color: AppTheme.accent,
                               ),
                             ),
                             _QuestConnector(color: accent),
@@ -1269,7 +1269,7 @@ class _CategoryLearningLobby extends ConsumerWidget {
                                 icon: Icons.flag_rounded,
                                 label: 'Bitiş',
                                 count: null,
-                                color: const Color(0xFFBD765E),
+                                color: AppTheme.coral,
                               ),
                             ),
                           ],
@@ -1294,18 +1294,17 @@ class _CategoryLearningLobby extends ConsumerWidget {
                                   ? null
                                   : () => onStart(plan),
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFD89A54),
-                        foregroundColor: const Color(0xFF2E3028),
+                        backgroundColor: AppTheme.accent,
+                        foregroundColor: AppTheme.textPrimaryLight,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(17),
                         ),
-                        textStyle: const TextStyle(
+                        textStyle: AppTheme.font(
                           fontWeight: FontWeight.w900,
                           fontSize: 14,
                         ),
                         elevation: 3,
-                        shadowColor:
-                            const Color(0xFFD89A54).withValues(alpha: .32),
+                        shadowColor: AppTheme.accent.withValues(alpha: .32),
                       ),
                       icon: Icon(planAsync.hasError
                           ? Icons.refresh_rounded
@@ -1369,11 +1368,11 @@ class _GoalMapBadge extends StatelessWidget {
                 width: 53,
                 height: 70,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF4EBDD),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x550D3028),
+                      color: Color(0x334F5BD5),
                       blurRadius: 10,
                       offset: Offset(0, 5),
                     ),
@@ -1392,9 +1391,9 @@ class _GoalMapBadge extends StatelessWidget {
                   CircularProgressIndicator(
                     value: progress,
                     strokeWidth: 5,
-                    backgroundColor: const Color(0xFF24493D),
+                    backgroundColor: AppTheme.primaryDark,
                     valueColor: const AlwaysStoppedAnimation(
-                      Color(0xFFFFD27D),
+                      AppTheme.heroHighlight,
                     ),
                   ),
                   Text(
@@ -1412,7 +1411,7 @@ class _GoalMapBadge extends StatelessWidget {
               right: 1,
               top: 1,
               child: Icon(Icons.auto_awesome_rounded,
-                  color: Color(0xFFFFD27D), size: 19),
+                  color: AppTheme.heroHighlight, size: 19),
             ),
           ],
         ),
@@ -1566,12 +1565,12 @@ class _LobbyScreen extends ConsumerWidget {
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xFF24493D), Color(0xFF376B58)],
+                        colors: AppTheme.heroGradientLight,
                       ),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF24493D).withValues(alpha: .2),
+                          color: AppTheme.primaryDark.withValues(alpha: .2),
                           blurRadius: 24,
                           offset: const Offset(0, 12),
                         ),
@@ -1592,7 +1591,7 @@ class _LobbyScreen extends ConsumerWidget {
                                         ? 'GÜNLÜK HEDEF TAMAMLANDI'
                                         : 'BUGÜNÜN ÖĞRENME PLANI',
                                     style: const TextStyle(
-                                      color: Color(0xFFD9B77B),
+                                      color: AppTheme.heroHighlight,
                                       fontSize: 10,
                                       letterSpacing: 1.1,
                                       fontWeight: FontWeight.w900,
@@ -1642,7 +1641,7 @@ class _LobbyScreen extends ConsumerWidget {
                                     backgroundColor:
                                         Colors.white.withValues(alpha: .18),
                                     valueColor: const AlwaysStoppedAnimation(
-                                      Color(0xFFD9B77B),
+                                      AppTheme.heroHighlight,
                                     ),
                                   ),
                                   Text(
@@ -1671,11 +1670,11 @@ class _LobbyScreen extends ConsumerWidget {
                                 : () =>
                                     onStart(LearningMode.newWords, plan: plan),
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFF4EBDD),
-                              foregroundColor: const Color(0xFF24493D),
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppTheme.primaryDark,
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(15)),
-                              textStyle: const TextStyle(
+                              textStyle: AppTheme.font(
                                   fontSize: 13, fontWeight: FontWeight.w900),
                             ),
                             child: Text(
@@ -1725,7 +1724,7 @@ class _LobbyScreen extends ConsumerWidget {
                             icon: Icons.translate_rounded,
                             title: 'Kelimeler',
                             subtitle: 'Günlük sözcükler',
-                            accent: const Color(0xFF4F8065),
+                            accent: AppTheme.teal,
                             onTap: () => context.go('/learn?type=vocabulary'),
                           ),
                           const SizedBox(height: 8),
@@ -1738,7 +1737,7 @@ class _LobbyScreen extends ConsumerWidget {
                                 ? 'A2’den başlar'
                                 : 'Günlük deyimler',
                             locked: isBeginner,
-                            accent: const Color(0xFFA47B48),
+                            accent: AppTheme.accent,
                             onTap: isBeginner
                                 ? null
                                 : () => context.go('/learn?type=idiom'),
@@ -1750,7 +1749,7 @@ class _LobbyScreen extends ConsumerWidget {
                             icon: Icons.chat_bubble_outline_rounded,
                             title: 'Öğrenme yolu',
                             subtitle: 'Kelimelerden diyaloğa ilerle',
-                            accent: const Color(0xFF627F8E),
+                            accent: AppTheme.levelA2,
                             onTap: () => context.push('/dialogues'),
                           ),
                           const SizedBox(height: 8),
@@ -1760,7 +1759,7 @@ class _LobbyScreen extends ConsumerWidget {
                             icon: Icons.replay_rounded,
                             title: 'Tekrar',
                             subtitle: 'Tekrar zamanı gelenler',
-                            accent: const Color(0xFFA57666),
+                            accent: AppTheme.coral,
                             onTap: () => context.go('/learn?mode=review'),
                           ),
                         ],
@@ -1815,7 +1814,8 @@ class _StudyCategoryTile extends StatelessWidget {
           customBorder: shape,
           child: Ink(
             decoration: BoxDecoration(
-              color: Color.lerp(context.appSurface, accent, .24),
+              color: Color.lerp(
+                  context.appSurface, accent, context.isDarkMode ? .24 : .09),
               borderRadius: BorderRadius.circular(19),
               border: Border.all(color: accent.withValues(alpha: .27)),
             ),
@@ -2415,8 +2415,8 @@ class _FlashcardFront extends StatelessWidget {
         border: Border.all(color: palette.border, width: 1),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF071C16).withValues(alpha: .32),
-            blurRadius: 26,
+            color: AppTheme.primary.withValues(alpha: .14),
+            blurRadius: 30,
             offset: const Offset(0, 14),
           ),
         ],
@@ -2432,12 +2432,12 @@ class _FlashcardFront extends StatelessWidget {
             ),
             child: Row(children: [
               const Icon(Icons.bookmark_rounded,
-                  size: 16, color: Color(0xFFE7C47A)),
+                  size: 16, color: AppTheme.heroHighlight),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text('KELİME KARTI',
                     style: TextStyle(
-                      color: Color(0xFFE8E7D8),
+                      color: Colors.white,
                       fontSize: 10,
                       letterSpacing: 1.4,
                       fontWeight: FontWeight.w900,
@@ -2445,7 +2445,7 @@ class _FlashcardFront extends StatelessWidget {
               ),
               Text('${word.level}  /  ${meta?.label ?? ''}',
                   style: const TextStyle(
-                    color: Color(0xFFF0D594),
+                    color: Color(0xE6FFFFFF),
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   )),
@@ -2613,8 +2613,8 @@ class _FlashcardBack extends StatelessWidget {
         border: Border.all(color: palette.border, width: 1),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF071C16).withValues(alpha: .32),
-            blurRadius: 26,
+            color: AppTheme.primary.withValues(alpha: .14),
+            blurRadius: 30,
             offset: const Offset(0, 14),
           ),
         ],
@@ -2629,12 +2629,12 @@ class _FlashcardBack extends StatelessWidget {
             ),
             child: Row(children: [
               const Icon(Icons.auto_awesome_rounded,
-                  size: 16, color: Color(0xFFE7C47A)),
+                  size: 16, color: AppTheme.heroHighlight),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text('ANLAMI KEŞFET',
                     style: TextStyle(
-                      color: Color(0xFFE8E7D8),
+                      color: Colors.white,
                       fontSize: 10,
                       letterSpacing: 1.4,
                       fontWeight: FontWeight.w900,
@@ -2642,7 +2642,7 @@ class _FlashcardBack extends StatelessWidget {
               ),
               Text('${word.level}  /  ${meta?.label ?? ''}',
                   style: const TextStyle(
-                    color: Color(0xFFF0D594),
+                    color: Color(0xE6FFFFFF),
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   )),
@@ -2788,7 +2788,7 @@ class _ShowAnswerButton extends StatelessWidget {
                 .withValues(alpha: .32),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-            textStyle: const TextStyle(
+            textStyle: AppTheme.font(
               fontSize: 12,
               fontWeight: FontWeight.w800,
             ),
@@ -2890,7 +2890,7 @@ class _SessionNextStep extends StatelessWidget {
       title = 'Sıradaki: günün diyaloğu';
       message = 'Kelimeleri tamamladın. Şimdi öğrendiklerini diyalogda kullan.';
     } else {
-      accent = const Color(0xFFB88950);
+      accent = AppTheme.accent;
       icon = Icons.event_repeat_rounded;
       title = 'Tekrar planın güncellendi';
       message =

@@ -59,7 +59,6 @@ class HomeScreen extends ConsumerWidget {
             : 'İyi akşamlar';
     final name = profile?.firstName.trim() ?? '';
     final userLevel = profile?.level ?? 'A1';
-    final accent = _accent(context);
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
@@ -80,20 +79,13 @@ class HomeScreen extends ConsumerWidget {
                               width: 34,
                               height: 34,
                               decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color(0xFF718A7D),
-                                    AppTheme.primaryDark,
-                                  ],
-                                ),
+                                gradient: AppTheme.heroLinearGradient(false),
                                 borderRadius: BorderRadius.circular(12),
                                 boxShadow: [
                                   BoxShadow(
                                     color:
-                                        AppTheme.primary.withValues(alpha: .12),
-                                    blurRadius: 9,
+                                        AppTheme.primary.withValues(alpha: .25),
+                                    blurRadius: 12,
                                     offset: const Offset(0, 3),
                                   ),
                                 ],
@@ -115,12 +107,16 @@ class HomeScreen extends ConsumerWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: context.appSurface,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer,
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(userLevel,
                                   style: TextStyle(
-                                      color: accent,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onPrimaryContainer,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w900)),
                             ),
@@ -224,6 +220,8 @@ Color _accent(BuildContext context) =>
         ? Theme.of(context).colorScheme.tertiary
         : AppTheme.teal;
 
+const Color _streakAccent = Color(0xFFF5862A);
+
 class _WeeklyStreakStrip extends StatelessWidget {
   const _WeeklyStreakStrip({
     required this.streakCount,
@@ -244,158 +242,163 @@ class _WeeklyStreakStrip extends StatelessWidget {
         DateTime(today.year, today.month, today.day - today.weekday + 1);
     const days = ['P', 'S', 'Ç', 'P', 'C', 'C', 'P'];
     final accent = _accent(context);
-    const streakAccent = Color(0xFFE9924B);
+    const streakAccent = _streakAccent;
     final todayCompleted = completedDays.contains(
       DailyReviewRepository.dateKey(today),
     );
-    return Material(
-      color: context.appSurface,
-      borderRadius: BorderRadius.circular(18),
-      elevation: 1.5,
-      shadowColor: streakAccent.withValues(alpha: .14),
-      child: InkWell(
-        onTap: onOpenHistory,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFFFB45C), Color(0xFFE8753D)],
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        boxShadow: context.appCardShadow,
+      ),
+      child: Material(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        child: InkWell(
+          onTap: onOpenHistory,
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: AppTheme.streakGradient,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: streakAccent.withValues(alpha: .28),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: streakAccent.withValues(alpha: .28),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
+                  child: const Icon(Icons.local_fire_department_rounded,
+                      color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('GÜN SERİSİ',
+                        style: TextStyle(
+                            color: context.appOnSurfaceMuted,
+                            fontSize: 8,
+                            letterSpacing: .35,
+                            fontWeight: FontWeight.w900)),
+                    Text('$streakCount gün',
+                        style: TextStyle(
+                            color: context.appOnSurface,
+                            fontSize: 15,
+                            height: 1.1,
+                            fontWeight: FontWeight.w900)),
+                    Text(
+                      todayCompleted
+                          ? 'Bugün tamamlandı'
+                          : streakCount > 0
+                              ? 'Serini koru'
+                              : 'İlk gününü başlat',
+                      style: TextStyle(
+                          color: todayCompleted ? accent : streakAccent,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
-                child: const Icon(Icons.local_fire_department_rounded,
-                    color: Colors.white, size: 22),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('GÜN SERİSİ',
-                      style: TextStyle(
-                          color: context.appOnSurfaceMuted,
-                          fontSize: 8,
-                          letterSpacing: .35,
-                          fontWeight: FontWeight.w900)),
-                  Text('$streakCount gün',
-                      style: TextStyle(
-                          color: context.appOnSurface,
-                          fontSize: 15,
-                          height: 1.1,
-                          fontWeight: FontWeight.w900)),
-                  Text(
-                    todayCompleted
-                        ? 'Bugün tamamlandı'
-                        : streakCount > 0
-                            ? 'Serini koru'
-                            : 'İlk gününü başlat',
-                    style: TextStyle(
-                        color: todayCompleted ? accent : streakAccent,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: List.generate(
-                        7,
-                        (index) {
-                          final date = monday.add(Duration(days: index));
-                          final key = DailyReviewRepository.dateKey(date);
-                          final isToday = date.year == today.year &&
-                              date.month == today.month &&
-                              date.day == today.day;
-                          final done = completedDays.contains(key);
-                          return Semantics(
-                            button: true,
-                            label:
-                                '${date.day}.${date.month}. tarihinde çalışmaları gör',
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () => onSelectDate(date),
-                              child: SizedBox(
-                                width: 24,
-                                height: 28,
-                                child: Center(
-                                  child: Container(
-                                    width: 22,
-                                    height: 22,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: done
-                                          ? streakAccent
-                                          : Colors.transparent,
-                                      border: Border.all(
-                                        color: isToday || done
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: List.generate(
+                          7,
+                          (index) {
+                            final date = monday.add(Duration(days: index));
+                            final key = DailyReviewRepository.dateKey(date);
+                            final isToday = date.year == today.year &&
+                                date.month == today.month &&
+                                date.day == today.day;
+                            final done = completedDays.contains(key);
+                            return Semantics(
+                              button: true,
+                              label:
+                                  '${date.day}.${date.month}. tarihinde çalışmaları gör',
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => onSelectDate(date),
+                                child: SizedBox(
+                                  width: 24,
+                                  height: 28,
+                                  child: Center(
+                                    child: Container(
+                                      width: 22,
+                                      height: 22,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: done
                                             ? streakAccent
-                                            : context.appOutline,
+                                            : Colors.transparent,
+                                        border: Border.all(
+                                          color: isToday || done
+                                              ? streakAccent
+                                              : context.appOutline,
+                                        ),
                                       ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: done
-                                        ? Icon(
-                                            Icons.check_rounded,
-                                            color:
-                                                Theme.of(context).brightness ==
-                                                        Brightness.dark
-                                                    ? const Color(0xFF1C2923)
-                                                    : Colors.white,
-                                            size: 15,
-                                          )
-                                        : Text(
-                                            days[index],
-                                            style: TextStyle(
-                                              color: isToday
-                                                  ? streakAccent
-                                                  : context.appOnSurfaceVariant,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.w700,
+                                      alignment: Alignment.center,
+                                      child: done
+                                          ? Icon(
+                                              Icons.check_rounded,
+                                              color: Theme.of(context)
+                                                          .brightness ==
+                                                      Brightness.dark
+                                                  ? AppTheme.bgDark
+                                                  : Colors.white,
+                                              size: 15,
+                                            )
+                                          : Text(
+                                              days[index],
+                                              style: TextStyle(
+                                                color: isToday
+                                                    ? streakAccent
+                                                    : context
+                                                        .appOnSurfaceVariant,
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                             ),
-                                          ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 1),
-                    Container(
-                      width: 22,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: context.appBackground,
-                        shape: BoxShape.circle,
+                      const SizedBox(height: 1),
+                      Container(
+                        width: 22,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: context.appBackground,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.keyboard_arrow_down_rounded,
+                            size: 17, color: context.appOnSurfaceMuted),
                       ),
-                      child: Icon(Icons.keyboard_arrow_down_rounded,
-                          size: 17, color: context.appOnSurfaceMuted),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -429,23 +432,11 @@ class _GoalHero extends StatelessWidget {
         goal <= 0 ? 0.0 : (studied / goal).clamp(0.0, 1.0).toDouble();
     final goalComplete = studied >= goal;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? const [Color(0xFF27664D), Color(0xFF194A38)]
-              : const [Color(0xFF34845F), Color(0xFF246348)],
-        ),
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1D754F).withValues(alpha: isDark ? .22 : .2),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        gradient: AppTheme.heroLinearGradient(isDark),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: AppTheme.heroShadow(isDark),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -475,7 +466,7 @@ class _GoalHero extends StatelessWidget {
             label: 'KELİME',
             value: '$studied / $goal',
             progress: progress,
-            color: const Color(0xFF83E5AD),
+            color: AppTheme.heroSuccess,
           ),
           const SizedBox(height: 9),
           _GoalMetric(
@@ -491,14 +482,14 @@ class _GoalHero extends StatelessWidget {
                 : dialogueCompleted
                     ? 1
                     : 0,
-            color: const Color(0xFFFFC66D),
+            color: AppTheme.heroHighlight,
           ),
           const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Icon(Icons.arrow_forward_rounded,
-                  color: Color(0xFFFFC66D), size: 15),
+                  color: AppTheme.heroHighlight, size: 15),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(nextStep,
@@ -510,20 +501,20 @@ class _GoalHero extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
-            height: 42,
+            height: 50,
             child: FilledButton(
               onPressed: onStart,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFFFF9EC),
-                foregroundColor:
-                    isDark ? const Color(0xFF26372F) : AppTheme.primaryDark,
+                backgroundColor: Colors.white,
+                foregroundColor: AppTheme.primaryDark,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15)),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd)),
                 textStyle:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                    AppTheme.font(fontSize: 15, fontWeight: FontWeight.w800),
               ),
               child: Text(actionLabel,
                   maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -645,8 +636,8 @@ class _TodayContent extends StatelessWidget {
         Column(
           children: [
             for (var index = 0; index < cards.length; index++) ...[
-              SizedBox(height: 48, child: cards[index]),
-              if (index != cards.length - 1) const SizedBox(height: 8),
+              SizedBox(height: 64, child: cards[index]),
+              if (index != cards.length - 1) const SizedBox(height: 10),
             ],
           ],
         ),
@@ -691,76 +682,75 @@ class _ContentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: context.appSurface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: context.appBackground,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: 16, color: context.appOnSurfaceVariant),
+    final scheme = Theme.of(context).colorScheme;
+    return AppSurfaceCard(
+      radius: AppTheme.radiusMd + 2,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: context.appOnSurfaceVariant,
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: .5)),
-                        ),
-                        if (level != null)
-                          Text(level!,
-                              style: TextStyle(
-                                  color: context.appOnSurfaceMuted,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800)),
-                      ],
-                    ),
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: context.appOnSurface,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800)),
-                  ],
-                ),
-              ),
-              if (subtitle.isNotEmpty) ...[
-                if (subtitle.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(subtitle,
-                        maxLines: 1,
-                        textAlign: TextAlign.end,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: context.appOnSurfaceVariant, fontSize: 10)),
+              child: Icon(icon, size: 20, color: scheme.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: context.appOnSurfaceMuted,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: .8)),
+                      ),
+                      if (level != null)
+                        Text(level!,
+                            style: TextStyle(
+                                color: context.appOnSurfaceMuted,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800)),
+                    ],
                   ),
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: context.appOnSurface,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700)),
                 ],
+              ),
+            ),
+            if (subtitle.isNotEmpty) ...[
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(subtitle,
+                      maxLines: 1,
+                      textAlign: TextAlign.end,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: context.appOnSurfaceVariant, fontSize: 10)),
+                ),
               ],
             ],
-          ),
+            Icon(Icons.chevron_right_rounded,
+                color: context.appOnSurfaceMuted, size: 22),
+          ],
         ),
       ),
     );
@@ -813,46 +803,42 @@ class _QuickItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: context.appSurface,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: SizedBox(
-          height: 58,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                if (icon == null) ...[
-                  Text(count!,
-                      style: TextStyle(
-                          color: _accent(context),
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: Text(label,
-                          style: TextStyle(
-                              color: context.appOnSurface,
-                              fontSize: 10,
-                              height: 1.15,
-                              fontWeight: FontWeight.w700))),
-                ] else ...[
-                  Icon(icon, color: _accent(context), size: 19),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: context.appOnSurface,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700))),
-                ],
+    return AppSurfaceCard(
+      radius: AppTheme.radiusMd + 2,
+      onTap: onTap,
+      child: SizedBox(
+        height: 68,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              if (icon == null) ...[
+                Text(count!,
+                    style: TextStyle(
+                        color: _accent(context),
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800)),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(label,
+                        style: TextStyle(
+                            color: context.appOnSurface,
+                            fontSize: 12,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700))),
+              ] else ...[
+                Icon(icon, color: _accent(context), size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: context.appOnSurface,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700))),
               ],
-            ),
+            ],
           ),
         ),
       ),

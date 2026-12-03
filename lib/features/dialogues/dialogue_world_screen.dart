@@ -129,7 +129,7 @@ class DialogueGameBackdrop extends StatelessWidget {
     super.key,
     required this.child,
     this.scene = DialogueBackdropScene.city,
-    this.accent = const Color(0xFF64A982),
+    this.accent = AppTheme.teal,
   });
 
   final Widget child;
@@ -653,17 +653,11 @@ class _WorldHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xFF284D43), Color(0xFF20372F)]
-              : const [Color(0xFF327960), Color(0xFF214E43)],
-        ),
+        gradient: AppTheme.heroLinearGradient(dark),
         borderRadius: BorderRadius.circular(25),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF22624D).withValues(alpha: .2),
+            color: AppTheme.primary.withValues(alpha: .2),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -683,7 +677,7 @@ class _WorldHero extends StatelessWidget {
               Row(
                 children: [
                   const Icon(Icons.explore_rounded,
-                      size: 15, color: Color(0xFFE8C891)),
+                      size: 15, color: AppTheme.heroHighlight),
                   const SizedBox(width: 7),
                   Text('SEVİYE $level  ·  HİKÂYE ROTASI',
                       style: TextStyle(
@@ -730,7 +724,7 @@ class _WorldHero extends StatelessWidget {
                         minHeight: 7,
                         backgroundColor: Colors.white.withValues(alpha: .18),
                         valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFFFFBE68),
+                          AppTheme.heroHighlight,
                         ),
                       ),
                     ),
@@ -767,7 +761,7 @@ class _HeroStat extends StatelessWidget {
         border: Border.all(color: Colors.white.withValues(alpha: .12)),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: const Color(0xFFE8C891), size: 13),
+        Icon(icon, color: AppTheme.heroHighlight, size: 13),
         const SizedBox(width: 5),
         Text(label,
             style: const TextStyle(
@@ -868,7 +862,7 @@ class _PlaceMapNode extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: completed
-              ? const Color(0xFF72B890).withValues(alpha: .65)
+              ? AppTheme.teal.withValues(alpha: .65)
               : place.color.withValues(alpha: dark ? .62 : .42),
         ),
         boxShadow: [
@@ -903,8 +897,7 @@ class _PlaceMapNode extends StatelessWidget {
                             ? Icons.check_circle_rounded
                             : Icons.explore_rounded,
                         size: 11,
-                        color:
-                            completed ? const Color(0xFF4C9C70) : place.color,
+                        color: completed ? AppTheme.teal : place.color,
                       ),
                       const SizedBox(width: 5),
                       Expanded(
@@ -912,9 +905,7 @@ class _PlaceMapNode extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: completed
-                                    ? const Color(0xFF4C9C70)
-                                    : place.color,
+                                color: completed ? AppTheme.teal : place.color,
                                 fontSize: 8,
                                 letterSpacing: .75,
                                 fontWeight: FontWeight.w900)),
@@ -966,7 +957,7 @@ class _PlaceMapNode extends StatelessWidget {
                       backgroundColor:
                           Colors.white.withValues(alpha: dark ? .1 : .48),
                       valueColor: AlwaysStoppedAnimation<Color>(
-                          completed ? const Color(0xFF4C9C70) : place.color),
+                          completed ? AppTheme.teal : place.color),
                     ),
                   ),
                 ],
@@ -990,7 +981,7 @@ class _PlaceBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = completed ? const Color(0xFF3C9A69) : place.color;
+    final foreground = completed ? AppTheme.teal : place.color;
     return Container(
       width: 50,
       height: 50,
@@ -1142,7 +1133,7 @@ class _PlaceHero extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [
             place.color.withValues(alpha: .96),
-            Color.lerp(place.color, const Color(0xFF203D35), .55)!,
+            Color.lerp(place.color, AppTheme.primaryDark, .55)!,
           ],
         ),
         borderRadius: BorderRadius.circular(23),
@@ -1183,7 +1174,7 @@ class _PlaceHero extends StatelessWidget {
               minHeight: 6,
               backgroundColor: Colors.white.withValues(alpha: .22),
               valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFFFFC66D),
+                AppTheme.heroHighlight,
               ),
             ),
           ),
@@ -1209,7 +1200,7 @@ class _SceneMapNode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final left = index.isEven;
-    const nodeColor = Color(0xFFB9824B);
+    const nodeColor = AppTheme.accent;
     final label = Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -1217,7 +1208,7 @@ class _SceneMapNode extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: completed
-              ? const Color(0xFF4C9C70).withValues(alpha: .38)
+              ? AppTheme.teal.withValues(alpha: .38)
               : context.appOutline,
         ),
         boxShadow: [
@@ -1239,7 +1230,7 @@ class _SceneMapNode extends StatelessWidget {
                 width: 5,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: completed ? const Color(0xFF4C9C70) : nodeColor,
+                  color: completed ? AppTheme.teal : nodeColor,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -1254,7 +1245,7 @@ class _SceneMapNode extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: completed ? const Color(0xFF4C9C70) : nodeColor,
+                    color: completed ? AppTheme.teal : nodeColor,
                     fontSize: 8,
                     letterSpacing: .65,
                     fontWeight: FontWeight.w900,
@@ -1358,7 +1349,7 @@ class _ZigZagRoute extends StatelessWidget {
         nodeCount: nodeCount,
         nodeHeight: nodeHeight,
         completedEdges: completedEdges,
-        completedColor: const Color(0xFF66A982),
+        completedColor: AppTheme.teal,
         pendingColor: context.appOutline.withValues(alpha: .75),
       ),
       child: SizedBox(
@@ -1454,15 +1445,14 @@ class _PlaceCompleteCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFF4C9C70).withValues(alpha: .12),
+        color: AppTheme.teal.withValues(alpha: .12),
         borderRadius: BorderRadius.circular(17),
-        border:
-            Border.all(color: const Color(0xFF4C9C70).withValues(alpha: .25)),
+        border: Border.all(color: AppTheme.teal.withValues(alpha: .25)),
       ),
       child: Row(
         children: [
           const Icon(Icons.emoji_events_rounded,
-              color: Color(0xFFE5A844), size: 24),
+              color: AppTheme.accent, size: 24),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

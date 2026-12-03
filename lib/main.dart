@@ -40,9 +40,12 @@ Future<void> main() async {
     welcomeDone = true;
     await prefs.setBool('welcome_completed', true);
   }
-  final savedThemeMode = prefs.getString('theme_mode') == 'light'
-      ? ThemeMode.light
-      : ThemeMode.dark;
+  // Yeni aydınlık tasarımla birlikte açık tema varsayılan. Eski 'theme_mode'
+  // anahtarı koyu varsayılanı taşıdığı için yalnızca kullanıcının yeni
+  // tasarımda bilinçli olarak seçtiği tema dikkate alınır.
+  final savedThemeMode = prefs.getString('theme_mode_v2') == 'dark'
+      ? ThemeMode.dark
+      : ThemeMode.light;
 
   runApp(
     ProviderScope(

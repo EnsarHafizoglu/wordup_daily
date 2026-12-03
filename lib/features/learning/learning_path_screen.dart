@@ -105,17 +105,11 @@ class _PathHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xFF275B4A), Color(0xFF193A35)]
-              : const [Color(0xFF327960), Color(0xFF214E43)],
-        ),
+        gradient: AppTheme.heroLinearGradient(dark),
         borderRadius: BorderRadius.circular(25),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF22624D).withValues(alpha: .2),
+            color: AppTheme.primary.withValues(alpha: .2),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -134,7 +128,7 @@ class _PathHero extends StatelessWidget {
             children: [
               Row(children: [
                 const Icon(Icons.explore_rounded,
-                    size: 15, color: Color(0xFFE8C891)),
+                    size: 15, color: AppTheme.heroHighlight),
                 const SizedBox(width: 7),
                 Text('SEVİYE $level  ·  KELİME VE DİYALOG ROTASI',
                     style: TextStyle(
@@ -177,7 +171,7 @@ class _PathHero extends StatelessWidget {
                       minHeight: 7,
                       backgroundColor: Colors.white.withValues(alpha: .18),
                       valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFFFFBE68)),
+                          AppTheme.heroHighlight),
                     ),
                   ),
                 ),
@@ -211,7 +205,7 @@ class _HeroPill extends StatelessWidget {
           border: Border.all(color: Colors.white.withValues(alpha: .12)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: const Color(0xFFE8C891), size: 13),
+          Icon(icon, color: AppTheme.heroHighlight, size: 13),
           const SizedBox(width: 5),
           Text(label,
               style: const TextStyle(
@@ -256,9 +250,9 @@ class _LearningRouteState extends State<_LearningRoute>
           nodeHeight: 118,
           completedEdges: completedEdges,
           progress: Curves.easeInOut.transform(_pulse.value),
-          completedColor: const Color(0xFF63A981),
+          completedColor: AppTheme.teal,
           pendingColor: context.appOutline.withValues(alpha: .8),
-          activeColor: const Color(0xFFE8A94F),
+          activeColor: AppTheme.accent,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -288,9 +282,9 @@ class _LearningMapNode extends StatelessWidget {
     final Color accent = !step.isReady
         ? Theme.of(context).colorScheme.error
         : completed
-            ? const Color(0xFF4C9C70)
+            ? AppTheme.teal
             : active
-                ? const Color(0xFFD89A54)
+                ? AppTheme.accent
                 : context.appOnSurfaceMuted;
     final IconData icon = !step.isReady
         ? Icons.error_outline_rounded

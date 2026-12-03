@@ -855,12 +855,12 @@ class _DaySummary extends StatelessWidget {
                   fontWeight: FontWeight.w800)),
           Text('$known bildin',
               style: const TextStyle(
-                  color: Color(0xFF4CC9A8),
+                  color: AppTheme.teal,
                   fontSize: 11,
                   fontWeight: FontWeight.w700)),
           Text('$missed bilemedin',
               style: const TextStyle(
-                  color: Color(0xFFE9AF64),
+                  color: AppTheme.accent,
                   fontSize: 11,
                   fontWeight: FontWeight.w700)),
           if (unrecorded > 0)
@@ -894,9 +894,9 @@ class _HistoryWordCard extends StatelessWidget {
             ? 'Bildin'
             : 'Bilemedin';
     final color = item.remembered == true
-        ? const Color(0xFF4CC9A8)
+        ? AppTheme.teal
         : item.remembered == false
-            ? const Color(0xFFE9AF64)
+            ? AppTheme.accent
             : context.appOnSurfaceVariant;
     return Material(
       color: context.appSurface,

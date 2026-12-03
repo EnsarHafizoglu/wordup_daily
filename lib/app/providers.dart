@@ -16,7 +16,7 @@ import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
 import '../features/learning/study_session_plan.dart';
 
-final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
+final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 
 // Supabase Client Provider
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {
