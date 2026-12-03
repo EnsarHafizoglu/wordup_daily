@@ -158,7 +158,7 @@ class VocabularyRepository {
         }
         final localProgress = (unseenOnly || dueOnly)
             ? await getLocalProgress()
-            : const <String, Map<String, dynamic>>{};
+            : <String, Map<String, dynamic>>{};
         final latestProgress = <String, Map<String, dynamic>>{
           for (final row in progressRows) row['word_id'] as String: row,
         };
@@ -175,6 +175,14 @@ class VocabularyRepository {
                   (remoteAt == null || localAt.isAfter(remoteAt)))) {
             latestProgress[entry.key] = entry.value;
           }
+        }
+        if (unseenOnly || dueOnly) {
+          await _aliasLocalCatalogProgress(
+            rows,
+            localProgress: localProgress,
+            latestProgress: latestProgress,
+            exposedIds: exposedIds,
+          );
         }
         final seenIds = {...latestProgress.keys, ...exposedIds};
         final now = DateTime.now().toUtc();
@@ -304,6 +312,36 @@ class VocabularyRepository {
       return const <String>{};
     });
     return request.future;
+  }
+
+  /// Aynı kelime hem uygulamayla gelen yerel katalogda (ör. `a1_teacher`)
+  /// hem de Supabase'de (uuid) bulunabilir. Yerel kimlikle tutulan ilerlemeyi
+  /// sunucudaki kopyaya da uygula ki çalışılmış kelime yeniden "yeni" görünmesin.
+  Future<void> _aliasLocalCatalogProgress(
+    List<Map<String, dynamic>> remoteRows, {
+    required Map<String, Map<String, dynamic>> localProgress,
+    required Map<String, Map<String, dynamic>> latestProgress,
+    required Set<String> exposedIds,
+  }) async {
+    final database = await _databaseHelper.db;
+    final localRows = await database.query('words', columns: ['id', 'word']);
+    final localIdByWord = <String, String>{
+      for (final row in localRows)
+        normalizeSearchText((row['word'] as String).trim()):
+            row['id'] as String,
+    };
+    for (final row in remoteRows) {
+      final remoteId = row['id']?.toString();
+      final text = row['word']?.toString();
+      if (remoteId == null || text == null) continue;
+      final localId = localIdByWord[normalizeSearchText(text.trim())];
+      if (localId == null || localId == remoteId) continue;
+      final local = localProgress[localId];
+      if (local != null) localProgress.putIfAbsent(remoteId, () => local);
+      final latest = latestProgress[localId];
+      if (latest != null) latestProgress.putIfAbsent(remoteId, () => latest);
+      if (exposedIds.contains(localId)) exposedIds.add(remoteId);
+    }
   }
 
   Future<List<VocabularyWord>> _queryLocalWords({
