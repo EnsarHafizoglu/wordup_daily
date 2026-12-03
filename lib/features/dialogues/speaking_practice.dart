@@ -162,7 +162,13 @@ class _SpeakingPracticeState extends ConsumerState<_SpeakingPractice>
                     height: 1.4),
               ),
               const SizedBox(height: 16),
-              _SentenceCard(line: _line, result: result),
+              _SentenceCard(
+                line: _line,
+                result: result,
+                onSpeakWord: (word) {
+                  if (!_listening) widget.onSpeak(word);
+                },
+              ),
               const SizedBox(height: 10),
               Center(
                 child: TextButton.icon(
@@ -226,8 +232,8 @@ class _SpeakingPracticeState extends ConsumerState<_SpeakingPractice>
                           ? 'Çok iyi! %${(result.score * 100).round()} doğru.'
                           : 'Neredeyse! %${(result.score * 100).round()} doğru.',
                   body: result.passed
-                      ? 'Kırmızı kelime varsa onları bir kez daha dinleyebilirsin.'
-                      : 'Kırmızı kelimeleri dinle ve tekrar dene. İstersen '
+                      ? 'Kırmızı kelimeye dokunup tek başına dinleyebilirsin.'
+                      : 'Kırmızı kelimelere dokunup dinle, sonra tekrar dene. İstersen '
                           'sonraki cümleye de geçebilirsin.',
                   heard: _heard,
                 ),
@@ -247,14 +253,24 @@ class _SpeakingPracticeState extends ConsumerState<_SpeakingPractice>
 }
 
 class _SentenceCard extends StatelessWidget {
-  const _SentenceCard({required this.line, required this.result});
+  const _SentenceCard({
+    required this.line,
+    required this.result,
+    required this.onSpeakWord,
+  });
 
   final DialogueLine line;
   final PronunciationResult? result;
+  final ValueChanged<String> onSpeakWord;
 
   @override
   Widget build(BuildContext context) {
     final result = this.result;
+    final words = result?.words ??
+        [
+          for (final w in line.textEn.split(RegExp(r'\s+')))
+            if (w.isNotEmpty) (word: w, heard: true),
+        ];
     final baseStyle = TextStyle(
       color: context.appOnSurface,
       fontSize: 22,
@@ -273,24 +289,40 @@ class _SentenceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (result == null)
-            Text(line.textEn, style: baseStyle)
-          else
-            Text.rich(
-              TextSpan(children: [
-                for (final entry in result.words) ...[
-                  TextSpan(
-                    text: entry.word,
-                    style: baseStyle.copyWith(
-                      color: entry.heard ? AppTheme.tealDark : AppTheme.coral,
-                      decoration: entry.heard ? null : TextDecoration.underline,
-                      decorationColor: AppTheme.coral,
-                    ),
-                  ),
-                  const TextSpan(text: ' '),
-                ],
-              ]),
+          // Each word is its own button so the learner can hear it alone.
+          Wrap(
+            spacing: 2,
+            runSpacing: 4,
+            children: [
+              for (final entry in words)
+                _WordChip(
+                  word: entry.word,
+                  state: result == null
+                      ? null
+                      : entry.heard
+                          ? true
+                          : false,
+                  style: baseStyle,
+                  onTap: () => onSpeakWord(
+                      entry.word.replaceAll(RegExp(r"[^A-Za-z0-9'’-]"), '')),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(children: [
+            Icon(Icons.touch_app_rounded,
+                size: 14, color: context.appOnSurfaceMuted),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                result != null && result.score < 1
+                    ? 'Kırmızı kelimeye dokun, tek başına dinle.'
+                    : 'Bir kelimeyi dinlemek için üstüne dokun.',
+                style:
+                    TextStyle(color: context.appOnSurfaceMuted, fontSize: 12),
+              ),
             ),
+          ]),
           const SizedBox(height: 8),
           Text(line.textTr,
               style: TextStyle(
@@ -298,6 +330,56 @@ class _SentenceCard extends StatelessWidget {
                   fontSize: 14,
                   height: 1.4)),
         ],
+      ),
+    );
+  }
+}
+
+/// One tappable word of the target sentence. [state] is null before the
+/// learner speaks, true when the word was heard and false when it was missed.
+class _WordChip extends StatelessWidget {
+  const _WordChip({
+    required this.word,
+    required this.state,
+    required this.style,
+    required this.onTap,
+  });
+
+  final String word;
+  final bool? state;
+  final TextStyle style;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final missed = state == false;
+    final color = switch (state) {
+      true => AppTheme.tealDark,
+      false => AppTheme.coral,
+      null => style.color,
+    };
+    return Semantics(
+      button: true,
+      label: '$word kelimesini dinle',
+      child: Material(
+        color:
+            missed ? AppTheme.coral.withValues(alpha: .12) : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(word, style: style.copyWith(color: color)),
+              if (missed) ...[
+                const SizedBox(width: 3),
+                const Icon(Icons.volume_up_rounded,
+                    size: 16, color: AppTheme.coral),
+              ],
+            ]),
+          ),
+        ),
       ),
     );
   }

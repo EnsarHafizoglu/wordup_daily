@@ -148,12 +148,17 @@ Widget _app(List<Override> overrides, String location) {
   );
 }
 
+final spoken = <String>[];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-            const MethodChannel('flutter_tts'), (_) async => 1);
+        .setMockMethodCallHandler(const MethodChannel('flutter_tts'),
+            (call) async {
+      if (call.method == 'speak') spoken.add(call.arguments.toString());
+      return 1;
+    });
   });
 
   testWidgets('learning path shows the one thing to do next', (tester) async {
@@ -218,6 +223,11 @@ void main() {
     await tester.tap(find.byIcon(Icons.mic_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Mükemmel! Her kelime anlaşıldı.'), findsOneWidget);
+    // Any word of the sentence can be heard on its own.
+    spoken.clear();
+    await tester.tap(find.text('please.'));
+    await tester.pumpAndSettle();
+    expect(spoken, ['please']);
 
     // Step 2 becomes the next stop after completion.
     path.steps = [
