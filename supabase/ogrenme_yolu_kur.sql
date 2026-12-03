@@ -78,5 +78,7 @@ select 'A1' as seviye, public.import_learning_path((select content::jsonb from e
 select 'A2' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/A2.json')));
 select 'B1' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/B1.json')));
 select 'B2' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/B2.json')));
+select 'C1' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/C1.json')));
+select 'C2' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/C2.json')));
 
 select u.level_code, count(distinct u.id) as durak, count(w.word_id) as kelime from public.learning_units u left join public.learning_unit_words w on w.unit_id = u.id group by 1 order by 1;

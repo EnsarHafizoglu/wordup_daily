@@ -1,0 +1,144 @@
+{
+ "level": "C2",
+ "dialogues": [
+  {
+   "key": "path_c2_001",
+   "title": "The Editor's Notes",
+   "title_tr": "Editörün notları",
+   "category": "Edebiyat",
+   "description": "Bir editörle romanının taslağını konuşuyorsun.",
+   "lines": [
+    [
+     "Editor",
+     "I've read your draft. The writing is beautiful, full of nuance.",
+     "Taslağını okudum. Yazı çok güzel, incelikle dolu."
+    ],
+    [
+     "You",
+     "Thank you. But I sense a \"but\" coming.",
+     "Teşekkürler. Ama bir \"ama\" geleceğini seziyorum."
+    ],
+    [
+     "Editor",
+     "The ending is equivocal. Readers won't know if the hero survives.",
+     "Son belirsiz. Okurlar kahramanın hayatta kalıp kalmadığını anlamayacak."
+    ],
+    [
+     "You",
+     "That was deliberate. I have a propensity for open endings.",
+     "Bu kasıtlıydı. Açık sonlara bir eğilimim var."
+    ],
+    [
+     "Editor",
+     "I understand, but a short final scene would ameliorate the problem.",
+     "Anlıyorum ama kısa bir son sahne sorunu giderir."
+    ],
+    [
+     "You",
+     "What about the character of the assistant?",
+     "Peki asistan karakteri?"
+    ],
+    [
+     "Editor",
+     "He's a perfect sycophant. He praises the king even as the kingdom falls.",
+     "Mükemmel bir dalkavuk. Krallık çökerken bile kralı övüyor."
+    ],
+    [
+     "You",
+     "I wanted his fall to feel inexorable.",
+     "Onun düşüşünün kaçınılmaz hissettirmesini istedim."
+    ],
+    [
+     "Editor",
+     "It does. Let me reiterate: the book is strong. I'm just being circumspect before we print.",
+     "Öyle hissettiriyor. Tekrar söyleyeyim: kitap güçlü. Sadece baskıdan önce temkinli davranıyorum."
+    ],
+    [
+     "You",
+     "And the historical details?",
+     "Peki tarihî ayrıntılar?"
+    ],
+    [
+     "Editor",
+     "Veracious and well researched. Well done.",
+     "Doğru ve iyi araştırılmış. Tebrikler."
+    ]
+   ],
+   "word_ids": [
+    "cc24d2de-e9d9-4953-ae7d-17dfc4ecdde6",
+    "1c2fb70c-3c93-4562-b180-35206a94ef3f",
+    "5c4f57be-e2ae-4c5e-b596-cccfe3afcee8",
+    "016b7fef-bede-47ba-b3ce-6fef8227fdb0",
+    "d017b457-10c4-40a7-ab18-df0a12ffd858",
+    "57e07f9b-45ba-49af-b9ab-2b63a8655de1",
+    "c6372319-1b79-4840-ab49-d7b63f54f5f7",
+    "f671661a-0a99-43e8-a6c8-ef0c95344fb6",
+    "814b06cb-b9c9-40e0-9206-6863850cd6f1"
+   ]
+  },
+  {
+   "key": "path_c2_002",
+   "title": "Reading the News Critically",
+   "title_tr": "Haberleri eleştirel okumak",
+   "category": "Medya",
+   "description": "Bir gazetecilik hocasıyla yanlış bilgiyi konuşuyorsun.",
+   "lines": [
+    [
+     "Lecturer",
+     "Misinformation is ubiquitous online now.",
+     "Yanlış bilgi artık internette her yerde."
+    ],
+    [
+     "You",
+     "And it spreads so fast.",
+     "Hem de çok hızlı yayılıyor."
+    ],
+    [
+     "Lecturer",
+     "Yes. Most viral stories are ephemeral, but their effect is pervasive.",
+     "Evet. Çoğu viral haber kısa ömürlü ama etkisi her yere yayılıyor."
+    ],
+    [
+     "You",
+     "How can I spot a fake story?",
+     "Sahte bir haberi nasıl fark edebilirim?"
+    ],
+    [
+     "Lecturer",
+     "Zero in on the source. If a headline seems incongruous with the facts, be careful.",
+     "Kaynağa odaklan. Bir başlık gerçeklerle uyumsuz görünüyorsa dikkatli ol."
+    ],
+    [
+     "You",
+     "Some officials use complex language on purpose.",
+     "Bazı yetkililer bilerek karmaşık bir dil kullanıyor."
+    ],
+    [
+     "Lecturer",
+     "Exactly. They obfuscate the truth so people stop asking questions.",
+     "Kesinlikle. Gerçeği bulandırıyorlar ki insanlar soru sormayı bıraksın."
+    ],
+    [
+     "You",
+     "My uncle believes everything he reads, and he's recalcitrant when I correct him.",
+     "Amcam okuduğu her şeye inanıyor ve onu düzelttiğimde inat ediyor."
+    ],
+    [
+     "Lecturer",
+     "Tell him to take it with a grain of salt. Ask questions, gently.",
+     "Ona her şeye ihtiyatla yaklaşmasını söyle. Nazikçe sorular sor."
+    ]
+   ],
+   "word_ids": [
+    "24699474-bc6c-4191-bbd7-3362bfa7f223",
+    "f8081244-a45a-4356-857c-74605a487798",
+    "ebdfca51-5c3e-4bef-9218-21ad144578ea",
+    "521fcb34-1a29-405a-bc7a-cc81602218a2",
+    "6a61b6bc-5512-4ce1-9b61-aeda2500f2ef",
+    "2c379430-068e-4ca5-b78f-67ad8ae8c2cd",
+    "09c5443f-ccf6-41a8-91ea-c33dfafeb9d9",
+    "e8080c55-082c-497c-9c87-8142a846b881"
+   ]
+  }
+ ]
+}
