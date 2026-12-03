@@ -362,21 +362,9 @@ class _ConversationView extends ConsumerWidget {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(19, 18, 19, 17),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: Theme.of(context).brightness == Brightness.dark
-                  ? const [Color(0xFF29483D), Color(0xFF1F302B)]
-                  : const [Color(0xFF3D7660), Color(0xFF294F43)],
-            ),
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: scheme.primary.withValues(alpha: .15),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+            gradient: context.appHeroGradient,
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: AppTheme.heroShadow(context.isDarkMode),
           ),
           child: Stack(
             children: [
@@ -395,7 +383,7 @@ class _ConversationView extends ConsumerWidget {
                   Row(
                     children: [
                       const Icon(Icons.auto_stories_rounded,
-                          size: 14, color: Color(0xFFE8C891)),
+                          size: 14, color: AppTheme.heroHighlight),
                       const SizedBox(width: 7),
                       Text(
                         '${dialogue.level}  ·  ${dialogue.category?.toUpperCase() ?? 'HİKÂYE'}',
@@ -409,7 +397,7 @@ class _ConversationView extends ConsumerWidget {
                       const Spacer(),
                       if (dialogue.isCompleted)
                         const Icon(Icons.check_circle_rounded,
-                            color: Color(0xFFB6D7B9), size: 18),
+                            color: AppTheme.heroSuccess, size: 18),
                     ],
                   ),
                   const SizedBox(height: 13),

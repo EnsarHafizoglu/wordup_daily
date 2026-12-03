@@ -66,9 +66,8 @@ class _AnswerChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tint = color == AppTheme.error
-        ? const Color(0xFFFCF4F0)
-        : const Color(0xFFEEF4EF);
+    final tint =
+        color == AppTheme.error ? AppTheme.coralLight : AppTheme.tealLight;
     final background =
         isDark ? Color.lerp(context.appSurface, color, .19)! : tint;
     return Opacity(

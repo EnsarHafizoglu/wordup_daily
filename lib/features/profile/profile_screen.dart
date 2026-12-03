@@ -255,7 +255,7 @@ class ProfileScreen extends ConsumerWidget {
     ref.read(appThemeModeProvider.notifier).state = mode;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      'theme_mode',
+      'theme_mode_v2',
       mode == ThemeMode.dark ? 'dark' : 'light',
     );
     await DailyWordWidgetService.updateThemeMode(
