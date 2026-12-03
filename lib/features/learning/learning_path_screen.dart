@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/learning_unit.dart';
+import 'unit_word_chips.dart';
 
 /// Where a stop on the path stands, from the learner's point of view.
 enum _StopState { done, dialogueReady, wordsNeeded, locked, notReady }
@@ -287,8 +288,8 @@ class _CurrentStepCard extends StatelessWidget {
     final wordsLeft = step.unlearnedWordIds.length;
     final (String task, String button, IconData icon) = switch (state) {
       _StopState.wordsNeeded => (
-          'Bu diyaloğu açmak için önce $wordsLeft kelime öğren. '
-              'Kelimeleri bitirince diyalog otomatik açılır.',
+          'Bu diyaloğu açmak için içinde geçen şu $wordsLeft kelimeyi öğren. '
+              'Öğrenince diyalog hemen açılır.',
           'Kelimeleri öğren ($wordsLeft)',
           Icons.school_rounded,
         ),
@@ -358,6 +359,13 @@ class _CurrentStepCard extends StatelessWidget {
                   color: context.appOnSurfaceVariant,
                   fontSize: 14,
                   height: 1.45)),
+          if (state == _StopState.wordsNeeded) ...[
+            const SizedBox(height: 12),
+            UnitWordChips(
+              wordIds: step.wordIds,
+              learnedIds: step.learnedWordIds,
+            ),
+          ],
           if (total > 0) ...[
             const SizedBox(height: 12),
             Row(children: [

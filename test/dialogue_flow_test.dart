@@ -9,6 +9,8 @@ import 'package:wordup_daily/core/theme/app_theme.dart';
 import 'package:wordup_daily/data/models/dialogue.dart';
 import 'package:wordup_daily/data/models/learning_unit.dart';
 import 'package:wordup_daily/data/models/user_profile.dart';
+import 'package:wordup_daily/data/models/vocabulary_word.dart';
+import 'package:wordup_daily/features/learning/unit_word_chips.dart';
 import 'package:wordup_daily/data/repositories/dialogue_repository.dart';
 import 'package:wordup_daily/data/repositories/learning_path_repository.dart';
 import 'package:wordup_daily/features/dialogues/dialogue_detail_screen.dart';
@@ -36,6 +38,22 @@ LearningUnitStep _step(
       dialogueUnlocked: unlocked,
       dialogueCompleted: completed,
       hasDialogue: true,
+    );
+
+VocabularyWord _word(String id, String word, String meaning) => VocabularyWord(
+      id: id,
+      word: word,
+      meaningTr: meaning,
+      exampleEn: '',
+      exampleTr: '',
+      pronunciation: null,
+      partOfSpeech: 'noun',
+      categoryId: 'c',
+      categoryName: 'c',
+      level: 'A1',
+      isFavorite: false,
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
     );
 
 class _FakePathRepo implements LearningPathRepository {
@@ -162,6 +180,9 @@ void main() {
   });
 
   testWidgets('learning path shows the one thing to do next', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
     final steps = [
       _step(1,
           completed: true, unlocked: true, wordsUnlocked: true, learned: 2),
@@ -171,10 +192,16 @@ void main() {
     await tester.pumpWidget(_app([
       learningPathProvider.overrideWith((ref, level) async =>
           LearningPathSnapshot(levelCap: level, steps: steps)),
+      wordsByIdsProvider.overrideWith((ref, ids) async => [
+            _word('w1', 'coffee', 'kahve'),
+            _word('w2', 'small', 'küçük'),
+          ]),
     ], '/dialogues'));
     await tester.pumpAndSettle();
 
     expect(find.text('ŞİMDİ SIRADA'), findsOneWidget);
+    // The card names the exact words that unlock the dialogue.
+    expect(find.textContaining('small', findRichText: true), findsOneWidget);
     expect(find.text('Kelimeleri öğren (1)'), findsOneWidget);
     await tester.tap(find.text('Kelimeleri öğren (1)'));
     await tester.pumpAndSettle();

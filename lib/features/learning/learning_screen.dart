@@ -982,12 +982,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 
     // Oturum tamamlandı
     if (_session.isComplete) {
-      final featuredDialogue = widget.learningUnitId == null
-          ? ref.watch(dailyFeaturedProvider).valueOrNull
+      // After any session, point to the learning path's open dialogue.
+      final pathStep = widget.learningUnitId == null
+          ? ref
+              .watch(learningPathProvider(_profileLevel))
+              .valueOrNull
+              ?.currentStep
           : null;
       final nextDialogueId = _unitDialogueId ??
-          (featuredDialogue?.dialogueCompletedToday == false
-              ? featuredDialogue?.dialogue?.id
+          (pathStep != null && pathStep.dialogueUnlocked
+              ? pathStep.dialogueId
               : null);
       return _SessionCompleteScreen(
         session: _session,
@@ -1007,7 +1011,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                 ),
         dialogueActionLabel: _unitDialogueId != null
             ? 'Öğrenme yolu diyaloğuna geç'
-            : 'Günün diyaloğunu aç',
+            : 'Sıradaki diyaloğu aç',
       );
     }
 

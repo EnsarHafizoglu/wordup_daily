@@ -2,7 +2,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../core/utils/daily_featured.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/word_repository.dart';
 import '../data/repositories/vocabulary_repository.dart';
@@ -219,8 +218,10 @@ final learningPathRepositoryProvider = Provider<LearningPathRepository>((ref) {
   );
 });
 
-final learningPathProvider = FutureProvider.autoDispose
-    .family<LearningPathSnapshot, String>((ref, levelCap) {
+// Kept alive so the home plan and the dialogue tab show the path instantly;
+// it is refreshed whenever a word is studied or a dialogue is finished.
+final learningPathProvider =
+    FutureProvider.family<LearningPathSnapshot, String>((ref, levelCap) {
   ref.watch(todayStudyWordsRevisionProvider);
   return ref.watch(learningPathRepositoryProvider).getPath(levelCap: levelCap);
 });
@@ -232,30 +233,10 @@ final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {
   );
 });
 
-final dailyFeaturedProvider = FutureProvider<DailyFeaturedContent>((ref) async {
-  ref.watch(todayStudyWordsRevisionProvider);
-  final level = ref.watch(userProfileProvider).valueOrNull?.level ?? 'A1';
-  final repository = ref.watch(dialogueRepositoryProvider);
-  final results = await Future.wait<dynamic>([
-    ref.watch(vocabularyRepositoryProvider).getWords(maxLevel: level),
-    repository.getDailyDialogue(level: level),
-  ]);
-  final words = results[0] as List<VocabularyWord>;
-  final dialogue = results[1] as dynamic;
-  final featured = DailyFeatured.pick(
-    date: DateTime.now(),
-    userLevel: level,
-    words: words,
-    dialogues: const [],
-  );
-  final dialogueCompletedToday = dialogue == null
-      ? false
-      : await repository.isCompletedOnDate(dialogue.id, DateTime.now());
-  return DailyFeaturedContent(
-    word: featured.word,
-    dialogue: dialogue,
-    dialogueCompletedToday: dialogueCompletedToday,
-  );
+/// Dialogues finished for the first time today. Read from the device so the
+/// home plan shows it immediately, without waiting for the network.
+final todayDialogueCountProvider = FutureProvider<int>((ref) {
+  return ref.watch(dialogueRepositoryProvider).completedTodayCount();
 });
 
 /// Refreshes the vocabulary list after a study answer is saved locally.

@@ -10,6 +10,7 @@ import '../../data/models/dialogue.dart';
 import '../../data/models/learning_unit.dart';
 import '../../data/models/vocabulary_word.dart';
 import '../../data/repositories/learning_path_repository.dart';
+import '../learning/unit_word_chips.dart';
 import '../../core/services/speech_recognizer.dart';
 import '../../core/utils/pronunciation_match.dart';
 
@@ -60,20 +61,6 @@ final _dialogueScreenProvider =
     FutureProvider.autoDispose.family<_DialogueScreenData, String>((ref, id) {
   ref.watch(userProfileProvider.select((p) => p.valueOrNull?.level));
   return _loadScreenData(ref, id);
-});
-
-final _unitWordsProvider = FutureProvider.autoDispose
-    .family<List<VocabularyWord>, String>((ref, joinedIds) async {
-  if (joinedIds.isEmpty) return const [];
-  final repo = ref.read(vocabularyRepositoryProvider);
-  final words = await Future.wait(joinedIds.split(',').map((id) async {
-    try {
-      return await repo.getWord(id);
-    } catch (_) {
-      return null;
-    }
-  }));
-  return words.whereType<VocabularyWord>().toList();
 });
 
 enum _Phase { intro, conversation, speaking, result }
@@ -167,7 +154,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     final wasCompleted = dialogue.isCompleted;
     await ref.read(dialogueRepositoryProvider).markCompleted(dialogue.id);
     final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
-    ref.invalidate(dailyFeaturedProvider);
+    ref.invalidate(todayDialogueCountProvider);
     ref.invalidate(learningPathProvider(level));
     LearningUnitStep? next;
     try {
@@ -502,6 +489,7 @@ class _MessageView extends StatelessWidget {
     this.secondaryLabel,
     this.onSecondary,
     this.accent,
+    this.extra,
   });
 
   final IconData icon;
@@ -512,6 +500,7 @@ class _MessageView extends StatelessWidget {
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
   final Color? accent;
+  final Widget? extra;
 
   @override
   Widget build(BuildContext context) {
@@ -547,6 +536,10 @@ class _MessageView extends StatelessWidget {
                       color: context.appOnSurfaceVariant,
                       fontSize: 14,
                       height: 1.5)),
+              if (extra != null) ...[
+                const SizedBox(height: 16),
+                extra!,
+              ],
               if (primaryLabel != null) ...[
                 const SizedBox(height: 22),
                 SizedBox(
@@ -585,9 +578,13 @@ class _LockedView extends StatelessWidget {
         icon: Icons.lock_outline_rounded,
         accent: AppTheme.accentDark,
         title: 'Önce kelimeleri öğren',
-        message: '“${step.displayTitle}” diyaloğu, içindeki kelimeleri '
-            'öğrendiğinde açılır. $remaining kelime kaldı '
-            '(${step.learnedWordIds.length}/${step.wordIds.length}).',
+        message: '“${step.displayTitle}” diyaloğu, içinde geçen kelimeleri '
+            'öğrendiğinde açılır. Şu $remaining kelimeyi öğren:',
+        extra: UnitWordChips(
+          wordIds: step.wordIds,
+          learnedIds: step.learnedWordIds,
+          alignment: WrapAlignment.center,
+        ),
         primaryLabel: 'Kelimeleri öğren',
         onPrimary: () =>
             context.go('/learn?unitId=${Uri.encodeComponent(step.id)}'),
@@ -629,7 +626,7 @@ class _IntroView extends ConsumerWidget {
         dialogue.titleTr.isNotEmpty ? dialogue.titleTr : dialogue.titleEn;
     final wordIds = step?.wordIds ?? dialogue.linkedWordIds;
     final words =
-        ref.watch(_unitWordsProvider(wordIds.join(','))).valueOrNull ??
+        ref.watch(wordsByIdsProvider(wordIds.join(','))).valueOrNull ??
             const <VocabularyWord>[];
     final hasSpeaking = _practiceLines(dialogue.lines).isNotEmpty;
     return Column(

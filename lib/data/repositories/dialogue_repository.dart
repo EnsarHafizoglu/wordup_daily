@@ -72,79 +72,12 @@ class DialogueRepository {
       });
   }
 
-  Future<Dialogue?> getDailyDialogue({
-    required String level,
-    DateTime? date,
-  }) async {
-    // Daily dialogue follows curriculum order, not a date-based random index.
-    final client = _client;
+  /// How many dialogues were finished for the first time today on this
+  /// device. Purely local, so it is instant.
+  Future<int> completedTodayCount() async {
     final prefs = await SharedPreferences.getInstance();
-    final selectedDate = date ?? DateTime.now();
-    final dateKey = _dateKey(selectedDate);
-    final selectionKey = 'daily_dialogue_${level}_$dateKey';
-    final localCompleted =
-        prefs.getStringList(_completedKey)?.toSet() ?? <String>{};
-    final selectedId = prefs.getString(selectionKey);
-    if (selectedId != null) {
-      final selected = await getDialogue(selectedId, maxLevel: level);
-      if (selected != null) return selected;
-    }
-    if (client != null) {
-      try {
-        final eligibleLevels =
-            cefrLevels.take(cefrRank(level) + 1).toList(growable: false);
-        final rows = await client
-            .from('dialogues')
-            .select('id')
-            .eq('is_active', true)
-            .inFilter('level', eligibleLevels)
-            .order('level')
-            .order('sequence_no');
-        final ids = (rows as List)
-            .map((row) => (row as Map)['id'].toString())
-            .toList(growable: false);
-        if (ids.isNotEmpty) {
-          final progress = await _loadRemoteProgressForIds(ids);
-          for (final id in ids) {
-            final completed = progress[id]?['is_completed'] == true ||
-                localCompleted.contains(id);
-            if (completed) continue;
-            final selected = await getDialogue(id, maxLevel: level);
-            if (selected != null) {
-              await prefs.setString(selectionKey, id);
-              return selected;
-            }
-          }
-          // Once the full route is complete, start again from its first item.
-          final selected = await getDialogue(ids.first, maxLevel: level);
-          if (selected != null) {
-            await prefs.setString(selectionKey, ids.first);
-            return selected;
-          }
-        }
-      } catch (error) {
-        debugPrint('Günlük diyalog seçimi alınamadı: $error');
-      }
-    }
-
-    final bundled = await _loadBundledCatalog();
-    final eligible =
-        bundled.where((item) => isLevelAtOrBelow(item.level, level)).toList()
-          ..sort((a, b) {
-            final levelOrder = cefrRank(a.level).compareTo(cefrRank(b.level));
-            return levelOrder != 0
-                ? levelOrder
-                : a.sequenceNo.compareTo(b.sequenceNo);
-          });
-    if (eligible.isEmpty) return null;
-    for (final dialogue in eligible) {
-      if (!localCompleted.contains(dialogue.id)) {
-        await prefs.setString(selectionKey, dialogue.id);
-        return dialogue;
-      }
-    }
-    await prefs.setString(selectionKey, eligible.first.id);
-    return eligible.first;
+    return (_completionHistory(prefs)[_dateKey(DateTime.now())] ?? const {})
+        .length;
   }
 
   Future<Dialogue?> getDialogue(

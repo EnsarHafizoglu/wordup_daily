@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/daily_featured.dart';
+import '../../data/models/learning_unit.dart';
 import '../../data/repositories/daily_review_repository.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -15,42 +15,55 @@ class HomeScreen extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider).valueOrNull;
     final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
     final streak = ref.watch(dailyStudyStreakProvider).valueOrNull;
-    final featured = ref.watch(dailyFeaturedProvider).valueOrNull;
+    final userLevelCode = profile?.level ?? 'A1';
+    final pathAsync = ref.watch(learningPathProvider(userLevelCode));
+    final pathStep = pathAsync.valueOrNull?.currentStep;
+    final dialoguesToday =
+        ref.watch(todayDialogueCountProvider).valueOrNull ?? 0;
     final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
     final plan = planAsync.valueOrNull;
     final goal = profile?.dailyGoal ?? 10;
     final goalComplete = studied >= goal;
-    final dialoguePending = featured?.dialogue != null &&
-        !(featured?.dialogueCompletedToday ?? false);
-    final plannedDueCount = plan?.dueWordCount ?? 0;
     final dueCount = plan?.availableDueWordCount ?? 0;
     final planCount = plan?.wordCount ?? 0;
-    final nextStep = !goalComplete
-        ? planAsync.isLoading
-            ? 'Günlük kelime seansın hazırlanıyor.'
-            : planAsync.hasError
-                ? 'Günlük plan yüklenemedi. Öğren bölümünden yeniden deneyebilirsin.'
-                : planCount > 0
-                    ? '$planCount kelime hazır${plannedDueCount > 0 ? ' · $plannedDueCount tekrar' : ''}.'
-                    : 'Bugün için çalışılabilir kelime bulunamadı.'
-        : dialoguePending
-            ? 'Kelimeler tamamlandı. Sırada günün diyaloğu var.'
-            : dueCount > 0
-                ? 'Günlük hedef tamamlandı. $dueCount kelimenin tekrarı geldi.'
-                : 'Günlük planın tamamlandı. İstersen ek çalışma yap.';
-    final actionLabel = !goalComplete
-        ? planAsync.isLoading
-            ? 'Plan hazırlanıyor…'
-            : planAsync.hasError
-                ? 'Planı yeniden yükle'
-                : planCount > 0
-                    ? 'Planı başlat · $planCount kelime'
-                    : 'Öğrenmeye geç'
-        : dialoguePending
-            ? 'Günün diyaloğunu aç'
-            : dueCount > 0
-                ? 'Tekrarları çalış · $dueCount'
-                : 'Ek çalışma yap';
+    final plannedDueCount = plan?.dueWordCount ?? 0;
+
+    // One rule drives the plan: learn the words of the next stop, then play
+    // the dialogue those words appear in. Free practice comes after the path.
+    final String nextStep;
+    final String actionLabel;
+    final VoidCallback onStart;
+    if (pathAsync.isLoading && !pathAsync.hasValue) {
+      nextStep = 'Günlük planın hazırlanıyor.';
+      actionLabel = 'Plan hazırlanıyor…';
+      onStart = () {};
+    } else if (pathStep != null && pathStep.canStudyWords) {
+      final left = pathStep.unlearnedWordIds.length;
+      nextStep = '$left kelime öğren, ardından bu kelimelerin geçtiği '
+          '“${pathStep.displayTitle}” diyaloğu açılır.';
+      actionLabel = 'Kelimeleri öğren · $left';
+      onStart =
+          () => context.go('/learn?unitId=${Uri.encodeComponent(pathStep.id)}');
+    } else if (pathStep != null && pathStep.dialogueUnlocked) {
+      nextStep = 'Kelimeler hazır. Şimdi onları “${pathStep.displayTitle}” '
+          'diyaloğunda kullan.';
+      actionLabel = 'Diyaloğu oyna';
+      onStart = () => context
+          .push('/dialogues/${Uri.encodeComponent(pathStep.dialogueId)}');
+    } else if (!goalComplete && planCount > 0) {
+      nextStep = '$planCount kelime hazır'
+          '${plannedDueCount > 0 ? ' · $plannedDueCount tekrar' : ''}.';
+      actionLabel = 'Planı başlat · $planCount kelime';
+      onStart = () => context.go('/learn?mode=plan');
+    } else if (dueCount > 0) {
+      nextStep = '$dueCount kelimenin tekrarı geldi.';
+      actionLabel = 'Tekrarları çalış · $dueCount';
+      onStart = () => context.go('/learn?mode=review');
+    } else {
+      nextStep = 'Günlük planın tamamlandı. İstersen ek çalışma yap.';
+      actionLabel = 'Ek çalışma yap';
+      onStart = () => context.go('/learn');
+    }
     final hour = DateTime.now().hour;
     final greeting = hour < 12
         ? 'Günaydın'
@@ -58,7 +71,7 @@ class HomeScreen extends ConsumerWidget {
             ? 'İyi günler'
             : 'İyi akşamlar';
     final name = profile?.firstName.trim() ?? '';
-    final userLevel = profile?.level ?? 'A1';
+    final userLevel = userLevelCode;
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
@@ -153,24 +166,10 @@ class HomeScreen extends ConsumerWidget {
                     child: _GoalHero(
                       studied: studied,
                       goal: goal,
-                      hasDialogueTask: featured?.dialogue != null,
-                      dialogueCompleted:
-                          featured?.dialogueCompletedToday ?? false,
+                      dialoguesToday: dialoguesToday,
                       nextStep: nextStep,
                       actionLabel: actionLabel,
-                      onStart: () {
-                        if (!goalComplete) {
-                          context.go(
-                              planCount > 0 ? '/learn?mode=plan' : '/learn');
-                        } else if (dialoguePending) {
-                          context.push(
-                              '/dialogues/${Uri.encodeComponent(featured!.dialogue!.id)}');
-                        } else if (dueCount > 0) {
-                          context.go('/learn?mode=review');
-                        } else {
-                          context.go('/learn');
-                        }
-                      },
+                      onStart: onStart,
                     ),
                   ),
                 ),
@@ -190,9 +189,7 @@ class HomeScreen extends ConsumerWidget {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
                   sliver: SliverToBoxAdapter(
-                    child: _TodayContent(
-                      featured: featured,
-                    ),
+                    child: _TodayContent(step: pathStep),
                   ),
                 ),
                 SliverPadding(
@@ -410,8 +407,7 @@ class _GoalHero extends StatelessWidget {
   const _GoalHero({
     required this.studied,
     required this.goal,
-    required this.hasDialogueTask,
-    required this.dialogueCompleted,
+    required this.dialoguesToday,
     required this.nextStep,
     required this.actionLabel,
     required this.onStart,
@@ -419,8 +415,7 @@ class _GoalHero extends StatelessWidget {
 
   final int studied;
   final int goal;
-  final bool hasDialogueTask;
-  final bool dialogueCompleted;
+  final int dialoguesToday;
   final String nextStep;
   final String actionLabel;
   final VoidCallback onStart;
@@ -472,16 +467,8 @@ class _GoalHero extends StatelessWidget {
           _GoalMetric(
             icon: Icons.forum_outlined,
             label: 'DİYALOG',
-            value: !hasDialogueTask
-                ? 'Hazır değil'
-                : dialogueCompleted
-                    ? 'Tamamlandı'
-                    : '0 / 1',
-            progress: !hasDialogueTask
-                ? null
-                : dialogueCompleted
-                    ? 1
-                    : 0,
+            value: dialoguesToday == 0 ? '0 / 1' : '$dialoguesToday bitti',
+            progress: dialoguesToday > 0 ? 1 : 0,
             color: AppTheme.heroHighlight,
           ),
           const SizedBox(height: 10),
@@ -588,13 +575,14 @@ class _GoalMetric extends StatelessWidget {
 }
 
 class _TodayContent extends StatelessWidget {
-  const _TodayContent({required this.featured});
+  const _TodayContent({required this.step});
 
-  final DailyFeaturedContent? featured;
+  /// The learning-path stop to work on, if any.
+  final LearningUnitStep? step;
 
   @override
   Widget build(BuildContext context) {
-    final content = featured;
+    final step = this.step;
     final cards = <Widget>[
       _ContentCard.notice(
         label: 'KELİMELER',
@@ -605,19 +593,22 @@ class _TodayContent extends StatelessWidget {
       ),
       _ContentCard.notice(
         label: 'DİYALOG',
-        title: content?.dialogue == null
-            ? 'Diyaloglara göz at'
-            : content!.dialogueCompletedToday
-                ? 'Bugünün diyaloğu tamamlandı'
-                : 'Bugünün diyaloğunu aç',
-        subtitle: '',
-        icon: Icons.forum_outlined,
+        title: step == null
+            ? 'Diyalog yolculuğuna göz at'
+            : step.dialogueUnlocked
+                ? 'Sıradaki: ${step.displayTitle}'
+                : '${step.displayTitle} · kilitli',
+        subtitle: step == null || step.dialogueUnlocked
+            ? ''
+            : '${step.unlearnedWordIds.length} kelime öğrenince açılır',
+        icon: step != null && !step.dialogueUnlocked
+            ? Icons.lock_outline_rounded
+            : Icons.forum_outlined,
         onTap: () {
-          final dialogue = content?.dialogue;
-          if (dialogue != null) {
-            context.push('/dialogues/${Uri.encodeComponent(dialogue.id)}');
+          if (step != null && step.dialogueUnlocked) {
+            context.push('/dialogues/${Uri.encodeComponent(step.dialogueId)}');
           } else {
-            context.go('/words?group=new&type=dialogue');
+            context.go('/dialogues');
           }
         },
       ),
