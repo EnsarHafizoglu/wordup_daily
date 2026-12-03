@@ -226,18 +226,6 @@ class DailyWordWidgetService {
     await _refreshWidgets();
   }
 
-  static Future<void> refreshIfDue({
-    required List<VocabularyWord> words,
-    required Map<String, Map<String, dynamic>> progress,
-    required String level,
-    required int dailyGoal,
-  }) async {
-    await _prepare();
-    await _writeCatalog(words, progress);
-    await _selectIfNeeded(words, progress, level, dailyGoal);
-    await _refreshWidgets();
-  }
-
   static Future<void> toggleRecallAnswer() async {
     await _prepare();
     final revealed =

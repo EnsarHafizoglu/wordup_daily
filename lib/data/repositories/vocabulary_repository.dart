@@ -30,13 +30,6 @@ class VocabularyRepository {
 
   Future<void> initialize() => _sharedInitialization ??= _initializeCatalog();
 
-  /// Drops cached Supabase pages so newly added words are included in the next
-  /// learning session and widget catalog refresh.
-  void refreshRemoteCatalog() {
-    _remoteWordRows.clear();
-    _localCatalogSynced = false;
-  }
-
   Future<void> _initializeCatalog() async {
     final database = await _databaseHelper.db;
     final seed = jsonDecode(
@@ -161,11 +154,7 @@ class VocabularyRepository {
         final favoriteIds = <String>{};
         final progressRows = <Map<String, dynamic>>[];
         if (userId != null && (unseenOnly || dueOnly)) {
-          final progressQuery = _client
-              .from('user_word_progress')
-              .select('word_id, status, next_review_at, last_reviewed_at')
-              .eq('user_id', userId);
-          progressRows.addAll(await progressQuery);
+          progressRows.addAll(await _remoteProgressRows(userId));
         }
         final localProgress = (unseenOnly || dueOnly)
             ? await getLocalProgress()
@@ -200,13 +189,7 @@ class VocabularyRepository {
             .map((entry) => entry.key)
             .toSet();
         if (userId != null) {
-          final favorites = await _client
-              .from('favorites')
-              .select('word_id')
-              .eq('user_id', userId);
-          favoriteIds.addAll(
-            favorites.map((row) => row['word_id'] as String),
-          );
+          favoriteIds.addAll(await _remoteFavoriteIds(userId));
         }
         final normalizedSearch = normalizeSearchText(search.trim());
         final remoteWords = rows
@@ -268,6 +251,59 @@ class VocabularyRepository {
       dueOnly: dueOnly,
       allowedWordIds: allowedWordIds,
     );
+  }
+
+  // Aynı ekranda art arda yapılan getWords çağrıları (yeni + tekrar + tümü)
+  // ilerleme ve favori listesini tek istekte paylaşır. Kısa ömürlüdür;
+  // cihazdaki daha yeni ilerleme zaten uzak kaydın üzerine yazılır.
+  static const _remoteCacheTtl = Duration(seconds: 20);
+  static _TimedRequest<List<Map<String, dynamic>>>? _progressRequest;
+  static _TimedRequest<Set<String>>? _favoritesRequest;
+
+  Future<List<Map<String, dynamic>>> _remoteProgressRows(String userId) {
+    final cached = _progressRequest;
+    if (cached != null && cached.isFreshFor(userId, _remoteCacheTtl)) {
+      return cached.future;
+    }
+    final request = _TimedRequest(
+      userId,
+      () async {
+        final rows = await _client!
+            .from('user_word_progress')
+            .select('word_id, status, next_review_at, last_reviewed_at')
+            .eq('user_id', userId);
+        return (rows as List).cast<Map<String, dynamic>>();
+      }(),
+    );
+    _progressRequest = request;
+    request.future.catchError((_) {
+      if (identical(_progressRequest, request)) _progressRequest = null;
+      return const <Map<String, dynamic>>[];
+    });
+    return request.future;
+  }
+
+  Future<Set<String>> _remoteFavoriteIds(String userId) {
+    final cached = _favoritesRequest;
+    if (cached != null && cached.isFreshFor(userId, _remoteCacheTtl)) {
+      return cached.future;
+    }
+    final request = _TimedRequest(
+      userId,
+      () async {
+        final rows = await _client!
+            .from('favorites')
+            .select('word_id')
+            .eq('user_id', userId);
+        return {for (final row in rows) row['word_id'] as String};
+      }(),
+    );
+    _favoritesRequest = request;
+    request.future.catchError((_) {
+      if (identical(_favoritesRequest, request)) _favoritesRequest = null;
+      return const <String>{};
+    });
+    return request.future;
   }
 
   Future<List<VocabularyWord>> _queryLocalWords({
@@ -768,6 +804,26 @@ class VocabularyRepository {
     return {for (final row in rows) row['word_id'] as String: row};
   }
 
+  /// Tek kelimenin cihazdaki ilerlemesi; tüm tabloyu okumadan.
+  Future<Map<String, dynamic>?> getLocalProgressFor(String wordId) async {
+    final database = await _databaseHelper.db;
+    final userId = _client?.auth.currentUser?.id;
+    final rows = userId == null
+        ? await database.query(
+            'local_word_progress',
+            where: 'word_id = ?',
+            whereArgs: [wordId],
+            limit: 1,
+          )
+        : await database.query(
+            'account_word_progress',
+            where: 'user_id = ? AND word_id = ?',
+            whereArgs: [userId, wordId],
+            limit: 1,
+          );
+    return rows.isEmpty ? null : rows.first;
+  }
+
   Future<void> saveLocalProgress({
     required String wordId,
     required String status,
@@ -934,6 +990,7 @@ class VocabularyRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    _favoritesRequest = null;
     final userId = _client?.auth.currentUser?.id;
     if (_client == null || userId == null) return;
     try {
@@ -952,35 +1009,7 @@ class VocabularyRepository {
     } catch (_) {
       // Local-only catalog items are not in the remote words table yet.
     }
-  }
-
-  Future<void> markRemembered(String wordId) async {
-    final previous = (await getLocalProgress())[wordId];
-    final now = DateTime.now().toUtc();
-    await saveLocalProgress(
-      wordId: wordId,
-      status: 'learning',
-      correctCount: ((previous?['correct_count'] as int?) ?? 0) + 1,
-      incorrectCount: (previous?['incorrect_count'] as int?) ?? 0,
-      lastReviewedAt: now,
-      nextReviewAt: now.add(const Duration(days: 1)),
-      intervalDays: 1,
-      easeFactor: (previous?['ease_factor'] as num?)?.toDouble() ?? 2.5,
-      reviewStreak: ((previous?['review_streak'] as int?) ?? 0) + 1,
-    );
-  }
-
-  Future<void> updateCategory(String wordId, String categoryId) async {
-    final database = await _databaseHelper.db;
-    await database.update(
-      'words',
-      {
-        'category_id': categoryId,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      where: 'id = ?',
-      whereArgs: [wordId],
-    );
+    _favoritesRequest = null;
   }
 
   static String normalizeSearchText(String value) =>
@@ -1021,4 +1050,15 @@ class VocabularyRepository {
       usageNote: row['usage_note'] as String?,
     );
   }
+}
+
+class _TimedRequest<T> {
+  _TimedRequest(this.userId, this.future) : createdAt = DateTime.now();
+
+  final String userId;
+  final Future<T> future;
+  final DateTime createdAt;
+
+  bool isFreshFor(String id, Duration ttl) =>
+      userId == id && DateTime.now().difference(createdAt) < ttl;
 }

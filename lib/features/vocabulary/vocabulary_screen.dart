@@ -1199,6 +1199,7 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     String message;
     String emoji;
+    String? hint;
     if (filter.search.isNotEmpty) {
       message = '"${filter.search}" için sonuç bulunamadı.';
       emoji = '🔍';
@@ -1211,6 +1212,15 @@ class _EmptyState extends StatelessWidget {
         _ => 'Kelime',
       };
       message = '$label bulunmuyor.';
+      hint = switch (filter.group) {
+        'daily' =>
+          'Öğren sekmesinden çalışmaya başladığında kelimeler burada görünür.',
+        'review' => 'Harika, şu an tekrar zamanı gelen kelime yok.',
+        'learned' ||
+        'all' =>
+          'Kelimeleri "Bildim" diye işaretledikçe bu liste dolar.',
+        _ => null,
+      };
       emoji = '📭';
     }
 
@@ -1226,6 +1236,18 @@ class _EmptyState extends StatelessWidget {
             style: TextStyle(
                 color: context.appOnSurfaceVariant, fontSize: 15, height: 1.5),
           ),
+          if (hint != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 6, 32, 0),
+              child: Text(
+                hint,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: context.appOnSurfaceMuted,
+                    fontSize: 13,
+                    height: 1.4),
+              ),
+            ),
         ],
       ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.9, 0.9)),
     );

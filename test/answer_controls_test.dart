@@ -39,10 +39,13 @@ void main() {
       ),
     ));
 
-    expect(tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
-        isNull);
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull);
+    final inkWells = tester.widgetList<InkWell>(find.byType(InkWell)).toList();
+    expect(inkWells, hasLength(2));
+    for (final inkWell in inkWells) {
+      expect(inkWell.onTap, isNull);
+    }
+    await tester.tap(find.text('Bildim'), warnIfMissed: false);
+    await tester.tap(find.text('Bilemedim'), warnIfMissed: false);
     expect(submissions, 0);
   });
 }
