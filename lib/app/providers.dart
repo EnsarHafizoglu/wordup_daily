@@ -145,26 +145,15 @@ final todayStudiedWordCountProvider = FutureProvider<int>((ref) async {
   }
 });
 
+/// The streak counts days on which the day's stop was finished: a learning
+/// path dialogue completed for the first time.
 final dailyStudyStreakProvider =
     FutureProvider<DailyStreakSummary>((ref) async {
-  final repository = DailyReviewRepository(DatabaseHelper());
-  final user = ref.watch(currentUserProvider) ??
-      ref.watch(supabaseClientProvider).auth.currentUser;
-  final dailyGoal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ?? 10;
-  var remoteGoalCompletedDates = <String>{};
-  if (user != null) {
-    try {
-      remoteGoalCompletedDates = await ref
-          .watch(wordRepositoryProvider)
-          .fetchGoalCompletedStudyDateKeys(user.id);
-    } catch (_) {
-      // Use the device history when remote activity is unavailable.
-    }
-  }
-  return repository.getStreakSummary(
-    dailyGoal: dailyGoal,
-    additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-  );
+  ref.watch(currentUserProvider);
+  final counts = await ref
+      .watch(dialogueRepositoryProvider)
+      .getCompletedDialogueDateCounts();
+  return DailyReviewRepository.streakFromDays(counts.keys.toSet());
 });
 
 final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
@@ -181,10 +170,8 @@ final dailyVocabularySessionPlanProvider =
   ref.watch(todayStudyWordsRevisionProvider);
   final profile = ref.watch(userProfileProvider).valueOrNull;
   final level = profile?.level ?? 'A1';
-  final goal = profile?.dailyGoal ?? 10;
-  final studied = await ref.watch(todayStudiedWordCountProvider.future);
-  final remaining = goal - studied;
-  final requestedCount = remaining > 0 ? remaining : 10;
+  // Extra practice comes in short sessions; there is no daily word target.
+  const requestedCount = 10;
   final repository = ref.watch(vocabularyRepositoryProvider);
   final results = await Future.wait([
     repository.getWords(

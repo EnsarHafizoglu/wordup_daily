@@ -170,6 +170,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     await ref.read(dialogueRepositoryProvider).markCompleted(dialogue.id);
     final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
     ref.invalidate(todayDialogueCountProvider);
+    ref.invalidate(dailyStudyStreakProvider);
     ref.invalidate(learningPathProvider(level));
     LearningUnitStep? next;
     try {

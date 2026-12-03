@@ -13,7 +13,6 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userProfileProvider).valueOrNull;
-    final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
     final streak = ref.watch(dailyStudyStreakProvider).valueOrNull;
     final userLevelCode = profile?.level ?? 'A1';
     final pathAsync = ref.watch(learningPathProvider(userLevelCode));
@@ -23,11 +22,11 @@ class HomeScreen extends ConsumerWidget {
         ref.watch(todayDialogueCountProvider).valueOrNull ?? 0;
     final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
     final plan = planAsync.valueOrNull;
-    final goal = profile?.dailyGoal ?? 10;
-    final goalComplete = studied >= goal;
+    // Today's task is one stop: learn its words, then play its dialogue.
+    final todayDone = finishedForToday ||
+        (pathAsync.hasValue && pathStep == null) ||
+        dialoguesToday > 0;
     final dueCount = plan?.availableDueWordCount ?? 0;
-    final planCount = plan?.wordCount ?? 0;
-    final plannedDueCount = plan?.dueWordCount ?? 0;
 
     // One rule drives the plan: learn the words of the next stop, then play
     // the dialogue those words appear in. Free practice comes after the path.
@@ -62,11 +61,6 @@ class HomeScreen extends ConsumerWidget {
       onStart = dueCount > 0
           ? () => context.go('/learn?mode=review')
           : () => context.go('/learn');
-    } else if (!goalComplete && planCount > 0) {
-      nextStep = '$planCount kelime hazır'
-          '${plannedDueCount > 0 ? ' · $plannedDueCount tekrar' : ''}.';
-      actionLabel = 'Planı başlat · $planCount kelime';
-      onStart = () => context.go('/learn?mode=plan');
     } else if (dueCount > 0) {
       nextStep = '$dueCount kelimenin tekrarı geldi.';
       actionLabel = 'Tekrarları çalış · $dueCount';
@@ -164,7 +158,12 @@ class HomeScreen extends ConsumerWidget {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text('Bugün $goal kelimeyle başlayalım.',
+                        Text(
+                            todayDone
+                                ? 'Bugünlük bitti, yarın yeni durak açılacak.'
+                                : pathStep == null
+                                    ? 'Bugünün durağı hazırlanıyor.'
+                                    : 'Bugünün durağı: ${pathStep.displayTitle}',
                             style: TextStyle(
                                 color: context.appOnSurfaceVariant,
                                 fontSize: 13)),
@@ -176,9 +175,11 @@ class HomeScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
                   sliver: SliverToBoxAdapter(
                     child: _GoalHero(
-                      studied: studied,
-                      goal: goal,
-                      dialoguesToday: dialoguesToday,
+                      wordsLearned: todayDone || pathStep == null
+                          ? null
+                          : pathStep.learnedWordIds.length,
+                      wordsTotal: pathStep?.wordIds.length ?? 0,
+                      todayDone: todayDone,
                       nextStep: nextStep,
                       actionLabel: actionLabel,
                       onStart: onStart,
@@ -417,17 +418,18 @@ class _WeeklyStreakStrip extends StatelessWidget {
 
 class _GoalHero extends StatelessWidget {
   const _GoalHero({
-    required this.studied,
-    required this.goal,
-    required this.dialoguesToday,
+    required this.wordsLearned,
+    required this.wordsTotal,
+    required this.todayDone,
     required this.nextStep,
     required this.actionLabel,
     required this.onStart,
   });
 
-  final int studied;
-  final int goal;
-  final int dialoguesToday;
+  /// Words of today's stop already learned; null once the stop is done.
+  final int? wordsLearned;
+  final int wordsTotal;
+  final bool todayDone;
   final String nextStep;
   final String actionLabel;
   final VoidCallback onStart;
@@ -435,9 +437,14 @@ class _GoalHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final progress =
-        goal <= 0 ? 0.0 : (studied / goal).clamp(0.0, 1.0).toDouble();
-    final goalComplete = studied >= goal;
+    final learned = wordsLearned;
+    final wordProgress = todayDone
+        ? 1.0
+        : learned == null || wordsTotal == 0
+            ? 0.0
+            : (learned / wordsTotal).clamp(0.0, 1.0).toDouble();
+    final dialogueReady = !todayDone && wordProgress >= 1;
+    final progress = todayDone ? 1.0 : wordProgress * .5;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -453,7 +460,7 @@ class _GoalHero extends StatelessWidget {
               Icon(Icons.flag_outlined,
                   color: Colors.white.withValues(alpha: .88), size: 16),
               const SizedBox(width: 7),
-              Text(goalComplete ? 'HEDEF TAMAMLANDI' : 'GÜNLÜK HEDEF',
+              Text(todayDone ? 'BUGÜNLÜK BİTTİ' : 'BUGÜNÜN DURAĞI',
                   style: TextStyle(
                       color: Colors.white.withValues(alpha: .82),
                       fontSize: 10,
@@ -471,16 +478,24 @@ class _GoalHero extends StatelessWidget {
           _GoalMetric(
             icon: Icons.menu_book_outlined,
             label: 'KELİME',
-            value: '$studied / $goal',
-            progress: progress,
+            value: todayDone
+                ? 'Tamam'
+                : learned == null
+                    ? '-'
+                    : '$learned / $wordsTotal',
+            progress: wordProgress,
             color: AppTheme.heroSuccess,
           ),
           const SizedBox(height: 9),
           _GoalMetric(
             icon: Icons.forum_outlined,
             label: 'DİYALOG',
-            value: dialoguesToday == 0 ? '0 / 1' : '$dialoguesToday bitti',
-            progress: dialoguesToday > 0 ? 1 : 0,
+            value: todayDone
+                ? 'Bitti'
+                : dialogueReady
+                    ? 'Hazır'
+                    : 'Kilitli',
+            progress: todayDone ? 1 : 0,
             color: AppTheme.heroHighlight,
           ),
           const SizedBox(height: 10),

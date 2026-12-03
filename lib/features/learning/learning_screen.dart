@@ -573,15 +573,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         final unseenWords = candidateLists[1];
         unseenWords.shuffle();
 
-        final dailyReview = DailyReviewRepository(DatabaseHelper());
-        final studiedToday = await dailyReview.getTodayStudyWordCount();
-        final dailyGoal =
-            ref.read(userProfileProvider).valueOrNull?.dailyGoal ??
-                (await SharedPreferences.getInstance()).getInt('daily_goal') ??
-                10;
-        final remainingGoal = dailyGoal - studiedToday;
-        final sessionLimit =
-            customLimit ?? (remainingGoal > 0 ? remainingGoal : 10);
+        // Free practice: a short session, no daily word target.
+        final sessionLimit = customLimit ?? 10;
 
         // Seçilen seans planı, başlangıç ekranındaki sayaçla aynı kaynaktan
         // üretilebilir; seviye dışına sessizce taşılmaz.

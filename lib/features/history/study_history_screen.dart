@@ -78,7 +78,6 @@ class _StudyHistoryScreenState extends ConsumerState<StudyHistoryScreen> {
   Widget build(BuildContext context) {
     final datesAsync = ref.watch(studyHistoryDatesProvider);
     final streak = ref.watch(dailyStudyStreakProvider).valueOrNull?.count ?? 0;
-    final goal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ?? 10;
     final today = DateTime.now();
     final monthName = _monthNames[_visibleMonth.month - 1];
     final monthPrefix =
@@ -241,11 +240,6 @@ class _StudyHistoryScreenState extends ConsumerState<StudyHistoryScreen> {
                                       style: TextStyle(
                                           color: context.appOnSurfaceVariant,
                                           fontSize: 11)),
-                                  const Spacer(),
-                                  Text('Hedef: $goal kelime/gün',
-                                      style: TextStyle(
-                                          color: context.appOnSurfaceMuted,
-                                          fontSize: 10)),
                                 ],
                               ),
                             ],
@@ -854,11 +848,6 @@ class _DaySummary extends StatelessWidget {
                     color: context.appOnSurfaceMuted,
                     fontSize: 11,
                     fontWeight: FontWeight.w700)),
-          Text('${(items.length / goal).clamp(0.0, 1.0) * 100 ~/ 1}% hedef',
-              style: TextStyle(
-                  color: context.appOnSurfaceVariant,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700)),
         ],
       ),
     );

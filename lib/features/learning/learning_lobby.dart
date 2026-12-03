@@ -11,14 +11,8 @@ final _categorySessionPlanProvider = FutureProvider.autoDispose
   final level = args.level;
   final contentType = args.type;
   final repo = ref.watch(vocabularyRepositoryProvider);
-  final prefs = await SharedPreferences.getInstance();
-  final goal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ??
-      prefs.getInt('daily_goal') ??
-      10;
-  final wordsStudiedToday =
-      await ref.watch(todayStudiedWordCountProvider.future);
-  final remaining = goal - wordsStudiedToday;
-  final requestedCount = remaining > 0 ? remaining : 10;
+  // Extra practice comes in short sessions; there is no daily word target.
+  const requestedCount = 10;
   final candidates = await Future.wait([
     repo.getWords(
       level: level,
@@ -64,10 +58,8 @@ class _CategoryLearningLobby extends ConsumerWidget {
       (level: level, type: contentType),
     ));
     final plan = planAsync.valueOrNull;
-    final profile = ref.watch(userProfileProvider).valueOrNull;
-    final goal = (profile?.dailyGoal ?? 10).clamp(1, 30);
     final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
-    final progress = (studied / goal).clamp(0.0, 1.0).toDouble();
+    final progress = studied > 0 ? 1.0 : 0.0;
     final accent = contentType == LearningContentType.vocabulary
         ? AppTheme.teal
         : AppTheme.accent;
@@ -187,7 +179,6 @@ class _CategoryLearningLobby extends ConsumerWidget {
                         _GoalMapBadge(
                           progress: progress,
                           studied: studied,
-                          goal: goal,
                           accent: accent,
                         ),
                       ],
@@ -332,13 +323,11 @@ class _GoalMapBadge extends StatelessWidget {
   const _GoalMapBadge({
     required this.progress,
     required this.studied,
-    required this.goal,
     required this.accent,
   });
 
   final double progress;
   final int studied;
-  final int goal;
   final Color accent;
 
   @override
@@ -383,7 +372,7 @@ class _GoalMapBadge extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '$studied/$goal',
+                    '$studied',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
@@ -609,47 +598,12 @@ class _TodayPathSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pathAsync = ref.watch(learningPathProvider(level));
-    final profile = ref.watch(userProfileProvider).valueOrNull;
-    final dailyGoal = (profile?.dailyGoal ?? 10).clamp(1, 30);
-    final studied = ref.watch(todayStudiedWordCountProvider).valueOrNull ?? 0;
-    final goalProgress = (studied / dailyGoal).clamp(0.0, 1.0).toDouble();
-
     Widget label(String text) => Text(text,
         style: TextStyle(
             color: context.appOnSurfaceMuted,
             fontSize: 11,
             letterSpacing: 1.1,
             fontWeight: FontWeight.w800));
-
-    final goalRow = Row(children: [
-      Icon(Icons.local_fire_department_rounded,
-          size: 18,
-          color: studied >= dailyGoal
-              ? AppTheme.accent
-              : context.appOnSurfaceMuted),
-      const SizedBox(width: 6),
-      Text(
-        studied >= dailyGoal
-            ? 'Günlük hedef tamam · $studied kelime'
-            : 'Bugün $studied / $dailyGoal kelime',
-        style: TextStyle(
-            color: context.appOnSurfaceVariant,
-            fontSize: 12,
-            fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: goalProgress,
-            minHeight: 5,
-            backgroundColor: context.appOutline,
-            valueColor: const AlwaysStoppedAnimation(AppTheme.accent),
-          ),
-        ),
-      ),
-    ]);
 
     final body = pathAsync.when<Widget>(
       loading: () => const Padding(
@@ -722,9 +676,7 @@ class _TodayPathSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         label('BUGÜNKÜ ÇALIŞMAN'),
-        const SizedBox(height: 8),
-        goalRow,
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         body,
       ],
     );
