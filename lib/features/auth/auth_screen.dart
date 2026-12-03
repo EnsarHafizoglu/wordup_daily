@@ -1,4 +1,6 @@
 // lib/features/auth/auth_screen.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,12 +10,20 @@ import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../core/services/daily_word_widget_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/username.dart';
+import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../../data/models/user_profile.dart';
 import '../../database/database_helper.dart';
 
+/// Giriş ekranı.
+///
+/// Varsayılan mod kayıtsız başlangıçtır: kullanıcı yalnızca bir kullanıcı adı
+/// seçer, arka planda Supabase anonim oturumu açılır. E-posta/şifre ile giriş
+/// sadece daha önce hesap oluşturmuş (veya hesabını korumuş) kullanıcılar
+/// içindir.
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key, this.startWithLogin = true});
+  const AuthScreen({super.key, this.startWithLogin = false});
 
   final bool startWithLogin;
 
@@ -21,69 +31,142 @@ class AuthScreen extends ConsumerStatefulWidget {
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
 }
 
+enum _UsernameStatus { idle, checking, available, taken, unknown }
+
 class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
-  final _nameController = TextEditingController();
 
-  bool _isLogin = true;
+  bool _isLogin = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
   String? _errorMessage;
   String? _successMessage;
-  int _registrationStep = 0;
-  String _learningPurpose = 'Günlük konuşma';
-  int _dailyGoal = 10;
-  bool _darkThemeSelected = false;
-
-  static const _purposes = [
-    (
-      'Günlük konuşma',
-      'Günlük sohbetlerde daha rahat olmak',
-      Icons.forum_rounded
-    ),
-    (
-      'İş ve kariyer',
-      'İş hayatında İngilizcemi geliştirmek',
-      Icons.work_outline_rounded
-    ),
-    (
-      'Sınav hazırlığı',
-      'Sınavlarda daha başarılı olmak',
-      Icons.workspace_premium_rounded
-    ),
-    (
-      'Seyahat',
-      'Seyahat ederken özgüvenle konuşmak',
-      Icons.flight_takeoff_rounded
-    ),
-    (
-      'Kendimi geliştirmek',
-      'Her gün yeni bir şey öğrenmek',
-      Icons.auto_awesome_rounded
-    ),
-  ];
+  _UsernameStatus _usernameStatus = _UsernameStatus.idle;
+  Timer? _availabilityDebounce;
+  int _availabilityRequest = 0;
 
   @override
   void initState() {
     super.initState();
     _isLogin = widget.startWithLogin;
-    _darkThemeSelected = ref.read(appThemeModeProvider) == ThemeMode.dark;
+    _usernameController.addListener(_onUsernameChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant AuthScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.startWithLogin != widget.startWithLogin) {
+      _isLogin = widget.startWithLogin;
+      _errorMessage = null;
+      _successMessage = null;
+    }
   }
 
   @override
   void dispose() {
+    _availabilityDebounce?.cancel();
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
-    _confirmPasswordController.dispose();
-    _nameController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  // ── Kullanıcı adı ──────────────────────────────────────────────────────────
+
+  void _onUsernameChanged() {
+    _availabilityDebounce?.cancel();
+    final value = _usernameController.text;
+    if (_errorMessage != null) setState(() => _errorMessage = null);
+    if (!Username.isValid(value)) {
+      if (_usernameStatus != _UsernameStatus.idle) {
+        setState(() => _usernameStatus = _UsernameStatus.idle);
+      } else {
+        setState(() {});
+      }
+      return;
+    }
+    setState(() => _usernameStatus = _UsernameStatus.checking);
+    final request = ++_availabilityRequest;
+    _availabilityDebounce = Timer(const Duration(milliseconds: 450), () async {
+      final available =
+          await ref.read(authRepositoryProvider).isUsernameAvailable(value);
+      if (!mounted || request != _availabilityRequest) return;
+      setState(() {
+        _usernameStatus = switch (available) {
+          true => _UsernameStatus.available,
+          false => _UsernameStatus.taken,
+          null => _UsernameStatus.unknown,
+        };
+      });
+    });
+  }
+
+  Future<void> _startWithUsername() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_usernameStatus == _UsernameStatus.taken) {
+      setState(() =>
+          _errorMessage = 'Bu kullanıcı adı alınmış. Başka bir tane dene.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final authRepo = ref.read(authRepositoryProvider);
+      final typed = _usernameController.text.trim();
+      final profile = await authRepo.startWithUsername(
+        typed,
+        // Kullanıcı "Ensar" yazdıysa kullanıcı adı "ensar", görünen ad
+        // "Ensar" olur.
+        displayName: typed,
+      );
+      await _prepareNewAccount(profile);
+      if (mounted) context.go('/learning-plan');
+    } on UsernameException catch (e) {
+      setState(() {
+        _errorMessage = e.message;
+        _usernameStatus = _UsernameStatus.taken;
+      });
+    } catch (e) {
+      setState(() => _errorMessage = _parseError(e.toString()));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// Yeni (anonim) hesap için yerel durumu sıfırlar ve kurulum akışını açar.
+  Future<void> _prepareNewAccount(UserProfile profile) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString('active_data_account_id') != profile.id) {
+      try {
+        await DailyWordWidgetService.resetAccountState();
+      } catch (_) {
+        // Widget depolaması isteğe bağlı; başlangıcı engellememeli.
+      }
+      await prefs.setString('active_data_account_id', profile.id);
+    }
+    await prefs.setInt('daily_goal', profile.dailyGoal);
+    await prefs.setString('user_level', profile.level);
+    await prefs.setBool('welcome_completed', true);
+    await prefs.setBool('learning_plan_done', false);
+    await prefs.setBool('onboarding_done', false);
+    await prefs.setBool('widget_setup_done', false);
+    ref.read(welcomeCompletedProvider.notifier).state = true;
+    ref.read(learningPlanCompletedProvider.notifier).state = false;
+    ref.read(onboardingCompletedProvider.notifier).state = false;
+    ref.read(widgetSetupCompletedProvider.notifier).state = false;
+    ref.invalidate(userProfileProvider);
+  }
+
+  // ── E-posta ile giriş (mevcut hesaplar) ────────────────────────────────────
+
+  Future<void> _signInWithEmail() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -94,61 +177,42 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
     try {
       final authRepo = ref.read(authRepositoryProvider);
-
-      if (_isLogin) {
-        final response = await authRepo.signInWithEmail(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-        );
-        final user = response.user;
-        if (user != null) await _restoreSignedInAccount(user.id);
-      } else {
-        final response = await authRepo.signUpWithEmail(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-          displayName: _nameController.text.trim().isEmpty
-              ? null
-              : _nameController.text.trim(),
-        );
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('learning_purpose', _learningPurpose);
-        await prefs.setInt('daily_goal', _dailyGoal);
-        await prefs.setString(
-            'theme_mode', _darkThemeSelected ? 'dark' : 'light');
-        await prefs.setBool('learning_plan_done', false);
-        await prefs.setBool('onboarding_done', false);
-        await prefs.setBool('widget_setup_done', false);
-        await prefs.setBool('welcome_completed', true);
-        ref.read(welcomeCompletedProvider.notifier).state = true;
-        ref.read(learningPlanCompletedProvider.notifier).state = false;
-        ref.read(onboardingCompletedProvider.notifier).state = false;
-        ref.read(widgetSetupCompletedProvider.notifier).state = false;
-
-        if (response.session == null) {
-          setState(() {
-            _isLogin = true;
-            _registrationStep = 3;
-            _successMessage =
-                'Hesabın oluşturuldu. Devam etmek için e-posta adresine gönderilen doğrulama bağlantısını aç, ardından giriş yap.';
-          });
-          return;
-        }
-        final user = response.user;
-        if (user != null) await _restoreSignedInAccount(user.id);
-      }
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('welcome_completed', true);
-      ref.read(welcomeCompletedProvider.notifier).state = true;
+      final response = await authRepo.signInWithEmail(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      final user = response.user;
+      if (user != null) await _restoreSignedInAccount(user.id);
 
       if (mounted) {
         final setupComplete = ref.read(learningPlanCompletedProvider);
         context.go(setupComplete ? '/home' : '/learning-plan');
       }
     } catch (e) {
-      setState(() {
-        _errorMessage = _parseError(e.toString());
-      });
+      setState(() => _errorMessage = _parseError(e.toString()));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _sendPasswordReset() async {
+    final email = _emailController.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _errorMessage =
+          'Şifre sıfırlama bağlantısı için önce e-posta adresini yaz.');
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _successMessage = null;
+    });
+    try {
+      await ref.read(authRepositoryProvider).sendPasswordResetEmail(email);
+      setState(() => _successMessage =
+          'Şifre sıfırlama bağlantısını $email adresine gönderdik.');
+    } catch (e) {
+      setState(() => _errorMessage = _parseError(e.toString()));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -228,60 +292,37 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   String _parseError(String error) {
     final message = error.toLowerCase();
-    if (message.contains('invalid login credentials')) {
+    if (message.contains('anonymous sign-ins are disabled') ||
+        message.contains('anonymous_provider_disabled')) {
+      return 'Kayıtsız giriş şu an kapalı. Lütfen biraz sonra tekrar dene.';
+    } else if (message.contains('invalid login credentials')) {
       return 'E-posta veya şifre hatalı.';
     } else if (message.contains('email not confirmed')) {
       return 'E-posta adresini doğruladıktan sonra giriş yapabilirsin.';
-    } else if (message.contains('already registered') ||
-        message.contains('user already exists')) {
-      return 'Bu e-posta adresi zaten kayıtlı.';
-    } else if (message.contains('password should be at least') ||
-        message.contains('weak_password')) {
-      return 'Şifre en az 6 karakter olmalı.';
-    } else if (message.contains('invalid email')) {
-      return 'Geçerli bir e-posta adresi gir.';
-    } else if (message.contains('database error saving new user')) {
-      return 'Hesap oluşturulamadı. Biraz sonra tekrar dene.';
+    } else if (message.contains('rate limit') ||
+        message.contains('over_request_rate_limit')) {
+      return 'Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar dene.';
     } else if (message.contains('network') ||
         message.contains('socketexception') ||
         message.contains('failed host lookup')) {
-      return 'İnternet bağlantısı yok. Lütfen kontrol edin.';
+      return 'İnternet bağlantısı yok. Lütfen kontrol et.';
     }
-    return 'İşlem tamamlanamadı. Bilgilerini kontrol edip tekrar dene.';
+    return 'İşlem tamamlanamadı. Biraz sonra tekrar dene.';
   }
+
+  void _switchMode(bool login) {
+    setState(() {
+      _isLogin = login;
+      _errorMessage = null;
+      _successMessage = null;
+      _formKey.currentState?.reset();
+    });
+  }
+
+  // ── Arayüz ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    if (!_isLogin) return _buildRegistrationPage();
-
-    return Scaffold(
-      body: Container(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Logo & Başlık
-                _buildHeader(),
-                const SizedBox(height: 48),
-
-                // Form Kartı
-                _buildFormCard(),
-                const SizedBox(height: 24),
-
-                // Toggle Login/Register
-                _buildToggleButton(),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRegistrationPage() {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -292,6 +333,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= 820;
+                final form = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildFormCard(),
+                    const SizedBox(height: 12),
+                    _buildModeSwitch(),
+                  ],
+                );
                 return SingleChildScrollView(
                   padding: EdgeInsets.symmetric(
                     horizontal: wide ? 30 : 20,
@@ -330,24 +379,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           children: [
                             const Expanded(child: _SignupStoryPanel()),
                             const SizedBox(width: 44),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _buildFormCard(),
-                                  const SizedBox(height: 14),
-                                  _buildToggleButton(),
-                                ],
-                              ),
-                            ),
+                            Expanded(child: form),
                           ],
                         )
                       else ...[
-                        const _SignupStoryPanel(compact: true),
-                        const SizedBox(height: 18),
-                        _buildFormCard(),
-                        const SizedBox(height: 12),
-                        _buildToggleButton(),
+                        if (!_isLogin) ...[
+                          const _SignupStoryPanel(compact: true),
+                          const SizedBox(height: 18),
+                        ],
+                        form,
                       ],
                     ],
                   ),
@@ -360,71 +400,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     );
   }
 
-  Widget _buildHeader() {
-    return Column(
-      children: [
-        // Logo
-        Container(
-          width: 80,
-          height: 80,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                Theme.of(context).colorScheme.primary,
-                context.appPrimaryDark,
-              ],
-            ),
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Theme.of(context)
-                    .colorScheme
-                    .primary
-                    .withValues(alpha: 0.4),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Icon(
-            Icons.auto_stories_rounded,
-            color: context.appSurface,
-            size: 42,
-          ),
-        ).animate().fadeIn(duration: 600.ms).slideY(begin: -0.3, end: 0),
-        const SizedBox(height: 20),
-
-        Text(
-          'WordUp Daily',
-          style: Theme.of(context)
-              .textTheme
-              .displayLarge
-              ?.copyWith(color: Theme.of(context).colorScheme.primary),
-          textAlign: TextAlign.center,
-        ).animate().fadeIn(delay: 200.ms, duration: 600.ms),
-
-        const SizedBox(height: 8),
-
-        Text(
-          'İngilizce kelimelerini her gün büyüt',
-          style: Theme.of(context).textTheme.bodyMedium,
-          textAlign: TextAlign.center,
-        ).animate().fadeIn(delay: 400.ms, duration: 600.ms),
-      ],
-    );
-  }
-
   Widget _buildFormCard() {
-    if (!_isLogin && _registrationStep < 3) {
-      return _buildPlanStep();
-    }
-
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        border: Border.all(color: scheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.06),
@@ -438,240 +421,44 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!_isLogin) ...[
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => setState(() => _registrationStep = 2),
-                    icon: Icon(Icons.arrow_back_rounded),
-                    tooltip: 'Görünüm adımına dön',
-                  ),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: 1,
-                        minHeight: 7,
-                        backgroundColor:
-                            Theme.of(context).colorScheme.outlineVariant,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                            Theme.of(context).colorScheme.primary),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text('4/4',
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w700)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'Planın: $_learningPurpose · günde $_dailyGoal kelime',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-            ],
             Text(
-              _isLogin ? 'Hoş Geldin 👋' : 'Hesap Oluştur ✨',
+              _isLogin ? 'Tekrar hoş geldin 👋' : 'Sana nasıl seslenelim? ✨',
               style: Theme.of(context).textTheme.headlineLarge,
             ),
             const SizedBox(height: 6),
             Text(
               _isLogin
-                  ? 'Devam etmek için giriş yap'
-                  : 'Ücretsiz hesabınla başla',
+                  ? 'Hesabını koruduğun e-posta ve şifreyle giriş yap.'
+                  : 'Kayıt yok, e-posta yok. Bir kullanıcı adı seç ve hemen başla.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
-            const SizedBox(height: 28),
-
-            // İsim Alanı (sadece kayıt modunda)
-            if (!_isLogin) ...[
-              TextFormField(
-                controller: _nameController,
-                style:
-                    TextStyle(color: Theme.of(context).colorScheme.onSurface),
-                decoration: InputDecoration(
-                  labelText: 'Adın (isteğe bağlı)',
-                  prefixIcon: Icon(Icons.person_outline_rounded,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // E-posta
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-              decoration: InputDecoration(
-                labelText: 'E-posta',
-                prefixIcon: Icon(Icons.email_outlined,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              textInputAction: TextInputAction.next,
-              validator: (v) {
-                if (v == null || v.isEmpty) return 'E-posta gerekli';
-                if (!v.contains('@')) return 'Geçerli bir e-posta girin';
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Şifre
-            TextFormField(
-              controller: _passwordController,
-              obscureText: _obscurePassword,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-              decoration: InputDecoration(
-                labelText: 'Şifre',
-                prefixIcon: Icon(Icons.lock_outline_rounded,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
-                suffixIcon: IconButton(
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              textInputAction:
-                  _isLogin ? TextInputAction.done : TextInputAction.next,
-              onFieldSubmitted: (_) {
-                if (_isLogin) {
-                  _submit();
-                } else {
-                  FocusScope.of(context).nextFocus();
-                }
-              },
-              validator: (v) {
-                if (v == null || v.isEmpty) return 'Şifre gerekli';
-                if (!_isLogin && v.length < 6) {
-                  return 'Şifre en az 6 karakter olmalı';
-                }
-                return null;
-              },
-            ),
-
-            if (!_isLogin) ...[
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _confirmPasswordController,
-                obscureText: _obscureConfirmPassword,
-                style:
-                    TextStyle(color: Theme.of(context).colorScheme.onSurface),
-                decoration: InputDecoration(
-                  labelText: 'Şifreyi tekrar gir',
-                  prefixIcon: Icon(Icons.lock_reset_rounded,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  suffixIcon: IconButton(
-                    onPressed: () => setState(() =>
-                        _obscureConfirmPassword = !_obscureConfirmPassword),
-                    icon: Icon(
-                      _obscureConfirmPassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _submit(),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Şifreni tekrar gir';
-                  }
-                  if (value != _passwordController.text) {
-                    return 'Şifreler eşleşmiyor';
-                  }
-                  return null;
-                },
-              ),
-            ],
-
-            // Hata mesajı
+            const SizedBox(height: 24),
+            if (_isLogin) ..._buildLoginFields() else ..._buildUsernameField(),
             if (_errorMessage != null) ...[
               const SizedBox(height: 16),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: AppTheme.error.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border:
-                      Border.all(color: AppTheme.error.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.error_outline_rounded,
-                        color: AppTheme.error, size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _errorMessage!,
-                        style: TextStyle(color: AppTheme.error, fontSize: 13),
-                      ),
-                    ),
-                  ],
-                ),
+              _MessageBanner(
+                message: _errorMessage!,
+                color: AppTheme.error,
+                icon: Icons.error_outline_rounded,
               ),
             ],
-
             if (_successMessage != null) ...[
               const SizedBox(height: 16),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: AppTheme.teal.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border:
-                      Border.all(color: AppTheme.teal.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_circle_outline_rounded,
-                        color: AppTheme.teal, size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _successMessage!,
-                        style:
-                            const TextStyle(color: AppTheme.teal, fontSize: 13),
-                      ),
-                    ),
-                  ],
-                ),
+              _MessageBanner(
+                message: _successMessage!,
+                color: AppTheme.teal,
+                icon: Icons.check_circle_outline_rounded,
               ),
             ],
-
-            const SizedBox(height: 28),
-
-            // Submit Butonu
+            const SizedBox(height: 24),
             SizedBox(
               height: 54,
               child: ElevatedButton(
-                onPressed: _isLoading ? null : _submit,
+                onPressed: _isLoading
+                    ? null
+                    : (_isLogin ? _signInWithEmail : _startWithUsername),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  backgroundColor: scheme.primary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -686,222 +473,220 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         ),
                       )
                     : Text(
-                        _isLogin ? 'Giriş Yap' : 'Hesap Oluştur',
-                        style: TextStyle(
+                        _isLogin ? 'Giriş Yap' : 'Başla',
+                        style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w700),
                       ),
               ),
             ),
+            if (!_isLogin) ...[
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.shield_outlined,
+                      size: 16, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'İlerlemen hesabına kaydedilir. İstediğin zaman '
+                      'Profilim sayfasından e-posta ekleyip hesabını '
+                      'koruyabilir, başka cihazda da devam edebilirsin.',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
     )
         .animate()
-        .fadeIn(delay: 300.ms, duration: 700.ms)
-        .slideY(begin: 0.2, end: 0);
+        .fadeIn(delay: 150.ms, duration: 500.ms)
+        .slideY(begin: 0.12, end: 0);
   }
 
-  Widget _buildPlanStep() {
-    final isPurposeStep = _registrationStep == 0;
-    final isGoalStep = _registrationStep == 1;
-    final selectedGoal = _dailyGoal;
+  List<Widget> _buildUsernameField() {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: scheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+    final normalized = Username.normalize(_usernameController.text);
+    final typedDiffers =
+        normalized.isNotEmpty && normalized != _usernameController.text.trim();
+
+    Widget? suffix;
+    String? helper;
+    Color? helperColor;
+    switch (_usernameStatus) {
+      case _UsernameStatus.checking:
+        suffix = const Padding(
+          padding: EdgeInsets.all(14),
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
           ),
-        ],
+        );
+        break;
+      case _UsernameStatus.available:
+        suffix = const Icon(Icons.check_circle_rounded, color: AppTheme.teal);
+        helper = '@$normalized kullanılabilir';
+        helperColor = AppTheme.teal;
+        break;
+      case _UsernameStatus.taken:
+        suffix = const Icon(Icons.cancel_rounded, color: AppTheme.error);
+        helper = '@$normalized alınmış';
+        helperColor = AppTheme.error;
+        break;
+      case _UsernameStatus.idle:
+      case _UsernameStatus.unknown:
+        if (typedDiffers && Username.isValid(normalized)) {
+          helper = 'Kullanıcı adın: @$normalized';
+        }
+        break;
+    }
+
+    return [
+      TextFormField(
+        controller: _usernameController,
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        textCapitalization: TextCapitalization.none,
+        maxLength: Username.maxLength + 4,
+        style: TextStyle(color: scheme.onSurface),
+        decoration: InputDecoration(
+          labelText: 'Kullanıcı adı',
+          hintText: 'ör. ensar',
+          counterText: '',
+          prefixIcon: Icon(Icons.alternate_email_rounded,
+              color: scheme.onSurfaceVariant),
+          suffixIcon: suffix,
+          helperText: helper,
+          helperStyle: helperColor == null
+              ? null
+              : TextStyle(color: helperColor, fontWeight: FontWeight.w600),
+        ),
+        textInputAction: TextInputAction.done,
+        onFieldSubmitted: (_) => _startWithUsername(),
+        validator: (value) => Username.validate(value ?? ''),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(children: [
-            if (_registrationStep > 0)
-              IconButton(
-                onPressed: () => setState(() => _registrationStep--),
-                icon: Icon(Icons.arrow_back_rounded),
-              )
-            else
-              const SizedBox(width: 48),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: (_registrationStep + 1) / 4,
-                  minHeight: 7,
-                  backgroundColor: scheme.outlineVariant,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                      Theme.of(context).colorScheme.primary),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text('${_registrationStep + 1}/4',
-                style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w700)),
-          ]),
-          const SizedBox(height: 18),
-          Text(
-            isPurposeStep
-                ? 'İngilizceyi ne için öğreniyorsun?'
-                : isGoalStep
-                    ? 'Sana uygun bir tempo seç'
-                    : 'Nasıl görünmesini istersin?',
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800, height: 1.15),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            isPurposeStep
-                ? 'Hedefini seç, sana göre bir öğrenme planı hazırlayalım.'
-                : isGoalStep
-                    ? 'Her gün ayırabileceğin kısa bir süre yeterli.'
-                    : 'Bu görünüm tercihini daha sonra profilinden değiştirebilirsin.',
-            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
-          ),
-          const SizedBox(height: 18),
-          if (isPurposeStep)
-            ..._purposes.map((option) => Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: _RegistrationChoice(
-                    icon: option.$3,
-                    title: option.$1,
-                    subtitle: option.$2,
-                    selected: _learningPurpose == option.$1,
-                    onTap: () => setState(() => _learningPurpose = option.$1),
-                  ),
-                ))
-          else if (isGoalStep) ...[
-            _RegistrationChoice(
-              icon: Icons.bolt_rounded,
-              title: 'Hafif',
-              subtitle: 'Günde 5 kelime · yaklaşık 5 dakika',
-              selected: selectedGoal == 5,
-              onTap: () => setState(() => _dailyGoal = 5),
-            ),
-            const SizedBox(height: 9),
-            _RegistrationChoice(
-              icon: Icons.local_fire_department_rounded,
-              title: 'Dengeli',
-              subtitle: 'Günde 10 kelime · yaklaşık 10 dakika',
-              selected: selectedGoal == 10,
-              onTap: () => setState(() => _dailyGoal = 10),
-            ),
-            const SizedBox(height: 9),
-            _RegistrationChoice(
-              icon: Icons.rocket_launch_rounded,
-              title: 'Hızlı',
-              subtitle: 'Günde 15 kelime · yaklaşık 15 dakika',
-              selected: selectedGoal == 15,
-              onTap: () => setState(() => _dailyGoal = 15),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                'Planın: ${_learningPurpose.toLowerCase()} için günde $_dailyGoal kelime.',
-                style: TextStyle(
-                    color: scheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w700,
-                    height: 1.4),
-              ),
-            ),
-          ] else ...[
-            _RegistrationChoice(
-              icon: Icons.light_mode_rounded,
-              title: 'Açık tema',
-              subtitle: 'Aydınlık, sıcak ve ferah görünüm',
-              selected: !_darkThemeSelected,
-              onTap: () => _selectTheme(false),
-            ),
-            const SizedBox(height: 10),
-            _RegistrationChoice(
-              icon: Icons.dark_mode_rounded,
-              title: 'Koyu tema',
-              subtitle: 'Düşük ışıkta rahat çalışma görünümü',
-              selected: _darkThemeSelected,
-              onTap: () => _selectTheme(true),
-            ),
-          ],
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 52,
-            child: ElevatedButton(
-              onPressed: () => setState(() => _registrationStep++),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15)),
-              ),
-              child: Text(
-                isPurposeStep
-                    ? 'Hedefimi seçtim · Devam et'
-                    : isGoalStep
-                        ? 'Planımı seçtim · Devam et'
-                        : 'Temamı seçtim · Hesap bilgilerine geç',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    ];
   }
 
-  Future<void> _selectTheme(bool dark) async {
-    setState(() => _darkThemeSelected = dark);
-    ref.read(appThemeModeProvider.notifier).state =
-        dark ? ThemeMode.dark : ThemeMode.light;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('theme_mode', dark ? 'dark' : 'light');
-    await DailyWordWidgetService.updateThemeMode(dark ? 'dark' : 'light');
+  List<Widget> _buildLoginFields() {
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      TextFormField(
+        controller: _emailController,
+        keyboardType: TextInputType.emailAddress,
+        autocorrect: false,
+        style: TextStyle(color: scheme.onSurface),
+        decoration: InputDecoration(
+          labelText: 'E-posta',
+          prefixIcon:
+              Icon(Icons.email_outlined, color: scheme.onSurfaceVariant),
+        ),
+        textInputAction: TextInputAction.next,
+        validator: (v) {
+          if (v == null || v.trim().isEmpty) return 'E-posta gerekli';
+          if (!v.contains('@')) return 'Geçerli bir e-posta gir';
+          return null;
+        },
+      ),
+      const SizedBox(height: 16),
+      TextFormField(
+        controller: _passwordController,
+        obscureText: _obscurePassword,
+        style: TextStyle(color: scheme.onSurface),
+        decoration: InputDecoration(
+          labelText: 'Şifre',
+          prefixIcon:
+              Icon(Icons.lock_outline_rounded, color: scheme.onSurfaceVariant),
+          suffixIcon: IconButton(
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            icon: Icon(
+              _obscurePassword
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        textInputAction: TextInputAction.done,
+        onFieldSubmitted: (_) => _signInWithEmail(),
+        validator: (v) => (v == null || v.isEmpty) ? 'Şifre gerekli' : null,
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(
+          onPressed: _isLoading ? null : _sendPasswordReset,
+          child: const Text('Şifremi unuttum'),
+        ),
+      ),
+    ];
   }
 
-  Widget _buildToggleButton() {
+  Widget _buildModeSwitch() {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          _isLogin ? 'Hesabın yok mu?' : 'Zaten hesabın var mı?',
-          style:
-              TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        Flexible(
+          child: Text(
+            _isLogin ? 'Yeni misin?' : 'Hesabını daha önce korudun mu?',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
         ),
         TextButton(
-          onPressed: () {
-            setState(() {
-              _isLogin = !_isLogin;
-              _registrationStep = 0;
-              _confirmPasswordController.clear();
-              _errorMessage = null;
-              _successMessage = null;
-              _formKey.currentState?.reset();
-            });
-          },
+          onPressed: _isLoading ? null : () => _switchMode(!_isLogin),
           child: Text(
-            _isLogin ? 'Kayıt Ol' : 'Giriş Yap',
+            _isLogin ? 'Kullanıcı adıyla başla' : 'E-postayla giriş yap',
             style: TextStyle(
-              color: Theme.of(context).colorScheme.primary,
+              color: scheme.primary,
               fontWeight: FontWeight.w700,
             ),
           ),
         ),
       ],
-    ).animate().fadeIn(delay: 600.ms, duration: 500.ms);
+    ).animate().fadeIn(delay: 400.ms, duration: 400.ms);
+  }
+}
+
+class _MessageBanner extends StatelessWidget {
+  const _MessageBanner({
+    required this.message,
+    required this.color,
+    required this.icon,
+  });
+
+  final String message;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(message, style: TextStyle(color: color, fontSize: 13)),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1124,73 +909,5 @@ class _SignupWordCard extends StatelessWidget {
     return card
         .animate(onPlay: (controller) => controller.repeat(reverse: true))
         .moveY(begin: 0, end: compact ? -3 : -7, duration: 1800.ms);
-  }
-}
-
-class _RegistrationChoice extends StatelessWidget {
-  const _RegistrationChoice({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = selected ? scheme.primary : scheme.onSurfaceVariant;
-    return Material(
-      color: selected ? scheme.primary.withValues(alpha: .12) : scheme.surface,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: color, size: 21),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: TextStyle(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(subtitle,
-                        style: TextStyle(
-                            color: scheme.onSurfaceVariant, fontSize: 11.5)),
-                  ],
-                ),
-              ),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: color,
-                size: 20,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

@@ -10,6 +10,8 @@ import '../../core/services/daily_word_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/display_name.dart';
+import '../../core/utils/username.dart';
+import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../../database/database_helper.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -74,7 +76,11 @@ class ProfileScreen extends ConsumerWidget {
                           const SizedBox(height: 16),
                           _ProfileHeader(
                             name: name,
-                            email: user?.email ?? '',
+                            email: [
+                              if (profile.username != null)
+                                '@${profile.username}',
+                              if (user?.email?.isNotEmpty == true) user!.email!,
+                            ].join(' · '),
                             level: profile.level,
                             streak: streak,
                             todayCount: todayCount,
@@ -92,6 +98,41 @@ class ProfileScreen extends ConsumerWidget {
                             onSave: (goal) =>
                                 _saveProfile(context, ref, dailyGoal: goal),
                           ),
+                          const SizedBox(height: 14),
+                          const _ProfileSectionLabel('HESAP'),
+                          const SizedBox(height: 8),
+                          _SettingsCard(children: [
+                            _SettingsTile(
+                              icon: Icons.alternate_email_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                              title: 'Kullanıcı adı',
+                              subtitle: profile.username == null
+                                  ? 'Henüz seçmedin, dokun ve seç'
+                                  : '@${profile.username}',
+                              onTap: () => _editUsername(
+                                  context, ref, profile.username ?? ''),
+                            ),
+                            const _TileDivider(),
+                            if (user?.isAnonymous ?? false)
+                              _SettingsTile(
+                                icon: Icons.shield_outlined,
+                                color: AppTheme.teal,
+                                title: 'Hesabını koru',
+                                subtitle: user?.newEmail?.isNotEmpty == true
+                                    ? '${user!.newEmail} doğrulanmayı bekliyor'
+                                    : 'E-posta ekle, başka cihazda da devam et',
+                                onTap: () => _protectAccount(context, ref),
+                              )
+                            else
+                              _SettingsTile(
+                                icon: Icons.lock_outline_rounded,
+                                color: AppTheme.teal,
+                                title: 'Şifre belirle',
+                                subtitle:
+                                    'E-postanla başka cihazdan giriş yapabilmen için',
+                                onTap: () => _setPassword(context, ref),
+                              ),
+                          ]),
                           const SizedBox(height: 14),
                           const _ProfileSectionLabel('TERCİHLER'),
                           const SizedBox(height: 8),
@@ -253,6 +294,151 @@ class ProfileScreen extends ConsumerWidget {
     await _saveProfile(context, ref, displayName: name);
   }
 
+  Future<void> _editUsername(
+      BuildContext context, WidgetRef ref, String current) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _FieldDialog(
+        title: 'Kullanıcı adı',
+        label: 'Kullanıcı adı',
+        initialValue: current,
+        prefixIcon: Icons.alternate_email_rounded,
+        description: 'Harf, rakam, "_" ve "." kullanabilirsin (3-20 karakter).',
+        validator: Username.validate,
+        onSubmit: (value) async {
+          try {
+            await ref.read(authRepositoryProvider).claimUsername(value);
+            return null;
+          } on UsernameException catch (e) {
+            return e.message;
+          } catch (_) {
+            return 'Kaydedilemedi. İnternetini kontrol edip tekrar dene.';
+          }
+        },
+      ),
+    );
+    if (saved != true) return;
+    ref.invalidate(userProfileProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kullanıcı adın kaydedildi.')),
+      );
+    }
+  }
+
+  /// Anonim hesabı e-postaya bağlar. Doğrulamadan sonra kullanıcı kimliği
+  /// değişmez; tüm ilerleme aynı hesapta kalır.
+  Future<void> _protectAccount(BuildContext context, WidgetRef ref) async {
+    final authRepo = ref.read(authRepositoryProvider);
+    final pendingEmail = ref.read(currentUserProvider)?.newEmail;
+    if (pendingEmail != null && pendingEmail.isNotEmpty) {
+      final user = await authRepo.refreshUser();
+      if (!context.mounted) return;
+      if (user != null && !user.isAnonymous) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:
+                Text('E-postan doğrulandı. Şimdi bir şifre belirleyebilirsin.'),
+          ),
+        );
+        await _setPassword(context, ref);
+        return;
+      }
+    }
+    if (!context.mounted) return;
+    final sentTo = await showDialog<String>(
+      context: context,
+      builder: (_) => _FieldDialog(
+        title: 'Hesabını koru',
+        label: 'E-posta',
+        initialValue: pendingEmail ?? '',
+        prefixIcon: Icons.email_outlined,
+        keyboardType: TextInputType.emailAddress,
+        submitLabel: 'Doğrulama gönder',
+        description: 'Şu an hesabın sadece bu cihazda. E-posta eklersen '
+            'telefonunu değiştirsen de ilerlemen kaybolmaz. Adresine bir '
+            'doğrulama bağlantısı göndereceğiz.',
+        validator: (value) {
+          final email = value.trim();
+          if (email.isEmpty) return 'E-posta gerekli';
+          if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+            return 'Geçerli bir e-posta gir';
+          }
+          return null;
+        },
+        onSubmit: (value) async {
+          try {
+            await authRepo.linkEmail(value);
+            return null;
+          } on AuthException catch (e) {
+            final message = e.message.toLowerCase();
+            if (message.contains('already') || e.code == 'email_exists') {
+              return 'Bu e-postayla zaten bir hesap var. O hesaba giriş '
+                  'yapmak için çıkış yapıp "E-postayla giriş yap"ı kullan.';
+            }
+            if (message.contains('rate limit')) {
+              return 'Çok fazla deneme yapıldı. Biraz sonra tekrar dene.';
+            }
+            return 'E-posta eklenemedi. Adresi kontrol edip tekrar dene.';
+          } catch (_) {
+            return 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.';
+          }
+        },
+        resultOnSuccess: (value) => value.trim(),
+      ),
+    );
+    if (sentTo == null || !context.mounted) return;
+    await authRepo.refreshUser();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text(
+            '$sentTo adresine doğrulama bağlantısı gönderdik. Bağlantıyı açtıktan '
+            'sonra buraya dönüp "Hesabını koru"ya tekrar dokun.'),
+      ),
+    );
+  }
+
+  Future<void> _setPassword(BuildContext context, WidgetRef ref) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _FieldDialog(
+        title: 'Şifre belirle',
+        label: 'Yeni şifre',
+        prefixIcon: Icons.lock_outline_rounded,
+        obscure: true,
+        confirmLabel: 'Şifreyi tekrar gir',
+        description:
+            'Başka bir cihazda e-postan ve bu şifreyle giriş yapabilirsin.',
+        validator: (value) =>
+            value.length < 6 ? 'Şifre en az 6 karakter olmalı' : null,
+        onSubmit: (value) async {
+          try {
+            await ref.read(authRepositoryProvider).setPassword(value);
+            return null;
+          } on AuthException catch (e) {
+            final message = e.message.toLowerCase();
+            if (message.contains('same')) {
+              return 'Yeni şifre eskisinden farklı olmalı.';
+            }
+            if (message.contains('weak') || message.contains('at least')) {
+              return 'Daha güçlü bir şifre seç.';
+            }
+            return 'Şifre kaydedilemedi. Biraz sonra tekrar dene.';
+          } catch (_) {
+            return 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.';
+          }
+        },
+      ),
+    );
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Şifren kaydedildi.')),
+      );
+    }
+  }
+
   Future<void> _editWidgetBehavior(
     BuildContext context,
     WidgetRef ref,
@@ -390,12 +576,17 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final isAnonymous = ref.read(currentUserProvider)?.isAnonymous ?? false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: context.appSurface,
-        title: Text('Çıkış yap'),
-        content: Text('Hesabından çıkış yapmak istiyor musun?'),
+        title: Text(isAnonymous ? 'İlerlemen kaybolabilir' : 'Çıkış yap'),
+        content: Text(isAnonymous
+            ? 'Hesabına henüz e-posta eklemedin. Çıkış yaparsan bu hesaba ve '
+                'ilerlemene bir daha ulaşamazsın. Önce Profilim > Hesabını '
+                'koru ile e-posta eklemeni öneririz.'
+            : 'Hesabından çıkış yapmak istiyor musun?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -408,7 +599,7 @@ class ProfileScreen extends ConsumerWidget {
     );
     if (confirmed != true) return;
     await ref.read(authRepositoryProvider).signOut();
-    if (context.mounted) context.go('/auth');
+    if (context.mounted) context.go('/start');
   }
 }
 
@@ -1158,5 +1349,184 @@ class _MessageState extends StatelessWidget {
             ],
           ]),
         ),
+      );
+}
+
+/// Tek alanlı (isteğe bağlı onay alanlı) form diyaloğu. [onSubmit] hata
+/// mesajı döndürürse diyalog açık kalır ve mesaj alanın altında gösterilir.
+class _FieldDialog<T> extends StatefulWidget {
+  const _FieldDialog({
+    required this.title,
+    required this.label,
+    required this.validator,
+    required this.onSubmit,
+    this.initialValue = '',
+    this.description,
+    this.prefixIcon,
+    this.keyboardType,
+    this.obscure = false,
+    this.confirmLabel,
+    this.submitLabel = 'Kaydet',
+    this.resultOnSuccess,
+  });
+
+  final String title;
+  final String label;
+  final String? Function(String value) validator;
+  final Future<String?> Function(String value) onSubmit;
+  final String initialValue;
+  final String? description;
+  final IconData? prefixIcon;
+  final TextInputType? keyboardType;
+  final bool obscure;
+  final String? confirmLabel;
+  final String submitLabel;
+  final T Function(String value)? resultOnSuccess;
+
+  @override
+  State<_FieldDialog<T>> createState() => _FieldDialogState<T>();
+}
+
+class _FieldDialogState<T> extends State<_FieldDialog<T>> {
+  late final TextEditingController _controller;
+  final _confirmController = TextEditingController();
+  String? _error;
+  String? _confirmError;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final value = _controller.text;
+    final error = widget.validator(value);
+    final confirmError = widget.confirmLabel != null &&
+            error == null &&
+            _confirmController.text != value
+        ? 'Değerler eşleşmiyor'
+        : null;
+    if (error != null || confirmError != null) {
+      setState(() {
+        _error = error;
+        _confirmError = confirmError;
+      });
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+      _confirmError = null;
+    });
+    final failure = await widget.onSubmit(value);
+    if (!mounted) return;
+    if (failure != null) {
+      setState(() {
+        _saving = false;
+        _error = failure;
+      });
+      return;
+    }
+    Navigator.of(context).pop(
+      widget.resultOnSuccess != null ? widget.resultOnSuccess!(value) : true,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: context.appSurface,
+        title: Text(widget.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.description != null) ...[
+              Text(
+                widget.description!,
+                style: TextStyle(
+                  color: context.appOnSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: !widget.obscure,
+              obscureText: widget.obscure,
+              keyboardType: widget.keyboardType,
+              enabled: !_saving,
+              textInputAction: widget.confirmLabel != null
+                  ? TextInputAction.next
+                  : TextInputAction.done,
+              style: TextStyle(color: context.appOnSurface),
+              onSubmitted: (_) => widget.confirmLabel != null
+                  ? FocusScope.of(context).nextFocus()
+                  : _submit(),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              decoration: InputDecoration(
+                labelText: widget.label,
+                errorText: _error,
+                errorMaxLines: 3,
+                prefixIcon:
+                    widget.prefixIcon == null ? null : Icon(widget.prefixIcon),
+              ),
+            ),
+            if (widget.confirmLabel != null) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _confirmController,
+                obscureText: widget.obscure,
+                enabled: !_saving,
+                textInputAction: TextInputAction.done,
+                style: TextStyle(color: context.appOnSurface),
+                onSubmitted: (_) => _submit(),
+                onChanged: (_) {
+                  if (_confirmError != null) {
+                    setState(() => _confirmError = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: widget.confirmLabel,
+                  errorText: _confirmError,
+                  prefixIcon: widget.prefixIcon == null
+                      ? null
+                      : Icon(Icons.lock_reset_rounded),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _submit,
+            child: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(widget.submitLabel),
+          ),
+        ],
       );
 }

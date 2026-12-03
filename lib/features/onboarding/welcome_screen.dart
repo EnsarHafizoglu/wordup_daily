@@ -62,7 +62,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     await prefs.setBool('welcome_completed', true);
     ref.read(welcomeCompletedProvider.notifier).state = true;
     if (!mounted) return;
-    context.go(register ? '/register?preview=true' : '/login');
+    context.go(register ? '/start' : '/login');
   }
 
   void _next() {
