@@ -10,6 +10,10 @@ import '../../data/models/dialogue.dart';
 import '../../data/models/learning_unit.dart';
 import '../../data/models/vocabulary_word.dart';
 import '../../data/repositories/learning_path_repository.dart';
+import '../../core/services/speech_recognizer.dart';
+import '../../core/utils/pronunciation_match.dart';
+
+part 'speaking_practice.dart';
 
 /// Everything the dialogue screen needs: the dialogue itself, or why it is
 /// still locked, plus its place on the learning path.
@@ -72,7 +76,7 @@ final _unitWordsProvider = FutureProvider.autoDispose
   return words.whereType<VocabularyWord>().toList();
 });
 
-enum _Phase { intro, conversation, quiz, result }
+enum _Phase { intro, conversation, speaking, result }
 
 class DialogueDetailScreen extends ConsumerStatefulWidget {
   const DialogueDetailScreen({super.key, required this.dialogueId});
@@ -91,8 +95,9 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
   _Phase _phase = _Phase.intro;
   int _shownLines = 0;
   final _translated = <int>{};
-  int _quizIndex = 0;
-  final _answers = <int, int>{};
+
+  /// Score of each spoken sentence; null when it was skipped.
+  List<double?> _speechScores = const [];
   bool? _favorite;
   bool _saving = false;
   bool _justCompleted = false;
@@ -149,25 +154,8 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
 
   void _afterConversation(Dialogue dialogue) {
     _tts.stop();
-    if (dialogue.quiz.isNotEmpty) {
-      setState(() {
-        _phase = _Phase.quiz;
-        _quizIndex = 0;
-        _answers.clear();
-      });
-      return;
-    }
-    _complete(dialogue);
-  }
-
-  void _answer(int option) {
-    if (_answers.containsKey(_quizIndex)) return;
-    setState(() => _answers[_quizIndex] = option);
-  }
-
-  void _nextQuestion(Dialogue dialogue) {
-    if (_quizIndex < dialogue.quiz.length - 1) {
-      setState(() => _quizIndex++);
+    if (_practiceLines(dialogue.lines).isNotEmpty) {
+      setState(() => _phase = _Phase.speaking);
       return;
     }
     _complete(dialogue);
@@ -204,8 +192,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
       _phase = _Phase.intro;
       _shownLines = 0;
       _translated.clear();
-      _answers.clear();
-      _quizIndex = 0;
+      _speechScores = const [];
     });
     ref.invalidate(_dialogueScreenProvider(widget.dialogueId));
   }
@@ -267,7 +254,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                 preferredSize: const Size.fromHeight(34),
                 child: _StageIndicator(
                   phase: _phase,
-                  hasQuiz: dialogue.quiz.isNotEmpty,
+                  hasSpeaking: _practiceLines(dialogue.lines).isNotEmpty,
                 ),
               ),
       ),
@@ -320,20 +307,19 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                         onSpeak: _speak,
                         onNext: () => _nextLine(dialogue),
                       ),
-                    _Phase.quiz => _QuizView(
-                        dialogue: dialogue,
-                        index: _quizIndex,
-                        selected: _answers[_quizIndex],
+                    _Phase.speaking => _SpeakingPractice(
+                        lines: _practiceLines(dialogue.lines),
                         busy: _saving,
-                        onSelect: _answer,
-                        onNext: () => _nextQuestion(dialogue),
+                        onSpeak: _speak,
+                        onStopSpeaking: _tts.stop,
+                        onFinished: (scores) {
+                          _speechScores = scores;
+                          _complete(dialogue);
+                        },
                       ),
                     _Phase.result => _ResultView(
                         dialogue: dialogue,
-                        correct: _answers.entries
-                            .where((e) =>
-                                e.value == dialogue.quiz[e.key].correctIndex)
-                            .length,
+                        speechScores: _speechScores,
                         firstTime: _justCompleted,
                         inPath: screen.step != null,
                         next: _nextAfterCompletion,
@@ -352,7 +338,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
   String get _phaseTitle => switch (_phase) {
         _Phase.intro => 'Diyalog',
         _Phase.conversation => 'Konuşma',
-        _Phase.quiz => 'Mini test',
+        _Phase.speaking => 'Sesli tekrar',
         _Phase.result => 'Tamamlandı',
       };
 }
@@ -361,16 +347,16 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
 
 /// Three-step indicator so the learner always knows where they are.
 class _StageIndicator extends StatelessWidget {
-  const _StageIndicator({required this.phase, required this.hasQuiz});
+  const _StageIndicator({required this.phase, required this.hasSpeaking});
 
   final _Phase phase;
-  final bool hasQuiz;
+  final bool hasSpeaking;
 
   @override
   Widget build(BuildContext context) {
     final stages = [
       (_Phase.conversation, 'Konuşma'),
-      if (hasQuiz) (_Phase.quiz, 'Mini test'),
+      if (hasSpeaking) (_Phase.speaking, 'Sesli tekrar'),
       (_Phase.result, 'Sonuç'),
     ];
     final current = stages.indexWhere((s) => s.$1 == phase);
@@ -378,50 +364,57 @@ class _StageIndicator extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           for (var i = 0; i < stages.length; i++) ...[
             if (i > 0)
-              Expanded(
-                child: Container(
-                  height: 2,
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  color: i <= current ? primary : context.appOutline,
-                ),
-              ),
-            Row(mainAxisSize: MainAxisSize.min, children: [
               Container(
                 width: 18,
-                height: 18,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i < current
-                      ? AppTheme.teal
-                      : i == current
-                          ? primary
-                          : context.appOutline,
-                ),
-                child: i < current
-                    ? const Icon(Icons.check_rounded,
-                        size: 12, color: Colors.white)
-                    : Text('${i + 1}',
-                        style: TextStyle(
-                            color: i == current
-                                ? Colors.white
-                                : context.appOnSurfaceMuted,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800)),
+                height: 2,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                color: i <= current ? primary : context.appOutline,
               ),
-              const SizedBox(width: 6),
-              Text(stages[i].$2,
-                  style: TextStyle(
-                      color: i == current
-                          ? context.appOnSurface
-                          : context.appOnSurfaceMuted,
-                      fontSize: 12,
-                      fontWeight:
-                          i == current ? FontWeight.w800 : FontWeight.w600)),
-            ]),
+            Flexible(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 18,
+                  height: 18,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i < current
+                        ? AppTheme.teal
+                        : i == current
+                            ? primary
+                            : context.appOutline,
+                  ),
+                  child: i < current
+                      ? const Icon(Icons.check_rounded,
+                          size: 12, color: Colors.white)
+                      : Text('${i + 1}',
+                          style: TextStyle(
+                              color: i == current
+                                  ? Colors.white
+                                  : context.appOnSurfaceMuted,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800)),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(stages[i].$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: i == current
+                              ? context.appOnSurface
+                              : context.appOnSurfaceMuted,
+                          fontSize: 12,
+                          fontWeight: i == current
+                              ? FontWeight.w800
+                              : FontWeight.w600)),
+                ),
+              ]),
+            ),
           ],
         ],
       ),
@@ -638,7 +631,7 @@ class _IntroView extends ConsumerWidget {
     final words =
         ref.watch(_unitWordsProvider(wordIds.join(','))).valueOrNull ??
             const <VocabularyWord>[];
-    final quizCount = dialogue.quiz.length;
+    final hasSpeaking = _practiceLines(dialogue.lines).isNotEmpty;
     return Column(
       children: [
         Expanded(
@@ -722,14 +715,15 @@ class _IntroView extends ConsumerWidget {
                 body: 'Replikler tek tek gelir. Bir repliğe dokununca '
                     'Türkçesini görürsün.',
               ),
-              if (quizCount > 0)
-                _HowToStep(
+              if (hasSpeaking)
+                const _HowToStep(
                   number: 2,
-                  title: 'Mini testi çöz',
-                  body: '$quizCount kısa soru ile anladığını kontrol et.',
+                  title: 'Sesli tekrar et',
+                  body: 'Önemli cümleleri dinle ve sesli söyle. Telefon '
+                      'telaffuzunu kelime kelime kontrol eder.',
                 ),
               _HowToStep(
-                number: quizCount > 0 ? 3 : 2,
+                number: hasSpeaking ? 3 : 2,
                 title: 'Sıradaki durağı aç',
                 body: step == null
                     ? 'Diyaloğu bitirdiğinde ilerlemen kaydedilir.'
@@ -921,6 +915,21 @@ String _speakerLabel(String speaker) => switch (speaker.trim().toLowerCase()) {
       _ => speaker,
     };
 
+/// The sentences worth saying out loud: the learner's own lines, at most 3.
+List<DialogueLine> _practiceLines(List<DialogueLine> lines) {
+  final own = [
+    for (final line in lines)
+      if (_isLearnerSpeaker(line.speaker, lines) &&
+          line.textEn.trim().isNotEmpty)
+        line,
+  ];
+  return (own.isNotEmpty
+          ? own
+          : lines.where((line) => line.textEn.trim().isNotEmpty))
+      .take(3)
+      .toList();
+}
+
 class _ConversationView extends StatelessWidget {
   const _ConversationView({
     required this.dialogue,
@@ -1025,13 +1034,13 @@ class _ConversationView extends StatelessWidget {
           ),
           label: !isLast
               ? 'Devam'
-              : dialogue.quiz.isNotEmpty
-                  ? 'Mini teste geç'
+              : _practiceLines(lines).isNotEmpty
+                  ? 'Sesli tekrara geç'
                   : 'Diyaloğu bitir',
           icon: !isLast
               ? Icons.arrow_forward_rounded
-              : dialogue.quiz.isNotEmpty
-                  ? Icons.quiz_rounded
+              : _practiceLines(lines).isNotEmpty
+                  ? Icons.mic_rounded
                   : Icons.check_rounded,
           onPressed: onNext,
         ),
@@ -1233,220 +1242,12 @@ class _Avatar extends StatelessWidget {
   }
 }
 
-// ── Quiz ────────────────────────────────────────────────────────────────────
-
-class _QuizView extends StatelessWidget {
-  const _QuizView({
-    required this.dialogue,
-    required this.index,
-    required this.selected,
-    required this.busy,
-    required this.onSelect,
-    required this.onNext,
-  });
-
-  final Dialogue dialogue;
-  final int index;
-  final int? selected;
-  final bool busy;
-  final ValueChanged<int> onSelect;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    final question = dialogue.quiz[index];
-    final answered = selected != null;
-    final correct = selected == question.correctIndex;
-    final isLast = index >= dialogue.quiz.length - 1;
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-            children: [
-              Text('SORU ${index + 1} / ${dialogue.quiz.length}',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontSize: 12,
-                      letterSpacing: 1,
-                      fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
-              Text(question.prompt,
-                  style: TextStyle(
-                      color: context.appOnSurface,
-                      fontSize: 21,
-                      height: 1.3,
-                      fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text(
-                answered
-                    ? 'Cevabın kaydedildi.'
-                    : 'Doğru olduğunu düşündüğün seçeneğe dokun.',
-                style:
-                    TextStyle(color: context.appOnSurfaceVariant, fontSize: 13),
-              ),
-              const SizedBox(height: 14),
-              for (var i = 0; i < question.options.length; i++)
-                _OptionTile(
-                  label: question.options[i],
-                  letter: String.fromCharCode(65 + i),
-                  state: !answered
-                      ? _OptionState.idle
-                      : i == question.correctIndex
-                          ? _OptionState.correct
-                          : i == selected
-                              ? _OptionState.wrong
-                              : _OptionState.dimmed,
-                  onTap: answered ? null : () => onSelect(i),
-                ),
-              if (answered) ...[
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: (correct ? AppTheme.teal : AppTheme.coral)
-                        .withValues(alpha: .1),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                          correct
-                              ? Icons.check_circle_rounded
-                              : Icons.info_rounded,
-                          color: correct ? AppTheme.teal : AppTheme.coral,
-                          size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(correct ? 'Doğru!' : 'Doğru cevap işaretlendi',
-                                style: TextStyle(
-                                    color: correct
-                                        ? AppTheme.tealDark
-                                        : AppTheme.coralDark,
-                                    fontWeight: FontWeight.w800)),
-                            if (question.explanation.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Text(question.explanation,
-                                  style: TextStyle(
-                                      color: context.appOnSurfaceVariant,
-                                      fontSize: 13,
-                                      height: 1.4)),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        _BottomAction(
-          busy: busy,
-          label: !answered
-              ? 'Bir seçenek seç'
-              : isLast
-                  ? 'Sonucu gör'
-                  : 'Sonraki soru',
-          icon: answered ? Icons.arrow_forward_rounded : null,
-          onPressed: answered ? onNext : null,
-        ),
-      ],
-    );
-  }
-}
-
-enum _OptionState { idle, correct, wrong, dimmed }
-
-class _OptionTile extends StatelessWidget {
-  const _OptionTile({
-    required this.label,
-    required this.letter,
-    required this.state,
-    required this.onTap,
-  });
-
-  final String label;
-  final String letter;
-  final _OptionState state;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    final color = switch (state) {
-      _OptionState.correct => AppTheme.teal,
-      _OptionState.wrong => AppTheme.coral,
-      _ => primary,
-    };
-    final highlighted =
-        state == _OptionState.correct || state == _OptionState.wrong;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Opacity(
-        opacity: state == _OptionState.dimmed ? .55 : 1,
-        child: Material(
-          color: highlighted ? color.withValues(alpha: .1) : context.appSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: highlighted ? color : context.appOutline,
-              width: highlighted ? 1.6 : 1,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              child: Row(children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: highlighted ? color : color.withValues(alpha: .1),
-                  ),
-                  child: highlighted
-                      ? Icon(
-                          state == _OptionState.correct
-                              ? Icons.check_rounded
-                              : Icons.close_rounded,
-                          size: 18,
-                          color: Colors.white)
-                      : Text(letter,
-                          style: TextStyle(
-                              color: color, fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(label,
-                      style: TextStyle(
-                          color: context.appOnSurface,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ── Result ──────────────────────────────────────────────────────────────────
 
 class _ResultView extends StatelessWidget {
   const _ResultView({
     required this.dialogue,
-    required this.correct,
+    required this.speechScores,
     required this.firstTime,
     required this.inPath,
     required this.next,
@@ -1454,7 +1255,7 @@ class _ResultView extends StatelessWidget {
   });
 
   final Dialogue dialogue;
-  final int correct;
+  final List<double?> speechScores;
   final bool firstTime;
   final bool inPath;
   final LearningUnitStep? next;
@@ -1462,7 +1263,9 @@ class _ResultView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = dialogue.quiz.length;
+    final total = speechScores.length;
+    final tried = speechScores.whereType<double>().length;
+    final good = speechScores.whereType<double>().where((v) => v >= .7).length;
     final next = this.next;
     final String nextLabel;
     final VoidCallback onNext;
@@ -1534,18 +1337,18 @@ class _ResultView extends StatelessWidget {
                     border: Border.all(color: context.appOutline),
                   ),
                   child: Row(children: [
-                    Icon(Icons.quiz_rounded,
+                    Icon(Icons.mic_rounded,
                         color: Theme.of(context).colorScheme.primary),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text('Mini test',
+                      child: Text('Sesli tekrar',
                           style: TextStyle(
                               color: context.appOnSurface,
                               fontWeight: FontWeight.w700)),
                     ),
-                    Text('$correct / $total doğru',
+                    Text(tried == 0 ? 'Atlandı' : '$good / $total cümle doğru',
                         style: TextStyle(
-                            color: correct == total
+                            color: tried > 0 && good == total
                                 ? AppTheme.teal
                                 : AppTheme.accentDark,
                             fontSize: 16,

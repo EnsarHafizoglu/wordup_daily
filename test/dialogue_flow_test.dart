@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordup_daily/app/providers.dart';
+import 'package:wordup_daily/core/services/speech_recognizer.dart';
 import 'package:wordup_daily/core/theme/app_theme.dart';
 import 'package:wordup_daily/data/models/dialogue.dart';
 import 'package:wordup_daily/data/models/learning_unit.dart';
@@ -86,14 +87,6 @@ class _FakeDialogueRepo implements DialogueRepository {
               textEn: 'A small coffee, please.',
               textTr: 'Küçük bir kahve, lütfen.'),
         ],
-        quiz: const [
-          DialogueQuizQuestion(
-            prompt: 'What does the customer order?',
-            options: ['Tea', 'A small coffee', 'Water'],
-            correctIndex: 1,
-            explanation: '“A small coffee, please.” diyor.',
-          ),
-        ],
       );
 
   @override
@@ -101,6 +94,31 @@ class _FakeDialogueRepo implements DialogueRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeRecognizer implements SpeechRecognizer {
+  _FakeRecognizer({this.available = true});
+
+  final bool available;
+  static const says = 'a small coffee please';
+
+  @override
+  Future<bool> initialize() async => available;
+
+  @override
+  Future<void> listen({
+    required void Function(String text) onPartial,
+    required void Function(String? text) onDone,
+  }) async {
+    onPartial('a small');
+    onDone(says);
+  }
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> cancel() async {}
 }
 
 Widget _app(List<Override> overrides, String location) {
@@ -158,8 +176,11 @@ void main() {
     expect(find.textContaining('unitId=unit-2'), findsOneWidget);
   });
 
-  testWidgets('dialogue: intro, conversation, quiz, result and next step',
+  testWidgets('dialogue: intro, conversation, speaking, result and next step',
       (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
     final dialogues = _FakeDialogueRepo();
     final path = _FakePathRepo([
       _step(1, unlocked: true, wordsUnlocked: true, learned: 2),
@@ -168,6 +189,7 @@ void main() {
     await tester.pumpWidget(_app([
       learningPathRepositoryProvider.overrideWithValue(path),
       dialogueRepositoryProvider.overrideWithValue(dialogues),
+      speechRecognizerProvider.overrideWithValue(_FakeRecognizer()),
       learningPathProvider
           .overrideWith((ref, level) => path.getPath(levelCap: level)),
     ], '/dialogues/1'));
@@ -190,14 +212,12 @@ void main() {
     expect(find.text('Hi! What can I get you?'), findsOneWidget,
         reason: 'earlier lines stay visible');
 
-    await tester.tap(find.text('Mini teste geç'));
+    await tester.tap(find.text('Sesli tekrara geç'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tea'));
+    expect(find.text('CÜMLE 1 / 1'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.mic_rounded));
     await tester.pumpAndSettle();
-    // The answer is locked once picked.
-    await tester.tap(find.text('A small coffee'));
-    await tester.pumpAndSettle();
-    expect(find.text('Doğru cevap işaretlendi'), findsOneWidget);
+    expect(find.text('Mükemmel! Her kelime anlaşıldı.'), findsOneWidget);
 
     // Step 2 becomes the next stop after completion.
     path.steps = [
@@ -205,10 +225,10 @@ void main() {
           completed: true, unlocked: true, wordsUnlocked: true, learned: 2),
       _step(2, wordsUnlocked: true),
     ];
-    await tester.tap(find.text('Sonucu gör'));
+    await tester.tap(find.text('Diyaloğu bitir'));
     await tester.pumpAndSettle();
     expect(dialogues.completed, ['1']);
-    expect(find.text('0 / 1 doğru'), findsOneWidget);
+    expect(find.text('1 / 1 cümle doğru'), findsOneWidget);
     expect(find.text('Sıradaki kelimeleri öğren'), findsOneWidget);
   });
 
@@ -221,5 +241,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Önce kelimeleri öğren'), findsOneWidget);
     expect(find.text('Kelimeleri öğren'), findsOneWidget);
+  });
+
+  testWidgets('speaking step never blocks without a microphone',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final dialogues = _FakeDialogueRepo();
+    final path = _FakePathRepo([
+      _step(1, unlocked: true, wordsUnlocked: true, learned: 2),
+    ]);
+    await tester.pumpWidget(_app([
+      learningPathRepositoryProvider.overrideWithValue(path),
+      dialogueRepositoryProvider.overrideWithValue(dialogues),
+      speechRecognizerProvider
+          .overrideWithValue(_FakeRecognizer(available: false)),
+      learningPathProvider
+          .overrideWith((ref, level) => path.getPath(levelCap: level)),
+    ], '/dialogues/1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diyaloğu başlat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Devam'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sesli tekrara geç'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Mikrofon kullanılamıyor'), findsOneWidget);
+    await tester.tap(find.text('Adımı atla'));
+    await tester.pumpAndSettle();
+    expect(dialogues.completed, ['1']);
+    expect(find.text('Atlandı'), findsOneWidget);
   });
 }

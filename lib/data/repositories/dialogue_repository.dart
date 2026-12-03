@@ -180,18 +180,13 @@ class DialogueRepository {
                 .from('dialogue_lines')
                 .select('*')
                 .eq('dialogue_id', row['id']),
-            client
-                .from('dialogue_quiz_questions')
-                .select('*')
-                .eq('dialogue_id', row['id']),
             _loadRemoteProgressForDialogue(row['id'].toString()),
           ]);
           final base = _fromRemote({
             ...Map<String, dynamic>.from(row),
             'dialogue_lines': results[0],
-            'dialogue_quiz_questions': results[1],
           });
-          final progress = results[2] as Map<String, dynamic>?;
+          final progress = results[1] as Map<String, dynamic>?;
           final prefs = await SharedPreferences.getInstance();
           return base.copyWith(
             isFavorite: progress?['is_favorite'] as bool? ??
@@ -383,32 +378,19 @@ class DialogueRepository {
         }
         final dialogueIds = remoteRows.map((row) => row['id']).toList();
         final linesByDialogue = <String, List<Map<String, dynamic>>>{};
-        final quizzesByDialogue = <String, List<Map<String, dynamic>>>{};
 
-        // Fetch child tables independently. Embedding both relationships in one
-        // PostgREST query can fail when its schema cache is stale after a seed.
+        // Fetch lines separately. Embedding the relationship in one PostgREST
+        // query can fail when its schema cache is stale after a seed.
         for (var start = 0; start < dialogueIds.length; start += 200) {
           final end = (start + 200).clamp(0, dialogueIds.length).toInt();
           final batchIds = dialogueIds.sublist(start, end);
-          final childResults = await Future.wait([
-            client
-                .from('dialogue_lines')
-                .select('*')
-                .inFilter('dialogue_id', batchIds),
-            client
-                .from('dialogue_quiz_questions')
-                .select('*')
-                .inFilter('dialogue_id', batchIds),
-          ]);
-          for (final item in childResults[0] as List) {
+          final lineRows = await client
+              .from('dialogue_lines')
+              .select('*')
+              .inFilter('dialogue_id', batchIds);
+          for (final item in lineRows as List) {
             final child = Map<String, dynamic>.from(item as Map);
             linesByDialogue
-                .putIfAbsent(child['dialogue_id'].toString(), () => [])
-                .add(child);
-          }
-          for (final item in childResults[1] as List) {
-            final child = Map<String, dynamic>.from(item as Map);
-            quizzesByDialogue
                 .putIfAbsent(child['dialogue_id'].toString(), () => [])
                 .add(child);
           }
@@ -419,8 +401,6 @@ class DialogueRepository {
                   ...row,
                   'dialogue_lines':
                       linesByDialogue[row['id'].toString()] ?? const [],
-                  'dialogue_quiz_questions':
-                      quizzesByDialogue[row['id'].toString()] ?? const [],
                 }))
             .toList()
           ..sort((a, b) {
@@ -471,9 +451,6 @@ class DialogueRepository {
     final lines = children('dialogue_lines')
       ..sort((a, b) => ((a['line_no'] ?? a['order_index']) as num? ?? 0)
           .compareTo((b['line_no'] ?? b['order_index']) as num? ?? 0));
-    final quiz = children('dialogue_quiz_questions')
-      ..sort((a, b) => ((a['order_index'] ?? a['question_no']) as num? ?? 0)
-          .compareTo((b['order_index'] ?? b['question_no']) as num? ?? 0));
     return Dialogue.fromMap({
       ...row,
       'id': row['id'].toString(),
@@ -482,7 +459,6 @@ class DialogueRepository {
       'scenario': row['description'] ?? row['scenario'] ?? '',
       'linked_word_ids': row['linked_word_keys'] ?? const <String>[],
       'lines': lines,
-      'quiz': quiz,
     });
   }
 

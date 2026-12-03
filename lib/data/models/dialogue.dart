@@ -21,31 +21,6 @@ class DialogueLine {
   }
 }
 
-class DialogueQuizQuestion {
-  final String prompt;
-  final List<String> options;
-  final int correctIndex;
-  final String explanation;
-
-  const DialogueQuizQuestion({
-    required this.prompt,
-    required this.options,
-    required this.correctIndex,
-    required this.explanation,
-  });
-
-  factory DialogueQuizQuestion.fromMap(Map<String, dynamic> map) {
-    return DialogueQuizQuestion(
-      prompt: map['prompt'] as String? ?? '',
-      options: ((map['options'] as List?) ?? const [])
-          .map((item) => item.toString())
-          .toList(),
-      correctIndex: (map['correct_index'] as num?)?.toInt() ?? 0,
-      explanation: map['explanation'] as String? ?? '',
-    );
-  }
-}
-
 class Dialogue {
   final String id;
   final String? scenarioId;
@@ -57,7 +32,6 @@ class Dialogue {
   final int sequenceNo;
   final List<DialogueLine> lines;
   final List<String> linkedWordIds;
-  final List<DialogueQuizQuestion> quiz;
   final bool isFavorite;
   final bool isCompleted;
 
@@ -72,7 +46,6 @@ class Dialogue {
     this.sequenceNo = 0,
     required this.lines,
     this.linkedWordIds = const [],
-    this.quiz = const [],
     this.isFavorite = false,
     this.isCompleted = false,
   });
@@ -93,10 +66,6 @@ class Dialogue {
       linkedWordIds: ((map['linked_word_ids'] as List?) ?? const [])
           .map((item) => item.toString())
           .toList(),
-      quiz: ((map['quiz'] as List?) ?? const [])
-          .map((item) =>
-              DialogueQuizQuestion.fromMap(item as Map<String, dynamic>))
-          .toList(),
     );
   }
 
@@ -115,7 +84,6 @@ class Dialogue {
       sequenceNo: sequenceNo,
       lines: lines,
       linkedWordIds: linkedWordIds,
-      quiz: quiz,
       isFavorite: isFavorite ?? this.isFavorite,
       isCompleted: isCompleted ?? this.isCompleted,
     );
