@@ -84,44 +84,6 @@ class AuthRepository {
     }
   }
 
-  /// Anonim hesabı kalıcı yapmanın ilk adımı: e-posta bağlar. Supabase
-  /// adrese bir doğrulama bağlantısı gönderir; doğrulanınca hesap anonim
-  /// olmaktan çıkar ve aynı kullanıcı kimliği (ve tüm verisi) korunur.
-  Future<void> linkEmail(String email) async {
-    await _client.auth.updateUser(UserAttributes(email: email.trim()));
-  }
-
-  /// E-posta doğrulandıktan sonra şifre belirler.
-  Future<void> setPassword(String password) async {
-    await _client.auth.updateUser(UserAttributes(password: password));
-  }
-
-  /// Sunucudaki güncel kullanıcı bilgisini (ör. e-posta doğrulandı mı) çeker.
-  Future<User?> refreshUser() async {
-    try {
-      await _client.auth.refreshSession();
-    } catch (_) {
-      // Çevrimdışıyken mevcut oturumla devam et.
-    }
-    return _client.auth.currentUser;
-  }
-
-  // E-posta + Şifre ile Giriş
-  Future<AuthResponse> signInWithEmail({
-    required String email,
-    required String password,
-  }) async {
-    return _client.auth.signInWithPassword(
-      email: email,
-      password: password,
-    );
-  }
-
-  // Şifre Sıfırlama E-postası Gönder
-  Future<void> sendPasswordResetEmail(String email) async {
-    await _client.auth.resetPasswordForEmail(email);
-  }
-
   // Çıkış Yap
   Future<void> signOut() async {
     await _client.auth.signOut();

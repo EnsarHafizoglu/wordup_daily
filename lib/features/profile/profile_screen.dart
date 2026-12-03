@@ -112,26 +112,6 @@ class ProfileScreen extends ConsumerWidget {
                               onTap: () => _editUsername(
                                   context, ref, profile.username ?? ''),
                             ),
-                            const _TileDivider(),
-                            if (user?.isAnonymous ?? false)
-                              _SettingsTile(
-                                icon: Icons.shield_outlined,
-                                color: AppTheme.teal,
-                                title: 'Hesabını koru',
-                                subtitle: user?.newEmail?.isNotEmpty == true
-                                    ? '${user!.newEmail} doğrulanmayı bekliyor'
-                                    : 'E-posta ekle, başka cihazda da devam et',
-                                onTap: () => _protectAccount(context, ref),
-                              )
-                            else
-                              _SettingsTile(
-                                icon: Icons.lock_outline_rounded,
-                                color: AppTheme.teal,
-                                title: 'Şifre belirle',
-                                subtitle:
-                                    'E-postanla başka cihazdan giriş yapabilmen için',
-                                onTap: () => _setPassword(context, ref),
-                              ),
                           ]),
                           const SizedBox(height: 14),
                           const _ProfileSectionLabel('TERCİHLER'),
@@ -326,119 +306,6 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
-  /// Anonim hesabı e-postaya bağlar. Doğrulamadan sonra kullanıcı kimliği
-  /// değişmez; tüm ilerleme aynı hesapta kalır.
-  Future<void> _protectAccount(BuildContext context, WidgetRef ref) async {
-    final authRepo = ref.read(authRepositoryProvider);
-    final pendingEmail = ref.read(currentUserProvider)?.newEmail;
-    if (pendingEmail != null && pendingEmail.isNotEmpty) {
-      final user = await authRepo.refreshUser();
-      if (!context.mounted) return;
-      if (user != null && !user.isAnonymous) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content:
-                Text('E-postan doğrulandı. Şimdi bir şifre belirleyebilirsin.'),
-          ),
-        );
-        await _setPassword(context, ref);
-        return;
-      }
-    }
-    if (!context.mounted) return;
-    final sentTo = await showDialog<String>(
-      context: context,
-      builder: (_) => _FieldDialog(
-        title: 'Hesabını koru',
-        label: 'E-posta',
-        initialValue: pendingEmail ?? '',
-        prefixIcon: Icons.email_outlined,
-        keyboardType: TextInputType.emailAddress,
-        submitLabel: 'Doğrulama gönder',
-        description: 'Şu an hesabın sadece bu cihazda. E-posta eklersen '
-            'telefonunu değiştirsen de ilerlemen kaybolmaz. Adresine bir '
-            'doğrulama bağlantısı göndereceğiz.',
-        validator: (value) {
-          final email = value.trim();
-          if (email.isEmpty) return 'E-posta gerekli';
-          if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-            return 'Geçerli bir e-posta gir';
-          }
-          return null;
-        },
-        onSubmit: (value) async {
-          try {
-            await authRepo.linkEmail(value);
-            return null;
-          } on AuthException catch (e) {
-            final message = e.message.toLowerCase();
-            if (message.contains('already') || e.code == 'email_exists') {
-              return 'Bu e-postayla zaten bir hesap var. O hesaba giriş '
-                  'yapmak için çıkış yapıp "E-postayla giriş yap"ı kullan.';
-            }
-            if (message.contains('rate limit')) {
-              return 'Çok fazla deneme yapıldı. Biraz sonra tekrar dene.';
-            }
-            return 'E-posta eklenemedi. Adresi kontrol edip tekrar dene.';
-          } catch (_) {
-            return 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.';
-          }
-        },
-        resultOnSuccess: (value) => value.trim(),
-      ),
-    );
-    if (sentTo == null || !context.mounted) return;
-    await authRepo.refreshUser();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 6),
-        content: Text(
-            '$sentTo adresine doğrulama bağlantısı gönderdik. Bağlantıyı açtıktan '
-            'sonra buraya dönüp "Hesabını koru"ya tekrar dokun.'),
-      ),
-    );
-  }
-
-  Future<void> _setPassword(BuildContext context, WidgetRef ref) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _FieldDialog(
-        title: 'Şifre belirle',
-        label: 'Yeni şifre',
-        prefixIcon: Icons.lock_outline_rounded,
-        obscure: true,
-        confirmLabel: 'Şifreyi tekrar gir',
-        description:
-            'Başka bir cihazda e-postan ve bu şifreyle giriş yapabilirsin.',
-        validator: (value) =>
-            value.length < 6 ? 'Şifre en az 6 karakter olmalı' : null,
-        onSubmit: (value) async {
-          try {
-            await ref.read(authRepositoryProvider).setPassword(value);
-            return null;
-          } on AuthException catch (e) {
-            final message = e.message.toLowerCase();
-            if (message.contains('same')) {
-              return 'Yeni şifre eskisinden farklı olmalı.';
-            }
-            if (message.contains('weak') || message.contains('at least')) {
-              return 'Daha güçlü bir şifre seç.';
-            }
-            return 'Şifre kaydedilemedi. Biraz sonra tekrar dene.';
-          } catch (_) {
-            return 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.';
-          }
-        },
-      ),
-    );
-    if (saved == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Şifren kaydedildi.')),
-      );
-    }
-  }
-
   Future<void> _editWidgetBehavior(
     BuildContext context,
     WidgetRef ref,
@@ -576,17 +443,15 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final isAnonymous = ref.read(currentUserProvider)?.isAnonymous ?? false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: context.appSurface,
-        title: Text(isAnonymous ? 'İlerlemen kaybolabilir' : 'Çıkış yap'),
-        content: Text(isAnonymous
-            ? 'Hesabına henüz e-posta eklemedin. Çıkış yaparsan bu hesaba ve '
-                'ilerlemene bir daha ulaşamazsın. Önce Profilim > Hesabını '
-                'koru ile e-posta eklemeni öneririz.'
-            : 'Hesabından çıkış yapmak istiyor musun?'),
+        title: const Text('Çıkış yapmak istiyor musun?'),
+        content: const Text(
+            'Giriş sadece kullanıcı adıyla yapıldığı için çıkış yaparsan bu '
+            'hesaba ve ilerlemene bir daha ulaşamazsın. Yeni bir kullanıcı '
+            'adıyla sıfırdan başlarsın.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),

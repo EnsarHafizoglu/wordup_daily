@@ -95,20 +95,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           false;
 
       final path = state.matchedLocation;
-      final isAuthRoute = path == '/start' ||
-          path == '/auth' ||
-          path == '/register' ||
-          path == '/login';
+      final isAuthRoute = path == '/start';
       final isWelcomeRoute = path == '/welcome';
       final isLevelRoute = path.startsWith('/level-selection');
       final isWidgetSetupRoute = path == '/widget-onboarding';
       final isLearningPlanRoute = path == '/learning-plan';
       // /start: anonim oturum açıldıktan sonra kullanıcı adı kaydedilirken
-      // ekranda kalınır. /login: anonim kullanıcı mevcut hesabına geçebilir.
-      final isAuthFlowOverride = path == '/start' || path == '/login';
+      // ekranda kalınır.
+      final isAuthFlowOverride = path == '/start';
 
-      // Eski kayıt rotaları artık kullanıcı adıyla başlangıca yönlenir.
-      if (path == '/register' || path == '/auth') {
+      // Eski giriş/kayıt rotaları artık kullanıcı adıyla başlangıca yönlenir.
+      if (path == '/register' || path == '/auth' || path == '/login') {
         return isAuthenticated ? '/home' : '/start';
       }
 
@@ -184,10 +181,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         name: 'login',
-        pageBuilder: (context, state) => _shortTransitionPage(
-          state: state,
-          child: const AuthScreen(startWithLogin: true),
-        ),
+        redirect: (context, state) => '/start',
       ),
       GoRoute(
         path: '/register',
