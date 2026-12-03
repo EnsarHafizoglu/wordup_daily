@@ -412,27 +412,6 @@ class DialogueRepository {
     }
   }
 
-  Future<Map<String, Map<String, dynamic>>> _loadRemoteProgressForIds(
-    List<String> dialogueIds,
-  ) async {
-    final userId = _client?.auth.currentUser?.id;
-    final numericIds = dialogueIds.map(int.tryParse).whereType<int>().toList();
-    if (_client == null || userId == null || numericIds.isEmpty) return {};
-    try {
-      final rows = await _client
-          .from('user_dialogue_progress')
-          .select('dialogue_id,is_completed,is_favorite,completed_at')
-          .eq('user_id', userId)
-          .inFilter('dialogue_id', numericIds);
-      return {
-        for (final row in rows as List)
-          row['dialogue_id'].toString(): Map<String, dynamic>.from(row),
-      };
-    } catch (_) {
-      return {};
-    }
-  }
-
   Future<Map<String, dynamic>?> _loadRemoteProgressForDialogue(
     String dialogueId,
   ) async {

@@ -10,7 +10,6 @@ import '../data/repositories/learning_path_repository.dart';
 import '../data/models/user_profile.dart';
 import '../data/models/learning_unit.dart';
 import '../data/models/learning_content_type.dart';
-import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
 import '../features/learning/study_session_plan.dart';
