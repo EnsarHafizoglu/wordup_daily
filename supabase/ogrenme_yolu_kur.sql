@@ -80,6 +80,12 @@ select (w->>'id')::uuid, w->>'word', w->>'meaning_tr', w->>'level', w->>'example
   from jsonb_array_elements((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/A2_words.json'))) w
 on conflict do nothing;
 
+-- C2 için eklenen kelimeler (zaten varsa atlanır).
+insert into public.words (id, word, meaning_tr, level, example_en, example_tr, category_id, part_of_speech, is_active)
+select (w->>'id')::uuid, w->>'word', w->>'meaning_tr', w->>'level', w->>'example_en', w->>'example_tr', w->>'category_id', w->>'part_of_speech', true
+  from jsonb_array_elements((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/C2_words.json'))) w
+on conflict do nothing;
+
 select 'A1' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/A1.json')));
 select 'A2' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/A2.json')));
 select 'B1' as seviye, public.import_learning_path((select content::jsonb from extensions.http_get('https://raw.githubusercontent.com/ensarhafizoglu/wordup_daily/claude/project-thread-ehp97d/supabase/content/learning_path/B1.json')));
