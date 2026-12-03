@@ -2,6 +2,7 @@
 
 class UserProfile {
   final String id;
+  final String? username;
   final String? displayName;
   final String level;
   final int dailyGoal;
@@ -10,6 +11,7 @@ class UserProfile {
 
   const UserProfile({
     required this.id,
+    this.username,
     this.displayName,
     required this.level,
     required this.dailyGoal,
@@ -20,6 +22,7 @@ class UserProfile {
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: json['id'] as String,
+      username: json['username'] as String?,
       displayName: json['display_name'] as String?,
       level: json['level'] as String,
       dailyGoal: json['daily_goal'] as int,
@@ -44,6 +47,7 @@ class UserProfile {
   }) {
     return UserProfile(
       id: id,
+      username: username,
       displayName: displayName ?? this.displayName,
       level: level ?? this.level,
       dailyGoal: dailyGoal ?? this.dailyGoal,

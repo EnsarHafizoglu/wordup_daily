@@ -56,13 +56,13 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     super.dispose();
   }
 
-  Future<void> _continueToAuth({required bool register}) async {
+  Future<void> _continueToAuth() async {
     if (!mounted) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('welcome_completed', true);
     ref.read(welcomeCompletedProvider.notifier).state = true;
     if (!mounted) return;
-    context.go(register ? '/register?preview=true' : '/login');
+    context.go('/start');
   }
 
   void _next() {
@@ -195,16 +195,11 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                         )
                       else
                         FilledButton.icon(
-                          onPressed: () => _continueToAuth(register: true),
+                          onPressed: () => _continueToAuth(),
                           icon: const Icon(Icons.auto_awesome_rounded),
                           label: const Text('Haydi Başlayalım'),
                         ),
                     ],
-                  ),
-                  const SizedBox(height: 5),
-                  TextButton(
-                    onPressed: () => _continueToAuth(register: false),
-                    child: const Text('Zaten hesabım var · Giriş yap'),
                   ),
                 ],
               ),

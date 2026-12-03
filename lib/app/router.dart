@@ -95,15 +95,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           false;
 
       final path = state.matchedLocation;
-      final isAuthRoute =
-          path == '/auth' || path == '/register' || path == '/login';
+      final isAuthRoute = path == '/start';
       final isWelcomeRoute = path == '/welcome';
       final isLevelRoute = path.startsWith('/level-selection');
       final isWidgetSetupRoute = path == '/widget-onboarding';
       final isLearningPlanRoute = path == '/learning-plan';
-      final isAuthFlowOverride = path == '/login' ||
-          (path == '/register' &&
-              state.uri.queryParameters['preview'] == 'true');
+      // /start: anonim oturum açıldıktan sonra kullanıcı adı kaydedilirken
+      // ekranda kalınır.
+      final isAuthFlowOverride = path == '/start';
+
+      // Eski giriş/kayıt rotaları artık kullanıcı adıyla başlangıca yönlenir.
+      if (path == '/register' || path == '/auth' || path == '/login') {
+        return isAuthenticated ? '/home' : '/start';
+      }
 
       if (isAuthenticated && isWelcomeRoute) {
         if (!learningPlanCompleted) return '/learning-plan';
@@ -113,13 +117,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (!isAuthenticated && isWelcomeRoute && welcomeCompleted) {
-        return '/login';
+        return '/start';
       }
 
       // Uygulama açılışında tanıtımı göster; giriş/kayıt rotaları tanıtımdan
       // sonraki kullanıcı seçimi olduğu için doğrudan erişilebilir kalır.
       if (!isAuthenticated && !isAuthRoute && !isWelcomeRoute) {
-        return welcomeCompleted ? '/login' : '/welcome';
+        return welcomeCompleted ? '/start' : '/welcome';
       }
 
       // 2. Giriş yapılmış + auth sayfasındaysa
@@ -164,26 +168,25 @@ final routerProvider = Provider<GoRouter>((ref) {
             _shortTransitionPage(state: state, child: const WelcomeScreen()),
       ),
       GoRoute(
-        path: '/auth',
-        name: 'auth',
+        path: '/start',
+        name: 'start',
         pageBuilder: (context, state) =>
             _shortTransitionPage(state: state, child: const AuthScreen()),
       ),
       GoRoute(
+        path: '/auth',
+        name: 'auth',
+        redirect: (context, state) => '/start',
+      ),
+      GoRoute(
         path: '/login',
         name: 'login',
-        pageBuilder: (context, state) => _shortTransitionPage(
-          state: state,
-          child: const AuthScreen(startWithLogin: true),
-        ),
+        redirect: (context, state) => '/start',
       ),
       GoRoute(
         path: '/register',
         name: 'register',
-        pageBuilder: (context, state) => _shortTransitionPage(
-          state: state,
-          child: const AuthScreen(startWithLogin: false),
-        ),
+        redirect: (context, state) => '/start',
       ),
       GoRoute(
         path: '/learning-plan',

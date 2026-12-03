@@ -126,6 +126,88 @@ void main() {
     );
     expect(requestCount, 1);
   });
+
+  test('claimUsername calls the claim_username RPC with a normalized name',
+      () async {
+    late http.Request captured;
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-anon-key',
+      httpClient: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            ..._profile(userId, 'Şule Çağ'),
+            'username': 'sule_cag',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+    final repository = AuthRepository(client);
+
+    final profile =
+        await repository.claimUsername('Şule Çağ', displayName: 'Şule Çağ');
+
+    expect(captured.url.path, '/rest/v1/rpc/claim_username');
+    expect(jsonDecode(captured.body), {
+      'p_username': 'sule_cag',
+      'p_display_name': 'Şule Çağ',
+    });
+    expect(profile.username, 'sule_cag');
+  });
+
+  test('claimUsername turns a taken name into a readable error', () async {
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-anon-key',
+      httpClient: MockClient((request) async => http.Response(
+            jsonEncode({
+              'code': '23505',
+              'message': 'username_taken',
+              'details': null,
+              'hint': null,
+            }),
+            409,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          )),
+    );
+    addTearDown(client.dispose);
+    final repository = AuthRepository(client);
+
+    expect(
+      () => repository.claimUsername('ensar'),
+      throwsA(isA<UsernameException>().having(
+        (e) => e.message,
+        'message',
+        contains('alınmış'),
+      )),
+    );
+  });
+
+  test('claimUsername rejects invalid names without a network call', () async {
+    var calls = 0;
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-anon-key',
+      httpClient: MockClient((request) async {
+        calls++;
+        return http.Response('{}', 200, request: request);
+      }),
+    );
+    addTearDown(client.dispose);
+    final repository = AuthRepository(client);
+
+    await expectLater(
+      repository.claimUsername('a!'),
+      throwsA(isA<UsernameException>()),
+    );
+    expect(calls, 0);
+  });
 }
 
 Map<String, dynamic> _profile(String id, String displayName) => {
