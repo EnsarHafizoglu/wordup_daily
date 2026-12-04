@@ -149,6 +149,12 @@ const _cefrMeta = {
   'C2': (color: AppTheme.levelC2, label: 'Uzman', emoji: '👑'),
 };
 
+List<String> _levelsUpTo(String? level) {
+  const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  final end = level == null ? -1 : levels.indexOf(level);
+  return end < 0 ? levels : levels.sublist(0, end + 1);
+}
+
 Color _levelColor(String level) => _cefrMeta[level]?.color ?? AppTheme.primary;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -259,7 +265,10 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                   runSpacing: 4,
                   children: [
                     null,
-                    ...['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+                    // Only the learner's level and below: a B2 learner is
+                    // not offered C1 or C2 words.
+                    ..._levelsUpTo(
+                        ref.read(userProfileProvider).valueOrNull?.level)
                   ].map((item) {
                     final selected = level == item;
                     return ChoiceChip(

@@ -126,7 +126,7 @@ class _LearningPathMapState extends State<_LearningPathMap> {
   }
 
   void _build() {
-    final steps = widget.snapshot.steps;
+    final steps = widget.snapshot.visibleSteps;
     final current = widget.snapshot.currentStep;
     final entries = <_MapEntry>[];
     double offset = _kSummaryExtent;
@@ -185,7 +185,7 @@ class _LearningPathMapState extends State<_LearningPathMap> {
                   height: _kSummaryExtent,
                   child: _MapSummary(
                     completed: snapshot.completedCount,
-                    total: snapshot.steps.length,
+                    total: snapshot.visibleSteps.length,
                     startLevel: snapshot.startLevel,
                   ),
                 ),

@@ -616,7 +616,7 @@ class _TodayPathSection extends ConsumerWidget {
             text: 'Bu seviyenin öğrenme yolu henüz hazır değil.',
           );
         }
-        final steps = snapshot.steps;
+        final steps = snapshot.visibleSteps;
         final current = snapshot.currentStep;
         final currentIndex =
             current == null ? steps.length : steps.indexOf(current);

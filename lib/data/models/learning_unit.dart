@@ -67,6 +67,17 @@ class LearningPathSnapshot {
 
   bool get isEmpty => steps.isEmpty;
 
+  /// The stops shown on the map: the learner's current level only. The next
+  /// level (for a B2 learner, C1) appears once every stop before it is done,
+  /// so a B2 learner does not see C1 stops. [steps] still holds the whole
+  /// path, which keeps higher-level dialogues locked.
+  List<LearningUnitStep> get visibleSteps {
+    final current = currentStep;
+    if (current == null) return steps;
+    final end = steps.lastIndexWhere((s) => s.levelCode == current.levelCode);
+    return end < 0 ? steps : steps.sublist(0, end + 1);
+  }
+
   List<String> get studyableWordIds => [
         for (final step in steps)
           if (step.wordsUnlocked) ...step.wordIds,
@@ -104,7 +115,9 @@ class LearningPathSnapshot {
     return (today: current, tomorrow: null);
   }
 
-  int get completedCount => steps.where((s) => s.dialogueCompleted).length;
+  /// Finished stops among the ones on the map.
+  int get completedCount =>
+      visibleSteps.where((s) => s.dialogueCompleted).length;
 
   LearningUnitStep? step(String id) {
     for (final item in steps) {
