@@ -9,6 +9,7 @@ import '../../app/providers.dart';
 import '../../core/services/daily_word_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../core/utils/display_name.dart';
 import '../../core/utils/username.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -34,9 +35,7 @@ class ProfileScreen extends ConsumerWidget {
       backgroundColor: context.appBackground,
       body: SafeArea(
         child: profileAsync.when(
-          loading: () => Center(
-              child: CircularProgressIndicator(
-                  color: Theme.of(context).colorScheme.primary)),
+          loading: () => const SkeletonPage(),
           error: (_, __) => _MessageState(
             message: 'Profil bilgileri yüklenemedi.',
             action: 'Yeniden dene',
@@ -554,21 +553,7 @@ class _ProfileHeader extends StatelessWidget {
     final initial = name.trim().isEmpty ? 'W' : name.trim()[0].toUpperCase();
     return Container(
       padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.primaryDark, AppTheme.primary],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryDark.withValues(alpha: .18),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+      decoration: context.heroDecoration(radius: 26),
       child: Column(
         children: [
           Row(
@@ -578,16 +563,19 @@ class _ProfileHeader extends StatelessWidget {
                 height: 56,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .14),
-                  borderRadius: BorderRadius.circular(19),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: .22)),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: AppTheme.goldGradient,
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: AppTheme.goldShadow,
                 ),
                 child: Text(initial,
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900)),
+                    style: AppTheme.display(
+                        color: AppTheme.onGold,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -597,16 +585,14 @@ class _ProfileHeader extends StatelessWidget {
                     Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900)),
+                        style: AppTheme.display(
+                            color: context.heroFg, fontSize: 21)),
                     const SizedBox(height: 2),
                     Text(email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: Colors.white.withValues(alpha: .76),
+                            color: context.heroFgSoft,
                             fontSize: 11)),
                   ],
                 ),
@@ -617,8 +603,8 @@ class _ProfileHeader extends StatelessWidget {
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 style: IconButton.styleFrom(
                   minimumSize: const Size(42, 42),
-                  backgroundColor: Colors.white.withValues(alpha: .14),
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppTheme.accent.withValues(alpha: .14),
+                  foregroundColor: context.heroAccent,
                 ),
               ),
             ],
@@ -630,7 +616,7 @@ class _ProfileHeader extends StatelessWidget {
                 child: _ProfileStat(
                     label: 'SEVİYE',
                     value: level,
-                    onDark: true,
+                    onDark: false,
                     onTap: onEditLevel),
               ),
               const SizedBox(width: 8),
@@ -639,13 +625,13 @@ class _ProfileHeader extends StatelessWidget {
                   label: 'SERİ',
                   value: '$streak gün',
                   icon: Icons.local_fire_department_rounded,
-                  onDark: true,
+                  onDark: false,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _ProfileStat(
-                    label: 'BUGÜN', value: '$todayCount kelime', onDark: true),
+                    label: 'BUGÜN', value: '$todayCount kelime', onDark: false),
               ),
             ],
           ),

@@ -1,4 +1,6 @@
 // lib/app/providers.dart
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -167,6 +169,7 @@ final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
 /// The home screen and the learning lobby share the same due-first daily plan.
 final dailyVocabularySessionPlanProvider =
     FutureProvider.autoDispose<StudySessionPlan>((ref) async {
+  ref.cacheFor(const Duration(minutes: 5));
   ref.watch(todayStudyWordsRevisionProvider);
   final profile = ref.watch(userProfileProvider).valueOrNull;
   final level = profile?.level ?? 'A1';
@@ -231,3 +234,17 @@ final todayDialogueCountProvider = FutureProvider<int>((ref) {
 final todayStudyWordsRevisionProvider = StateProvider<int>((ref) => 0);
 
 // Selected CEFR Level Provider (Learning ekranı için)
+
+/// Keeps an autoDispose provider's data for [duration] after the last screen
+/// stops listening. Switching tabs back and forth then shows the data at once
+/// instead of downloading it again; any study answer still refreshes it via
+/// [todayStudyWordsRevisionProvider].
+extension CacheForExtension on Ref {
+  void cacheFor(Duration duration) {
+    final link = keepAlive();
+    Timer? timer;
+    onCancel(() => timer = Timer(duration, link.close));
+    onResume(() => timer?.cancel());
+    onDispose(() => timer?.cancel());
+  }
+}

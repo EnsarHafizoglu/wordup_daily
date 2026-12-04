@@ -13,6 +13,7 @@ import '../../data/repositories/learning_path_repository.dart';
 import '../learning/unit_word_chips.dart';
 import '../../core/services/speech_recognizer.dart';
 import '../../core/utils/pronunciation_match.dart';
+import '../../core/widgets/premium.dart';
 
 part 'speaking_practice.dart';
 
@@ -247,7 +248,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
               ),
       ),
       body: data.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonPage(),
         error: (_, __) => _MessageView(
           icon: Icons.cloud_off_rounded,
           title: 'Diyalog yüklenemedi',
@@ -650,11 +651,8 @@ class _IntroView extends ConsumerWidget {
             children: [
               Container(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-                decoration: BoxDecoration(
-                  gradient: context.appHeroGradient,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                  boxShadow: AppTheme.heroShadow(context.isDarkMode),
-                ),
+                decoration:
+                    context.heroDecoration(radius: AppTheme.radiusLg + 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -669,8 +667,8 @@ class _IntroView extends ConsumerWidget {
                     ]),
                     const SizedBox(height: 14),
                     Text(title,
-                        style: const TextStyle(
-                            color: Colors.white,
+                        style: TextStyle(
+                            color: context.heroFg,
                             fontSize: 26,
                             height: 1.12,
                             fontWeight: FontWeight.w800,
@@ -680,7 +678,7 @@ class _IntroView extends ConsumerWidget {
                       const SizedBox(height: 4),
                       Text(dialogue.titleEn,
                           style: TextStyle(
-                              color: Colors.white.withValues(alpha: .78),
+                              color: context.heroFgSoft,
                               fontSize: 14,
                               fontWeight: FontWeight.w600)),
                     ],
@@ -690,20 +688,20 @@ class _IntroView extends ConsumerWidget {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .12),
+                          color: AppTheme.accent.withValues(alpha: .12),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.flag_rounded,
-                                size: 18, color: AppTheme.heroHighlight),
+                            Icon(Icons.flag_rounded,
+                                size: 18, color: context.heroAccent),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'Görevin: ${dialogue.scenario}',
-                                style: const TextStyle(
-                                    color: Colors.white,
+                                style: TextStyle(
+                                    color: context.heroFg,
                                     fontSize: 14,
                                     height: 1.4,
                                     fontWeight: FontWeight.w600),
@@ -795,17 +793,17 @@ class _HeroChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .16),
+          color: AppTheme.accent.withValues(alpha: .12),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: AppTheme.heroSuccess),
+            Icon(icon, size: 13, color: context.heroAccent),
             const SizedBox(width: 4),
           ],
           Text(label,
-              style: const TextStyle(
-                  color: Colors.white,
+              style: TextStyle(
+                  color: context.heroFg,
                   fontSize: 12,
                   fontWeight: FontWeight.w700)),
         ]),
@@ -1318,11 +1316,15 @@ class _ResultView extends StatelessWidget {
                   height: 92,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: context.appHeroGradient,
-                    boxShadow: AppTheme.heroShadow(context.isDarkMode),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: AppTheme.goldGradient,
+                    ),
+                    boxShadow: AppTheme.goldShadow,
                   ),
                   child: const Icon(Icons.emoji_events_rounded,
-                      size: 46, color: AppTheme.heroHighlight),
+                      size: 46, color: AppTheme.onGold),
                 ),
               ),
               const SizedBox(height: 18),

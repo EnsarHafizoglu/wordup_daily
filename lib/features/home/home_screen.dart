@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../data/models/learning_unit.dart';
 import '../../data/repositories/daily_review_repository.dart';
 
@@ -95,53 +96,64 @@ class HomeScreen extends ConsumerWidget {
                         Row(
                           children: [
                             Container(
-                              width: 34,
-                              height: 34,
+                              width: 36,
+                              height: 36,
                               decoration: BoxDecoration(
-                                gradient: AppTheme.heroLinearGradient(false),
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        AppTheme.primary.withValues(alpha: .25),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: AppTheme.goldGradient,
+                                ),
+                                borderRadius: BorderRadius.circular(11),
+                                boxShadow: AppTheme.goldShadow,
                               ),
-                              child: const Icon(Icons.menu_book_rounded,
-                                  color: Colors.white, size: 19),
+                              alignment: Alignment.center,
+                              child: Text('W',
+                                  style: AppTheme.display(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1,
+                                      color: AppTheme.onGold)),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 11),
                             Expanded(
-                              child: Text('WordUp Daily',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
-                                      ?.copyWith(
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: -.3)),
+                              child: Text.rich(
+                                TextSpan(children: [
+                                  TextSpan(
+                                      text: 'WordUp ',
+                                      style: AppTheme.display(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w700,
+                                          color: context.appOnSurface)),
+                                  TextSpan(
+                                      text: 'Daily',
+                                      style: AppTheme.display(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w500,
+                                          color: context.heroAccent)),
+                                ]),
+                              ),
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .primaryContainer,
+                                color: context.appSurface,
                                 borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                    color: AppTheme.accent
+                                        .withValues(alpha: .55)),
                               ),
                               child: Text(userLevel,
                                   style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimaryContainer,
+                                      color: context.heroAccent,
                                       fontSize: 11,
-                                      fontWeight: FontWeight.w900)),
+                                      letterSpacing: .6,
+                                      fontWeight: FontWeight.w800)),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 28),
                         Row(
                           children: [
                             Expanded(
@@ -151,13 +163,12 @@ class HomeScreen extends ConsumerWidget {
                                     : '$greeting, $name',
                                 style: Theme.of(context)
                                     .textTheme
-                                    .headlineSmall
-                                    ?.copyWith(fontWeight: FontWeight.w800),
+                                    .headlineMedium,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         Text(
                             todayDone
                                 ? 'Bugünlük bitti, yarın yeni durak açılacak.'
@@ -166,13 +177,14 @@ class HomeScreen extends ConsumerWidget {
                                     : 'Bugünün durağı: ${pathStep.displayTitle}',
                             style: TextStyle(
                                 color: context.appOnSurfaceVariant,
-                                fontSize: 13)),
+                                fontSize: 13.5,
+                                height: 1.35)),
                       ],
                     ),
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
                   sliver: SliverToBoxAdapter(
                     child: _GoalHero(
                       wordsLearned: todayDone || pathStep == null
@@ -445,93 +457,112 @@ class _GoalHero extends StatelessWidget {
             : (learned / wordsTotal).clamp(0.0, 1.0).toDouble();
     final dialogueReady = !todayDone && wordProgress >= 1;
     final progress = todayDone ? 1.0 : wordProgress * .5;
+    final soft = context.heroFgSoft;
+    final accent = context.heroAccent;
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppTheme.heroLinearGradient(isDark),
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: AppTheme.heroShadow(isDark),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      decoration: context.heroDecoration(),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Icon(Icons.flag_outlined,
-                  color: Colors.white.withValues(alpha: .88), size: 16),
-              const SizedBox(width: 7),
-              Text(todayDone ? 'BUGÜNLÜK BİTTİ' : 'BUGÜNÜN DURAĞI',
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: .82),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.1)),
-              const Spacer(),
-              Text('${(progress * 100).round()}%',
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: .82),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _GoalMetric(
-            icon: Icons.menu_book_outlined,
-            label: 'KELİME',
-            value: todayDone
-                ? 'Tamam'
-                : learned == null
-                    ? '-'
-                    : '$learned / $wordsTotal',
-            progress: wordProgress,
-            color: AppTheme.heroSuccess,
-          ),
-          const SizedBox(height: 9),
-          _GoalMetric(
-            icon: Icons.forum_outlined,
-            label: 'DİYALOG',
-            value: todayDone
-                ? 'Bitti'
-                : dialogueReady
-                    ? 'Hazır'
-                    : 'Kilitli',
-            progress: todayDone ? 1 : 0,
-            color: AppTheme.heroHighlight,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.arrow_forward_rounded,
-                  color: AppTheme.heroHighlight, size: 15),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(nextStep,
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: .82),
-                        fontSize: 11,
-                        height: 1.3,
-                        fontWeight: FontWeight.w600)),
+          // İnce altın halkalar: kartın köşesinde sessiz bir süs.
+          Positioned(
+            right: -46,
+            top: -56,
+            child: IgnorePointer(
+              child: Container(
+                width: 170,
+                height: 170,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: AppTheme.accent
+                          .withValues(alpha: isDark ? .14 : .22)),
+                ),
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: FilledButton(
-              onPressed: onStart,
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppTheme.primaryDark,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd)),
-                textStyle:
-                    AppTheme.font(fontSize: 15, fontWeight: FontWeight.w800),
+          Positioned(
+            right: -14,
+            top: -24,
+            child: IgnorePointer(
+              child: Container(
+                width: 100,
+                height: 100,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: AppTheme.accent
+                          .withValues(alpha: isDark ? .10 : .16)),
+                ),
               ),
-              child: Text(actionLabel,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    GoldEyebrow(
+                        todayDone ? 'BUGÜNLÜK BİTTİ' : 'BUGÜNÜN DURAĞI'),
+                    const Spacer(),
+                    Text('${(progress * 100).round()}%',
+                        style: AppTheme.display(
+                            color: accent,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700)),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _GoalMetric(
+                  icon: Icons.menu_book_outlined,
+                  label: 'KELİME',
+                  value: todayDone
+                      ? 'Tamam'
+                      : learned == null
+                          ? '-'
+                          : '$learned / $wordsTotal',
+                  progress: wordProgress,
+                  color: AppTheme.heroSuccess,
+                ),
+                const SizedBox(height: 11),
+                _GoalMetric(
+                  icon: Icons.forum_outlined,
+                  label: 'DİYALOG',
+                  value: todayDone
+                      ? 'Bitti'
+                      : dialogueReady
+                          ? 'Hazır'
+                          : 'Kilitli',
+                  progress: todayDone ? 1 : 0,
+                  color: AppTheme.heroHighlight,
+                ),
+                const SizedBox(height: 16),
+                Container(height: 1, color: AppTheme.accent.withValues(alpha: .22)),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.auto_awesome_rounded, color: accent, size: 15),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(nextStep,
+                          style: TextStyle(
+                              color: soft,
+                              fontSize: 12.5,
+                              height: 1.4,
+                              fontWeight: FontWeight.w500)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                GoldButton(
+                  label: actionLabel,
+                  onPressed: onStart,
+                  icon: Icons.arrow_forward_rounded,
+                ),
+              ],
             ),
           ),
         ],
@@ -559,27 +590,26 @@ class _GoalMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: color, size: 16),
+        Icon(icon, color: context.heroAccent, size: 16),
         const SizedBox(width: 7),
         SizedBox(
           width: 62,
           child: Text(label,
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: .8),
-                  fontSize: 9,
+                  color: context.heroFgSoft,
+                  fontSize: 9.5,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: .55)),
+                  letterSpacing: 1.1)),
         ),
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: progress == null
-                ? Container(
-                    height: 6, color: Colors.white.withValues(alpha: .16))
+                ? Container(height: 5, color: context.heroTrack)
                 : LinearProgressIndicator(
                     value: progress,
-                    minHeight: 6,
-                    backgroundColor: Colors.white.withValues(alpha: .16),
+                    minHeight: 5,
+                    backgroundColor: context.heroTrack,
                     valueColor: AlwaysStoppedAnimation<Color>(color),
                   ),
           ),
@@ -591,9 +621,9 @@ class _GoalMetric extends StatelessWidget {
               textAlign: TextAlign.end,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
+              style: TextStyle(
+                  color: context.heroFg,
+                  fontSize: 13,
                   fontWeight: FontWeight.w800)),
         ),
       ],
@@ -743,6 +773,16 @@ class _ContentCard extends StatelessWidget {
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: .8)),
                       ),
+                      if (subtitle.isNotEmpty)
+                        Flexible(
+                          child: Text(subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: context.heroAccent,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700)),
+                        ),
                       if (level != null)
                         Text(level!,
                             style: TextStyle(
@@ -761,19 +801,6 @@ class _ContentCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (subtitle.isNotEmpty) ...[
-              if (subtitle.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(subtitle,
-                      maxLines: 1,
-                      textAlign: TextAlign.end,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: context.appOnSurfaceVariant, fontSize: 10)),
-                ),
-              ],
-            ],
             Icon(Icons.chevron_right_rounded,
                 color: context.appOnSurfaceMuted, size: 22),
           ],

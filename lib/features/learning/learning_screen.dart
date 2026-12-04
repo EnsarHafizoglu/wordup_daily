@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../core/utils/sm2_algorithm.dart';
 import '../../core/utils/english_speech.dart';
 import '../../core/services/daily_word_widget_service.dart';
@@ -982,9 +983,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     if (_loading || _initializing) {
       return Scaffold(
         backgroundColor: context.appBackground,
-        body: Center(
-            child: CircularProgressIndicator(
-                color: Theme.of(context).colorScheme.primary)),
+        body: const SafeArea(child: SkeletonPage()),
       );
     }
 

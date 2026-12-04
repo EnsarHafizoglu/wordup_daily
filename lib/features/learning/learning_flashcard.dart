@@ -20,12 +20,11 @@ class _FlashcardPalette {
                 .withSaturation(.48)
                 .toColor()
             : levelColor,
+        // Kart başlığı: renkli blok yerine şampanya şerit + altın yazı.
         header = Theme.of(context).brightness == Brightness.dark
-            ? HSLColor.fromColor(levelColor)
-                .withLightness(.34)
-                .withSaturation(.42)
-                .toColor()
-            : levelColor;
+            ? const Color(0xFF2A2419)
+            : const Color(0xFFF7EEDB),
+        headerInk = context.heroAccent;
 
   final Color surface;
   final Color border;
@@ -34,6 +33,7 @@ class _FlashcardPalette {
   final Color exampleSurface;
   final Color accent;
   final Color header;
+  final Color headerInk;
 }
 
 class _FlashcardFront extends StatelessWidget {
@@ -60,7 +60,7 @@ class _FlashcardFront extends StatelessWidget {
         border: Border.all(color: palette.border, width: 1),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primary.withValues(alpha: .14),
+            color: const Color(0xFF6B5320).withValues(alpha: .10),
             blurRadius: 30,
             offset: const Offset(0, 14),
           ),
@@ -74,23 +74,26 @@ class _FlashcardFront extends StatelessWidget {
             decoration: BoxDecoration(
               color: palette.header,
               borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border(
+                  bottom: BorderSide(
+                      color: AppTheme.accent.withValues(alpha: .25))),
             ),
             child: Row(children: [
-              const Icon(Icons.bookmark_rounded,
-                  size: 16, color: AppTheme.heroHighlight),
+              Icon(Icons.bookmark_rounded,
+                  size: 16, color: palette.headerInk),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text('KELİME KARTI',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: palette.headerInk,
                       fontSize: 10,
                       letterSpacing: 1.4,
                       fontWeight: FontWeight.w900,
                     )),
               ),
               Text('${word.level}  /  ${meta?.label ?? ''}',
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
+                  style: TextStyle(
+                    color: palette.headerInk,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   )),
@@ -258,7 +261,7 @@ class _FlashcardBack extends StatelessWidget {
         border: Border.all(color: palette.border, width: 1),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primary.withValues(alpha: .14),
+            color: const Color(0xFF6B5320).withValues(alpha: .10),
             blurRadius: 30,
             offset: const Offset(0, 14),
           ),
@@ -271,23 +274,26 @@ class _FlashcardBack extends StatelessWidget {
             decoration: BoxDecoration(
               color: palette.header,
               borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border(
+                  bottom: BorderSide(
+                      color: AppTheme.accent.withValues(alpha: .25))),
             ),
             child: Row(children: [
-              const Icon(Icons.auto_awesome_rounded,
-                  size: 16, color: AppTheme.heroHighlight),
+              Icon(Icons.auto_awesome_rounded,
+                  size: 16, color: palette.headerInk),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text('ANLAMI KEŞFET',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: palette.headerInk,
                       fontSize: 10,
                       letterSpacing: 1.4,
                       fontWeight: FontWeight.w900,
                     )),
               ),
               Text('${word.level}  /  ${meta?.label ?? ''}',
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
+                  style: TextStyle(
+                    color: palette.headerInk,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   )),

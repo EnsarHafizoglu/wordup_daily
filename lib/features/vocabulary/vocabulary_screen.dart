@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/english_speech.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../data/models/dialogue.dart';
 import '../../data/models/learning_content_type.dart';
 import '../../data/models/vocabulary_word.dart';
@@ -76,6 +77,7 @@ class _LibraryData {
 
 final _libraryProvider = FutureProvider.autoDispose
     .family<_LibraryData, _LibraryKey>((ref, key) async {
+  ref.cacheFor(const Duration(minutes: 5));
   ref.watch(todayStudyWordsRevisionProvider);
   final filter = ref.watch(_vocabFilterProvider(key));
   final profileLevel = ref.watch(userProfileProvider).valueOrNull?.level;
@@ -379,9 +381,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                   ),
                   Expanded(
                     child: libraryAsync.when(
-                      loading: () => Center(
-                          child: CircularProgressIndicator(
-                              color: Theme.of(context).colorScheme.primary)),
+                      loading: () => const SkeletonList(itemCount: 7),
                       error: (_, __) => _ErrorState(onRetry: () {
                         ref.invalidate(_libraryProvider(_key));
                       }),

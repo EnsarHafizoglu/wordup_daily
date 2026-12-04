@@ -11,9 +11,30 @@ const double _kRegionExtent = 150;
 const double _kSummaryExtent = 140;
 const double _kEndExtent = 170;
 
-const Color _mapBase = Color(0xFF100F0D);
+// The map follows the app theme: warm parchment in light mode, a night map
+// in dark mode. Set by LearningPathScreen before the map builds.
+bool _mapDark = false;
+Color get _mapBase =>
+    _mapDark ? const Color(0xFF100F0D) : const Color(0xFFF8F2E6);
 const Color _mapGold = AppTheme.accent;
-const Color _mapGoldLight = Color(0xFFE8C77A);
+Color get _mapGoldLight =>
+    _mapDark ? const Color(0xFFE8C77A) : AppTheme.accentDark;
+Color _mapInk([double alpha = 1]) =>
+    (_mapDark ? Colors.white : AppTheme.ink).withValues(alpha: alpha);
+Color _mapShadow(double alpha) => _mapDark
+    ? Colors.black.withValues(alpha: alpha)
+    : const Color(0xFF6B5320).withValues(alpha: alpha * .28);
+Color get _mapCard => _mapDark ? const Color(0xFF1C1A16) : Colors.white;
+Color get _mapCurrentFill =>
+    _mapDark ? const Color(0xFF2A251B) : const Color(0xFFFFF6E2);
+Color get _mapLockedFill =>
+    _mapDark ? const Color(0xFF1A1916) : const Color(0xFFF1EBDF);
+Color get _mapTomorrowFill =>
+    _mapDark ? const Color(0xFF1D1C24) : const Color(0xFFEDEBF7);
+Color get _mapTomorrowInk =>
+    _mapDark ? const Color(0xFFC9C3F0) : const Color(0xFF6A62A6);
+Color get _mapEndTint =>
+    _mapDark ? const Color(0xFF1E1A12) : const Color(0xFFF2E6CB);
 
 const Map<String, (String, IconData)> _regionInfo = {
   'A1': ('Başlangıç vadisi', Icons.spa_rounded),
@@ -35,7 +56,7 @@ Color _regionColor(String level) => switch (level) {
     };
 
 Color _regionTint(String level) =>
-    Color.lerp(_mapBase, _regionColor(level), .16)!;
+    Color.lerp(_mapBase, _regionColor(level), _mapDark ? .16 : .07)!;
 
 /// Horizontal position of stop [index], as a fraction of the width.
 double _trailX(int index) => .5 + .26 * math.sin(index * .9);
@@ -151,7 +172,7 @@ class _LearningPathMapState extends State<_LearningPathMap> {
     final current = snapshot.currentStep;
     return Stack(
       children: [
-        const Positioned.fill(child: ColoredBox(color: _mapBase)),
+        Positioned.fill(child: ColoredBox(color: _mapBase)),
         RefreshIndicator(
           onRefresh: widget.onRefresh,
           color: _mapGold,
@@ -232,8 +253,10 @@ class _MapSummary extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF26221B), Color(0xFF16140F)],
+          gradient: LinearGradient(
+            colors: _mapDark
+                ? const [Color(0xFF26221B), Color(0xFF16140F)]
+                : const [Color(0xFFFFFDF8), Color(0xFFF6EBD3)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -248,13 +271,13 @@ class _MapSummary extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: progress,
                   strokeWidth: 6,
-                  backgroundColor: Colors.white.withValues(alpha: .08),
+                  backgroundColor: _mapInk(.08),
                   valueColor: const AlwaysStoppedAnimation(_mapGold),
                 ),
               ),
               Text('${(progress * 100).round()}%',
-                  style: const TextStyle(
-                      color: Colors.white,
+                  style: TextStyle(
+                      color: _mapInk(),
                       fontSize: 14,
                       fontWeight: FontWeight.w900)),
             ]),
@@ -277,8 +300,8 @@ class _MapSummary extends StatelessWidget {
                 Text('$completed / $total durak geçildi',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white,
+                    style: TextStyle(
+                        color: _mapInk(),
                         fontSize: 18,
                         fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
@@ -286,7 +309,7 @@ class _MapSummary extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        color: Colors.white.withValues(alpha: .6),
+                        color: _mapInk(.6),
                         fontSize: 12,
                         height: 1.3)),
               ],
@@ -329,7 +352,7 @@ class _RegionBanner extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 24),
               padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
               decoration: BoxDecoration(
-                color: const Color(0xFF1C1A16),
+                color: _mapCard,
                 borderRadius: BorderRadius.circular(18),
                 border:
                     Border.all(color: color.withValues(alpha: .7), width: 1.5),
@@ -359,14 +382,14 @@ class _RegionBanner extends StatelessWidget {
                     children: [
                       Text('${entry.level} · $name',
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: Colors.white,
+                          style: TextStyle(
+                              color: _mapInk(),
                               fontSize: 17,
                               fontWeight: FontWeight.w800)),
                       const SizedBox(height: 3),
                       Text('${entry.done} / ${entry.total} durak',
                           style: TextStyle(
-                              color: Colors.white.withValues(alpha: .65),
+                              color: _mapInk(.65),
                               fontSize: 12,
                               fontWeight: FontWeight.w700)),
                     ],
@@ -489,7 +512,8 @@ class _TrailPainter extends CustomPainter {
       final sy = random.nextDouble() * size.height;
       if ((sx / size.width - x).abs() < .12) continue;
       star.color =
-          Colors.white.withValues(alpha: .05 + random.nextDouble() * .12);
+          (_mapDark ? Colors.white : AppTheme.accentDark)
+              .withValues(alpha: .05 + random.nextDouble() * .12);
       canvas.drawCircle(Offset(sx, sy), .8 + random.nextDouble() * 1.4, star);
     }
 
@@ -503,7 +527,7 @@ class _TrailPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = (walked ? _mapGold : Colors.white)
+          ..color = (walked ? _mapGold : _mapInk())
               .withValues(alpha: walked ? .18 : .05)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 22
@@ -513,7 +537,7 @@ class _TrailPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = walked ? 5 : 3
         ..strokeCap = StrokeCap.round
-        ..color = walked ? _mapGold : Colors.white.withValues(alpha: .28);
+        ..color = walked ? _mapGold : _mapInk(.28);
       if (walked) {
         canvas.drawPath(path, line);
         return;
@@ -567,41 +591,41 @@ class _TrailNode extends StatelessWidget {
         switch (state) {
       _StopState.done => (
           const LinearGradient(
-            colors: [_mapGoldLight, AppTheme.accentDark],
+            colors: [Color(0xFFE8C77A), AppTheme.accentDark],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           _mapGold,
-          _mapGoldLight,
+          const Color(0xFFE8C77A),
           const Icon(Icons.check_rounded,
               color: AppTheme.primaryDark, size: 30),
         ),
       _StopState.dialogueReady => (
           null,
-          const Color(0xFF2A251B),
+          _mapCurrentFill,
           _mapGold,
-          const Icon(Icons.play_arrow_rounded, color: _mapGoldLight, size: 34),
+          Icon(Icons.play_arrow_rounded, color: _mapGoldLight, size: 34),
         ),
       _StopState.wordsNeeded => (
           null,
-          const Color(0xFF2A251B),
+          _mapCurrentFill,
           _mapGold,
-          const Icon(Icons.school_rounded, color: _mapGoldLight, size: 28),
+          Icon(Icons.school_rounded, color: _mapGoldLight, size: 28),
         ),
       _StopState.tomorrow => (
           null,
-          const Color(0xFF1D1C24),
+          _mapTomorrowFill,
           const Color(0xFF8C86B8),
-          const Icon(Icons.nightlight_round,
-              color: Color(0xFFC9C3F0), size: 26),
+          Icon(Icons.nightlight_round,
+              color: _mapTomorrowInk, size: 26),
         ),
       _ => (
           null,
-          const Color(0xFF1A1916),
-          Colors.white.withValues(alpha: .18),
+          _mapLockedFill,
+          _mapInk(.18),
           Text('${step.sequenceNo}',
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: .45),
+                  color: _mapInk(.45),
                   fontSize: 17,
                   fontWeight: FontWeight.w800)),
         ),
@@ -617,7 +641,7 @@ class _TrailNode extends StatelessWidget {
         border: Border.all(color: border, width: isCurrent ? 3 : 2),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: .45),
+            color: _mapShadow(.45),
             blurRadius: 10,
             offset: const Offset(0, 5),
           ),
@@ -696,7 +720,7 @@ class _PulsingHaloState extends State<_PulsingHalo>
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: .4),
+                    color: _mapShadow(.4),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -744,20 +768,20 @@ class _TrailLabel extends StatelessWidget {
     final statusColor = switch (state) {
       _StopState.done => _mapGold,
       _StopState.dialogueReady || _StopState.wordsNeeded => _mapGoldLight,
-      _StopState.tomorrow => const Color(0xFFC9C3F0),
-      _ => Colors.white.withValues(alpha: .4),
+      _StopState.tomorrow => _mapTomorrowInk,
+      _ => _mapInk(.4),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: isCurrent
-            ? const Color(0xFF2A251B)
-            : Colors.black.withValues(alpha: dim ? .18 : .32),
+            ? _mapCurrentFill
+            : _mapShadow(dim ? .18 : .32),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isCurrent
               ? _mapGold.withValues(alpha: .8)
-              : Colors.white.withValues(alpha: .06),
+              : _mapInk(.06),
         ),
       ),
       child: Column(
@@ -768,7 +792,7 @@ class _TrailLabel extends StatelessWidget {
           Text('${step.levelCode} · DURAK ${step.sequenceNo}',
               maxLines: 1,
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: dim ? .3 : .5),
+                  color: _mapInk(dim ? .3 : .5),
                   fontSize: 9.5,
                   letterSpacing: .8,
                   fontWeight: FontWeight.w800)),
@@ -778,7 +802,7 @@ class _TrailLabel extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: alignEnd ? TextAlign.end : TextAlign.start,
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: dim ? .5 : .95),
+                  color: _mapInk(dim ? .5 : .95),
                   fontSize: 13.5,
                   height: 1.2,
                   fontWeight: FontWeight.w800)),
@@ -803,11 +827,11 @@ class _TrailEnd extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF1E1A12), _mapBase],
+            colors: [_mapEndTint, _mapBase],
           ),
         ),
         child: Center(
@@ -818,10 +842,10 @@ class _TrailEnd extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: allDone
-                    ? const LinearGradient(
+                    ? LinearGradient(
                         colors: [_mapGoldLight, AppTheme.accentDark])
                     : null,
-                color: allDone ? null : const Color(0xFF1C1A16),
+                color: allDone ? null : _mapCard,
                 border: Border.all(color: _mapGold, width: 2),
                 boxShadow: [
                   BoxShadow(
@@ -835,8 +859,8 @@ class _TrailEnd extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(allDone ? 'Zirvedesin!' : 'Zirve',
-                style: const TextStyle(
-                    color: Colors.white,
+                style: TextStyle(
+                    color: _mapInk(),
                     fontSize: 18,
                     fontWeight: FontWeight.w800)),
             const SizedBox(height: 2),
@@ -845,7 +869,7 @@ class _TrailEnd extends StatelessWidget {
                     ? 'Tüm durakları tamamladın.'
                     : 'Yolun sonunda seni bu kupa bekliyor.',
                 style: TextStyle(
-                    color: Colors.white.withValues(alpha: .6), fontSize: 12)),
+                    color: _mapInk(.6), fontSize: 12)),
           ]),
         ),
       );
@@ -873,8 +897,8 @@ class LearningPathMapButton extends StatelessWidget {
           height: 112,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF221E16), _mapBase],
+            gradient: LinearGradient(
+              colors: [_mapEndTint, _mapBase],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -911,9 +935,9 @@ class LearningPathMapButton extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Yol haritanı aç',
+                        Text('Yol haritanı aç',
                             style: TextStyle(
-                                color: Colors.white,
+                                color: _mapInk(),
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800)),
                         const SizedBox(height: 4),
@@ -921,7 +945,7 @@ class LearningPathMapButton extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: Colors.white.withValues(alpha: .65),
+                                color: _mapInk(.65),
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600)),
                       ],
@@ -983,7 +1007,7 @@ class _MiniTrailPainter extends CustomPainter {
     for (var i = 0; i < points.length; i++) {
       final done = i < reached;
       canvas.drawCircle(points[i], i == points.length - 1 ? 8 : 6,
-          Paint()..color = done ? _mapGold : const Color(0xFF3A352B));
+          Paint()..color = done ? _mapGold : (_mapDark ? const Color(0xFF3A352B) : const Color(0xFFDCD2BE)));
       canvas.drawCircle(
           points[i],
           i == points.length - 1 ? 8 : 6,

@@ -12,68 +12,84 @@ class AppTheme {
   /// internetten indirilmediği için ilk açılışta metinler hemen doğru görünür.
   static const fontFamily = 'PlusJakartaSans';
 
-  // ── Marka: derin siyah (kömür) ────────────────────────────────────────
-  static const Color primaryLight = Color(0xFFF3EEE2);
-  static const Color primary = Color(0xFF1B1A18);
-  static const Color primaryDark = Color(0xFF0E0D0C);
+  /// Başlıklar için zarif serif yazı tipi (Playfair Display).
+  static const displayFontFamily = 'PlayfairDisplay';
 
-  // ── Vurgu: mat altın ──────────────────────────────────────────────────
+  // ── Mürekkep (metin ve az kullanılan koyu vurgu) ─────────────────────
+  // Siyah artık büyük yüzeylerde değil; yalnızca metinde ve ince detaylarda.
+  static const Color primaryLight = Color(0xFFF6EEDC);
+  static const Color primary = Color(0xFF9C7A36);
+  static const Color primaryDark = Color(0xFF1E1A15);
+  static const Color ink = Color(0xFF1E1A15);
+
+  // ── Altın ─────────────────────────────────────────────────────────────
   static const Color accentLight = Color(0xFFF7EFDC);
-  static const Color accent = Color(0xFFC9A04A);
-  static const Color accentDark = Color(0xFF8A6A22);
+  static const Color accent = Color(0xFFC9A452);
+  static const Color accentDark = Color(0xFF8E6C2B);
   static const Color amberLight = accentLight;
   static const Color amber = accent;
   static const Color amberDark = accentDark;
 
+  /// Parlak altın degrade (ana düğmeler, rozetler, seri).
+  static const List<Color> goldGradient = [
+    Color(0xFFE2C47F),
+    Color(0xFFC9A452),
+    Color(0xFFB08A3E),
+  ];
+
+  /// Altın düğmelerin üzerindeki metin rengi.
+  static const Color onGold = Color(0xFF2A2010);
+
   // ── Mercan ────────────────────────────────────────────────────────────
-  static const Color coralLight = Color(0xFFFDECEA);
-  static const Color coral = Color(0xFFD0654F);
-  static const Color coralDark = Color(0xFFC34A3F);
+  static const Color coralLight = Color(0xFFFBEDE8);
+  static const Color coral = Color(0xFFC9694F);
+  static const Color coralDark = Color(0xFFB2503F);
 
   // ── Zümrüt (başarı) ───────────────────────────────────────────────────
-  static const Color tealLight = Color(0xFFE4F2EA);
-  static const Color teal = Color(0xFF2F8F68);
-  static const Color tealDark = Color(0xFF1F6B4C);
+  static const Color tealLight = Color(0xFFE6F1EA);
+  static const Color teal = Color(0xFF3B8A68);
+  static const Color tealDark = Color(0xFF256B4E);
 
-  // ── Açık yüzeyler ve metin ────────────────────────────────────────────
-  static const Color bgLight = Color(0xFFF8F6F1);
+  // ── Açık yüzeyler ve metin (fildişi) ──────────────────────────────────
+  static const Color bgLight = Color(0xFFFAF7F1);
   static const Color bgCardLight = Color(0xFFFFFFFF);
-  static const Color bgSurfaceLight = Color(0xFFF1EEE6);
-  static const Color border = Color(0xFFE8E3D8);
-  static const Color textPrimaryLight = Color(0xFF151413);
-  static const Color textSecondaryLight = Color(0xFF5C5952);
-  static const Color textMutedLight = Color(0xFF8F8A80);
-  static const Color error = Color(0xFFC8473F);
+  static const Color bgSurfaceLight = Color(0xFFF4EFE5);
+  static const Color border = Color(0xFFEDE5D5);
+  static const Color textPrimaryLight = Color(0xFF1E1A15);
+  static const Color textSecondaryLight = Color(0xFF625B50);
+  static const Color textMutedLight = Color(0xFF9A9183);
+  static const Color error = Color(0xFFC0473F);
   static const Color success = teal;
   static const Color warning = accent;
 
-  // ── Seviye renkleri ───────────────────────────────────────────────────
-  static const Color levelA1 = Color(0xFF2F8F68);
-  static const Color levelA2 = Color(0xFF2E7F8C);
+  // ── Seviye renkleri (altın tonlu, sakin) ──────────────────────────────
+  static const Color levelA1 = Color(0xFF3B8A68);
+  static const Color levelA2 = Color(0xFF3A7D86);
   static const Color levelB1 = Color(0xFFB08A3A);
-  static const Color levelB2 = Color(0xFF8E6A3C);
-  static const Color levelC1 = Color(0xFFC0702F);
-  static const Color levelC2 = Color(0xFFB04A42);
+  static const Color levelB2 = Color(0xFF8E6C3C);
+  static const Color levelC1 = Color(0xFFB8733A);
+  static const Color levelC2 = Color(0xFFA54F45);
 
-  // ── Koyu yüzeyler ve metin ────────────────────────────────────────────
-  static const Color bgDark = Color(0xFF0C0C0B);
-  static const Color bgCard = Color(0xFF171614);
-  static const Color bgSurface = Color(0xFF211F1C);
-  static const Color borderDarkMode = Color(0xFF2E2B25);
-  static const Color primaryOnDark = Color(0xFFD6B46A);
-  static const Color textPrimary = Color(0xFFF4F1EA);
-  static const Color textSecondary = Color(0xFFBEB9AD);
-  static const Color textMuted = Color(0xFF8C877D);
+  // ── Koyu yüzeyler ve metin (sıcak kömür, saf siyah değil) ─────────────
+  static const Color bgDark = Color(0xFF141310);
+  static const Color bgCard = Color(0xFF1D1B17);
+  static const Color bgSurface = Color(0xFF26231E);
+  static const Color borderDarkMode = Color(0xFF33302A);
+  static const Color primaryOnDark = Color(0xFFD8B872);
+  static const Color textPrimary = Color(0xFFF5F1E8);
+  static const Color textSecondary = Color(0xFFC2BCAF);
+  static const Color textMuted = Color(0xFF8F897E);
 
-  // ── Degradeler ────────────────────────────────────────────────────────
-  /// Öne çıkan kartlar (günün planı, öğrenme yolu, diyalog başlığı).
+  // ── Öne çıkan (hero) kartlar ──────────────────────────────────────────
+  /// Açık temada şampanya: siyah blok yerine sıcak fildişi + altın.
   static const List<Color> heroGradientLight = [
-    Color(0xFF1B1A18),
-    Color(0xFF34302A),
+    Color(0xFFFFFCF6),
+    Color(0xFFF8EEDA),
+    Color(0xFFF1E2C2),
   ];
   static const List<Color> heroGradientDark = [
-    Color(0xFF1E1C19),
-    Color(0xFF2E2A22),
+    Color(0xFF231F18),
+    Color(0xFF2C261B),
   ];
 
   /// Seri / ateş vurgusu.
@@ -83,10 +99,10 @@ class AppTheme {
   ];
 
   /// Hero kartlarının üstündeki altın vurgu.
-  static const Color heroHighlight = Color(0xFFE3C27A);
+  static const Color heroHighlight = Color(0xFFB8913F);
 
-  /// Hero kartlarındaki ilerleme çubukları için şampanya altını.
-  static const Color heroSuccess = Color(0xFFD9B566);
+  /// Hero kartlarındaki ilerleme çubukları için altın.
+  static const Color heroSuccess = Color(0xFFC9A452);
 
   static List<Color> heroGradient(bool isDark) =>
       isDark ? heroGradientDark : heroGradientLight;
@@ -97,35 +113,88 @@ class AppTheme {
         colors: heroGradient(isDark),
       );
 
+  /// Hero kartının altın kılcal çerçevesi.
+  static Border heroBorder(bool isDark) => Border.all(
+        color: (isDark ? primaryOnDark : accent)
+            .withValues(alpha: isDark ? .28 : .42),
+        width: 1,
+      );
+
+  static Color heroForeground(bool isDark) => isDark ? textPrimary : ink;
+  static Color heroForegroundSoft(bool isDark) =>
+      isDark ? textSecondary : const Color(0xFF5E5547);
+  static Color heroTrack(bool isDark) =>
+      isDark ? Colors.white.withValues(alpha: .12) : const Color(0xFFE9DCBD);
+  static Color heroAccent(bool isDark) => isDark ? primaryOnDark : accentDark;
+
   // ── Gölgeler ve yarıçaplar ────────────────────────────────────────────
   static const double radiusSm = 12;
   static const double radiusMd = 16;
   static const double radiusLg = 22;
 
-  /// Kartlar için yumuşak, katmanlı gölge.
+  /// Kartlar için yumuşak, sıcak tonlu katmanlı gölge.
   static List<BoxShadow> softShadow(bool isDark) => isDark
       ? const []
       : const [
           BoxShadow(
-            color: Color(0x0A1A1712),
+            color: Color(0x0A3B2C10),
+            blurRadius: 3,
+            offset: Offset(0, 1),
+          ),
+          BoxShadow(
+            color: Color(0x0F3B2C10),
+            blurRadius: 22,
+            offset: Offset(0, 8),
+          ),
+        ];
+
+  /// Hero kartları için altın tonlu, yayvan gölge.
+  static List<BoxShadow> heroShadow(bool isDark) => isDark
+      ? [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .35),
+            blurRadius: 26,
+            offset: const Offset(0, 12),
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x14A07A2E),
             blurRadius: 4,
             offset: Offset(0, 1),
           ),
           BoxShadow(
-            color: Color(0x101A1712),
-            blurRadius: 24,
-            offset: Offset(0, 10),
+            color: Color(0x24A07A2E),
+            blurRadius: 34,
+            offset: Offset(0, 14),
           ),
         ];
 
-  /// Hero kartları için renkli gölge.
-  static List<BoxShadow> heroShadow(bool isDark) => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? .35 : .22),
-          blurRadius: 28,
-          offset: const Offset(0, 14),
-        ),
-      ];
+  /// Altın düğme gölgesi.
+  static const List<BoxShadow> goldShadow = [
+    BoxShadow(
+      color: Color(0x40B08A3E),
+      blurRadius: 18,
+      offset: Offset(0, 7),
+    ),
+  ];
+
+  /// Serif başlık stili (ekranların kendi başlıkları için).
+  static TextStyle display({
+    double? fontSize,
+    FontWeight fontWeight = FontWeight.w700,
+    double? letterSpacing,
+    double? height,
+    Color? color,
+  }) =>
+      TextStyle(
+        fontFamily: displayFontFamily,
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        letterSpacing: letterSpacing ?? -.2,
+        height: height,
+        color: color,
+      );
 
   /// Marka yazı tipiyle metin stili (ButtonStyle.textStyle gibi tema
   /// yazı tipini devralmayan yerler için).
@@ -150,20 +219,42 @@ class AppTheme {
         .apply(fontFamily: fontFamily)
         .apply(bodyColor: strong, displayColor: strong);
     return t.copyWith(
+      // Başlıklar serif (Playfair Display): dergi gibi zarif bir hiyerarşi.
       displayLarge: t.displayLarge?.copyWith(
-          fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -1.0),
+          fontFamily: displayFontFamily,
+          fontSize: 36,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.6),
       displayMedium: t.displayMedium?.copyWith(
-          fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8),
+          fontFamily: displayFontFamily,
+          fontSize: 30,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.5),
       displaySmall: t.displaySmall?.copyWith(
-          fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -.6),
+          fontFamily: displayFontFamily,
+          fontSize: 26,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.4),
       headlineLarge: t.headlineLarge?.copyWith(
-          fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -.6),
+          fontFamily: displayFontFamily,
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.4),
       headlineMedium: t.headlineMedium?.copyWith(
-          fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.5),
+          fontFamily: displayFontFamily,
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.3),
       headlineSmall: t.headlineSmall?.copyWith(
-          fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4),
+          fontFamily: displayFontFamily,
+          fontSize: 23,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.3),
       titleLarge: t.titleLarge?.copyWith(
-          fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -.3),
+          fontFamily: displayFontFamily,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.2),
       titleMedium: t.titleMedium?.copyWith(
           fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -.2),
       titleSmall:
@@ -189,6 +280,8 @@ class AppTheme {
     required Color inputFill,
     required Color navIndicator,
     required Color snackBg,
+    required Color ctaBackground,
+    required Color ctaForeground,
   }) {
     final isDark = brightness == Brightness.dark;
     final base = isDark
@@ -207,7 +300,13 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       textTheme: textTheme,
-      splashFactory: InkSparkle.splashFactory,
+      // InkSparkle ilk dokunuşta shader derlediği için Android'de takılma
+      // yapıyordu; InkRipple hafif ve anında.
+      splashFactory: InkRipple.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+      }),
       appBarTheme: AppBarTheme(
         backgroundColor: background,
         foregroundColor: strongText,
@@ -216,21 +315,21 @@ class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          fontFamily: fontFamily,
-          fontSize: 19,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -.4,
+          fontFamily: displayFontFamily,
+          fontSize: 21,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.2,
           color: strongText,
         ),
       ),
       cardTheme: CardThemeData(
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: isDark ? 0 : 1.5,
-        shadowColor: const Color(0x331A1712),
+        elevation: isDark ? 0 : 1,
+        shadowColor: const Color(0x223B2C10),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusLg),
-          side: isDark ? BorderSide(color: outline) : BorderSide.none,
+          side: BorderSide(color: outline.withValues(alpha: isDark ? 1 : .8)),
         ),
         margin: EdgeInsets.zero,
       ),
@@ -264,8 +363,10 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
+          backgroundColor: ctaBackground,
+          foregroundColor: ctaForeground,
+          disabledBackgroundColor: ctaBackground.withValues(alpha: .38),
+          disabledForegroundColor: ctaForeground.withValues(alpha: .55),
           elevation: 0,
           shadowColor: Colors.transparent,
           minimumSize: const Size(48, 52),
@@ -276,8 +377,10 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
+          backgroundColor: ctaBackground,
+          foregroundColor: ctaForeground,
+          disabledBackgroundColor: ctaBackground.withValues(alpha: .38),
+          disabledForegroundColor: ctaForeground.withValues(alpha: .55),
           minimumSize: const Size(48, 52),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: buttonShape,
@@ -340,8 +443,8 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: isDark ? 0 : 3,
-        shadowColor: const Color(0x261A1712),
+        elevation: 0,
+        shadowColor: Colors.transparent,
         height: 70,
         indicatorColor: navIndicator,
         indicatorShape: RoundedRectangleBorder(
@@ -385,9 +488,9 @@ class AppTheme {
       primary: primary,
       onPrimary: Colors.white,
       primaryContainer: primaryLight,
-      onPrimaryContainer: primaryDark,
+      onPrimaryContainer: const Color(0xFF6B511C),
       secondary: accent,
-      onSecondary: const Color(0xFF3A2600),
+      onSecondary: onGold,
       secondaryContainer: accentLight,
       onSecondaryContainer: accentDark,
       tertiary: teal,
@@ -398,10 +501,10 @@ class AppTheme {
       surfaceContainerLowest: bgCardLight,
       surfaceContainerLow: bgSurfaceLight,
       surfaceContainer: bgSurfaceLight,
-      surfaceContainerHigh: const Color(0xFFEAE6DC),
+      surfaceContainerHigh: const Color(0xFFEDE6D8),
       onSurface: textPrimaryLight,
       onSurfaceVariant: textSecondaryLight,
-      outline: const Color(0xFFD3CDBF),
+      outline: const Color(0xFFD9CFBC),
       outlineVariant: border,
       surfaceTint: Colors.transparent,
       error: error,
@@ -419,6 +522,8 @@ class AppTheme {
       inputFill: bgCardLight,
       navIndicator: primaryLight,
       snackBg: textPrimaryLight,
+      ctaBackground: accent,
+      ctaForeground: onGold,
     );
   }
 
@@ -441,10 +546,10 @@ class AppTheme {
       surfaceContainerLowest: bgDark,
       surfaceContainerLow: bgSurface,
       surfaceContainer: bgSurface,
-      surfaceContainerHigh: const Color(0xFF2A2724),
+      surfaceContainerHigh: const Color(0xFF2E2A24),
       onSurface: textPrimary,
       onSurfaceVariant: textSecondary,
-      outline: const Color(0xFF3D3931),
+      outline: const Color(0xFF423D34),
       outlineVariant: borderDarkMode,
       surfaceTint: Colors.transparent,
       error: const Color(0xFFF08A80),
@@ -462,6 +567,8 @@ class AppTheme {
       inputFill: bgSurface,
       navIndicator: const Color(0xFF2E2716),
       snackBg: bgSurface,
+      ctaBackground: primaryOnDark,
+      ctaForeground: const Color(0xFF1A1405),
     );
   }
 }
@@ -485,6 +592,21 @@ extension AppThemeColorRoles on BuildContext {
 
   /// Kartlar için yumuşak gölge (koyu temada yok).
   List<BoxShadow> get appCardShadow => AppTheme.softShadow(isDarkMode);
+
+  /// Hero kartlarının üzerindeki metin ve detay renkleri.
+  Color get heroFg => AppTheme.heroForeground(isDarkMode);
+  Color get heroFgSoft => AppTheme.heroForegroundSoft(isDarkMode);
+  Color get heroTrack => AppTheme.heroTrack(isDarkMode);
+  Color get heroAccent => AppTheme.heroAccent(isDarkMode);
+
+  /// Hero kartının tam dekorasyonu: şampanya degrade, altın kılcal
+  /// çerçeve ve sıcak gölge.
+  BoxDecoration heroDecoration({double radius = 28}) => BoxDecoration(
+        gradient: appHeroGradient,
+        borderRadius: BorderRadius.circular(radius),
+        border: AppTheme.heroBorder(isDarkMode),
+        boxShadow: AppTheme.heroShadow(isDarkMode),
+      );
 }
 
 /// Yumuşak gölgeli, dokunulabilir premium yüzey kartı.
@@ -514,9 +636,11 @@ class AppSurfaceCard extends StatelessWidget {
         color: color ?? context.appSurface,
         shape: RoundedRectangleBorder(
           borderRadius: borderRadius,
-          side: context.isDarkMode
-              ? BorderSide(color: context.appOutline)
-              : BorderSide.none,
+          side: BorderSide(
+            color: context.isDarkMode
+                ? context.appOutline
+                : context.appOutline.withValues(alpha: .75),
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: onTap == null

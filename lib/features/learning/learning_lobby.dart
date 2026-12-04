@@ -8,6 +8,7 @@ part of 'learning_screen.dart';
 final _categorySessionPlanProvider = FutureProvider.autoDispose
     .family<StudySessionPlan, ({String level, LearningContentType type})>(
         (ref, args) async {
+  ref.cacheFor(const Duration(minutes: 5));
   final level = args.level;
   final contentType = args.type;
   final repo = ref.watch(vocabularyRepositoryProvider);
@@ -103,10 +104,7 @@ class _CategoryLearningLobby extends ConsumerWidget {
                   const SizedBox(height: 5),
                   Text(
                     contentType.label,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -.5,
-                        ),
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 5),
                   Text(
@@ -121,31 +119,17 @@ class _CategoryLearningLobby extends ConsumerWidget {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: AppTheme.heroGradientLight,
-                      ),
-                      borderRadius: BorderRadius.circular(25),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.primaryDark.withValues(alpha: .18),
-                          blurRadius: 22,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
+                    decoration: context.heroDecoration(radius: 26),
                     child: Row(
                       children: [
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'BUGÜNÜN SEANSI',
                                 style: TextStyle(
-                                  color: AppTheme.heroHighlight,
+                                  color: context.heroAccent,
                                   fontSize: 10,
                                   letterSpacing: 1.1,
                                   fontWeight: FontWeight.w900,
@@ -158,8 +142,8 @@ class _CategoryLearningLobby extends ConsumerWidget {
                                     : planAsync.hasError
                                         ? 'Seans yüklenemedi'
                                         : '${plan?.wordCount ?? 0} kelime hazır',
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: context.heroFg,
                                   fontSize: 23,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -168,7 +152,7 @@ class _CategoryLearningLobby extends ConsumerWidget {
                               Text(
                                 'Seviye $level · ${contentType.shortLabel} çalışması',
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .76),
+                                  color: context.heroFgSoft,
                                   fontSize: 12,
                                 ),
                               ),
@@ -343,11 +327,13 @@ class _GoalMapBadge extends StatelessWidget {
                 width: 53,
                 height: 70,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.appSurface,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: AppTheme.accent.withValues(alpha: .35)),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x33000000),
+                      color: Color(0x1F6B5320),
                       blurRadius: 10,
                       offset: Offset(0, 5),
                     ),
@@ -366,15 +352,15 @@ class _GoalMapBadge extends StatelessWidget {
                   CircularProgressIndicator(
                     value: progress,
                     strokeWidth: 5,
-                    backgroundColor: AppTheme.primaryDark,
-                    valueColor: const AlwaysStoppedAnimation(
-                      AppTheme.heroHighlight,
+                    backgroundColor: context.heroTrack,
+                    valueColor: AlwaysStoppedAnimation(
+                      context.heroAccent,
                     ),
                   ),
                   Text(
                     '$studied',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.heroFg,
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
                     ),
@@ -382,11 +368,11 @@ class _GoalMapBadge extends StatelessWidget {
                 ],
               ),
             ),
-            const Positioned(
+            Positioned(
               right: 1,
               top: 1,
               child: Icon(Icons.auto_awesome_rounded,
-                  color: AppTheme.heroHighlight, size: 19),
+                  color: context.heroAccent, size: 19),
             ),
           ],
         ),
@@ -606,9 +592,9 @@ class _TodayPathSection extends ConsumerWidget {
             fontWeight: FontWeight.w800));
 
     final body = pathAsync.when<Widget>(
-      loading: () => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 40),
-        child: Center(child: CircularProgressIndicator()),
+      loading: () => const SizedBox(
+        height: 260,
+        child: SkeletonList(itemCount: 3, showHero: false, itemHeight: 72),
       ),
       error: (_, __) => _PathNotice(
         icon: Icons.cloud_off_rounded,

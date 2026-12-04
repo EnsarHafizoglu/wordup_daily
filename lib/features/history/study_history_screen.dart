@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../data/models/dialogue.dart';
 import '../../data/models/learning_content_type.dart';
 import '../../data/repositories/daily_review_repository.dart';
@@ -312,8 +313,7 @@ class StudyHistoryDayScreen extends ConsumerWidget {
                 ),
                 Expanded(
                   child: dataAsync.when(
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
+                    loading: () => const SkeletonList(itemCount: 5),
                     error: (_, __) => const Padding(
                       padding: EdgeInsets.all(20),
                       child: _HistoryEmpty(
