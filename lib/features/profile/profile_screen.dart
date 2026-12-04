@@ -96,15 +96,7 @@ class ProfileScreen extends ConsumerWidget {
                             _SettingsTile(
                               icon: Icons.people_alt_rounded,
                               color: Theme.of(context).colorScheme.primary,
-                              title: 'Seri arkadaşları',
-                              subtitle: 'Birlikte seri tut, birbirinizi dürtün',
-                              onTap: () => context.push('/friends'),
-                            ),
-                            const _TileDivider(),
-                            _SettingsTile(
-                              icon: Icons.card_giftcard_rounded,
-                              color: Theme.of(context).colorScheme.primary,
-                              title: 'Davet et, ikiniz de kazanın',
+                              title: 'Arkadaşlar ve davetler',
                               subtitle: _inviteSubtitle(
                                   ref.watch(socialProvider).valueOrNull),
                               onTap: () => context.push('/friends'),

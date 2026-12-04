@@ -33,6 +33,18 @@ class DailyStudyHistoryItem {
   final bool? remembered;
 }
 
+class MemoryGameCompletionSummary {
+  const MemoryGameCompletionSummary({
+    required this.correctPairs,
+    required this.wrongAttempts,
+    required this.durationSeconds,
+  });
+
+  final int correctPairs;
+  final int wrongAttempts;
+  final int durationSeconds;
+}
+
 /// Persists the words shown by the real home-screen widget and the learner's
 /// resumable end-of-day recall session on this device.
 class DailyReviewRepository {
@@ -542,6 +554,26 @@ class DailyReviewRepository {
       limit: 1,
     );
     return rows.isNotEmpty;
+  }
+
+  Future<MemoryGameCompletionSummary?> getMemoryGameCompletionForDate([
+    DateTime? at,
+  ]) async {
+    final database = await _databaseHelper.db;
+    final rows = await database.query(
+      _memoryCompletionsTable,
+      columns: ['correct_pairs', 'wrong_attempts', 'duration_seconds'],
+      where: _scopeWhere('game_date'),
+      whereArgs: _scopeArgs(dateKey(at)),
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    return MemoryGameCompletionSummary(
+      correctPairs: (row['correct_pairs'] as num?)?.toInt() ?? 0,
+      wrongAttempts: (row['wrong_attempts'] as num?)?.toInt() ?? 0,
+      durationSeconds: (row['duration_seconds'] as num?)?.toInt() ?? 0,
+    );
   }
 
   Future<List<VocabularyWord>> getTodayStudyWords() async {

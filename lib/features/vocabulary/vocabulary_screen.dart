@@ -407,6 +407,8 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                           words: data.words,
                           dialogues: data.dialogues,
                           onTapWord: _showDetails,
+                          onSpeakWord: (word) =>
+                              speakEnglish(ref.read(_ttsProvider), word.word),
                           onTapDialogue: (dialogue) =>
                               context.push('/dialogues/${dialogue.id}'),
                         );
@@ -605,12 +607,14 @@ class _LibraryList extends StatelessWidget {
   final List<VocabularyWord> words;
   final List<Dialogue> dialogues;
   final ValueChanged<VocabularyWord> onTapWord;
+  final ValueChanged<VocabularyWord> onSpeakWord;
   final ValueChanged<Dialogue> onTapDialogue;
 
   const _LibraryList({
     required this.words,
     required this.dialogues,
     required this.onTapWord,
+    required this.onSpeakWord,
     required this.onTapDialogue,
   });
 
@@ -633,6 +637,7 @@ class _LibraryList extends StatelessWidget {
         return _WordCard(
           word: word,
           onTap: () => onTapWord(word),
+          onSpeak: () => onSpeakWord(word),
         );
       },
     );
@@ -719,10 +724,12 @@ class _LibraryTypeBadge extends StatelessWidget {
 class _WordCard extends StatelessWidget {
   final VocabularyWord word;
   final VoidCallback onTap;
+  final VoidCallback onSpeak;
 
   const _WordCard({
     required this.word,
     required this.onTap,
+    required this.onSpeak,
   });
 
   @override
@@ -848,8 +855,30 @@ class _WordCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Icon(Icons.arrow_forward_rounded,
-                          color: color.withValues(alpha: .8), size: 17),
+                      Semantics(
+                        button: true,
+                        label: '${word.word} sesli dinle',
+                        child: Material(
+                          color: color.withValues(alpha: .12),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: onSpeak,
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                Icons.volume_up_rounded,
+                                color: color,
+                                size: 19,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.chevron_right_rounded,
+                          color: color.withValues(alpha: .65), size: 19),
                     ],
                   ),
                 ),
