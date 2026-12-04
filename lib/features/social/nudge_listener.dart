@@ -37,7 +37,12 @@ class _NudgeListenerState extends ConsumerState<NudgeListener>
   }
 
   void _subscribe() {
-    final user = ref.read(supabaseClientProvider).auth.currentUser;
+    final User? user;
+    try {
+      user = ref.read(supabaseClientProvider).auth.currentUser;
+    } catch (_) {
+      return; // Supabase hazır değil (ör. testler).
+    }
     if (user == null) {
       _unsubscribe();
       return;

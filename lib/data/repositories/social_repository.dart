@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/constants/app_constants.dart';
+
 /// Seri arkadaşı, Dürt ve davet verileri. Tüm yazma işlemleri Supabase'deki
 /// güvenli fonksiyonlardan geçer; uygulama tablolara doğrudan yazmaz.
 class SocialRepository {
@@ -102,15 +104,16 @@ class SocialRepository {
   static String normalizeCode(String code) =>
       code.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
 
-  static String inviteLink(String code) => 'wordupdaily:///davet?kod=$code';
-
-  static String inviteMessage(String code, String? username) =>
-      'WordUp Daily\'de her gün bir durakla İngilizce öğreniyorum. '
-      'Bana katıl, serimizi birlikte tutalım!\n\n'
+  /// Sade, paylaşılabilir davet metni: kod, indirme linki ve tek adım.
+  static String inviteMessage(String code) =>
+      'WordUp Daily\'de her gün kısa bir durakla İngilizce öğreniyorum. '
+      'Birlikte seri tutalım mı?\n'
+      '\n'
       'Davet kodum: $code\n'
-      '${username == null ? '' : 'Kullanıcı adım: @$username\n'}'
-      'Uygulama yüklüyse bu linke dokun: ${inviteLink(code)}\n\n'
-      'İlk durağını bitirdiğinde ikimiz de 1 seri koruyucu kazanırız.';
+      'Uygulamayı indir: ${AppConstants.downloadUrl}\n'
+      '\n'
+      'Profil > Seri arkadaşları bölümüne kodu gir. İlk durağını '
+      'bitirdiğinde ikimiz de 1 seri koruyucu kazanırız.';
 
   /// Android paylaşım penceresini açar; olmazsa metni panoya kopyalar.
   static Future<bool> share(String text) async {

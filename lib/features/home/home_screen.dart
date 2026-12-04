@@ -169,7 +169,7 @@ class HomeScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 10),
                           const Spacer(),
                           Text(
                             name.isEmpty ? greeting : '$greeting, $name',
@@ -190,7 +190,7 @@ class HomeScreen extends ConsumerWidget {
                                 color: context.appOnSurfaceVariant,
                                 fontSize: 13.5),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 10),
                           const Spacer(),
                           _GoalHero(
                             wordsLearned: todayDone || step == null
@@ -202,7 +202,7 @@ class HomeScreen extends ConsumerWidget {
                             actionLabel: actionLabel,
                             onStart: onStart,
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           const Spacer(),
                           _WeeklyStreakStrip(
                             streakCount: streak?.count ?? 0,
@@ -212,14 +212,13 @@ class HomeScreen extends ConsumerWidget {
                                     .valueOrNull
                                     ?.freezeDays ??
                                 const {},
+                            footer: const HomeBuddyCard(embedded: true),
                             onOpenHistory: () => context.push('/history'),
                             onSelectDate: (date) => context.push(
                               '/history?date=${DailyReviewRepository.dateKey(date)}',
                             ),
                           ),
                           const SizedBox(height: 10),
-                          const HomeBuddyCard(),
-                          const SizedBox(height: 12),
                           const Spacer(),
                           Row(children: [
                             Expanded(
@@ -296,6 +295,7 @@ class _WeeklyStreakStrip extends StatelessWidget {
     required this.streakCount,
     required this.completedDays,
     this.freezeDays = const {},
+    this.footer,
     required this.onOpenHistory,
     required this.onSelectDate,
   });
@@ -305,6 +305,9 @@ class _WeeklyStreakStrip extends StatelessWidget {
 
   /// Days saved by a streak freeze.
   final Set<String> freezeDays;
+
+  /// Kartın altında, ince bir çizgiyle ayrılan satır (seri arkadaşı).
+  final Widget? footer;
   final VoidCallback onOpenHistory;
   final ValueChanged<DateTime> onSelectDate;
 
@@ -327,157 +330,180 @@ class _WeeklyStreakStrip extends StatelessWidget {
       child: Material(
         color: context.appSurface,
         borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        child: InkWell(
-          onTap: onOpenHistory,
-          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: AppTheme.streakGradient,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: streakAccent.withValues(alpha: .28),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.local_fire_department_rounded,
-                      color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: onOpenHistory,
+              borderRadius: footer == null
+                  ? BorderRadius.circular(AppTheme.radiusLg)
+                  : const BorderRadius.vertical(
+                      top: Radius.circular(AppTheme.radiusLg)),
+              child: Padding(
+                padding:
+                    EdgeInsets.fromLTRB(12, 12, 12, footer == null ? 12 : 6),
+                child: Row(
                   children: [
-                    Text('GÜN SERİSİ',
-                        style: TextStyle(
-                            color: context.appOnSurfaceMuted,
-                            fontSize: 8,
-                            letterSpacing: .35,
-                            fontWeight: FontWeight.w900)),
-                    Text('$streakCount gün',
-                        style: TextStyle(
-                            color: context.appOnSurface,
-                            fontSize: 15,
-                            height: 1.1,
-                            fontWeight: FontWeight.w900)),
-                    Text(
-                      todayCompleted
-                          ? 'Bugün tamamlandı'
-                          : streakCount > 0
-                              ? 'Serini koru'
-                              : 'İlk gününü başlat',
-                      style: TextStyle(
-                          color: todayCompleted ? accent : streakAccent,
-                          fontSize: 8,
-                          fontWeight: FontWeight.w800),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: AppTheme.streakGradient,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: streakAccent.withValues(alpha: .28),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.local_fire_department_rounded,
+                          color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('GÜN SERİSİ',
+                            style: TextStyle(
+                                color: context.appOnSurfaceMuted,
+                                fontSize: 8,
+                                letterSpacing: .35,
+                                fontWeight: FontWeight.w900)),
+                        Text('$streakCount gün',
+                            style: TextStyle(
+                                color: context.appOnSurface,
+                                fontSize: 15,
+                                height: 1.1,
+                                fontWeight: FontWeight.w900)),
+                        Text(
+                          todayCompleted
+                              ? 'Bugün tamamlandı'
+                              : streakCount > 0
+                                  ? 'Serini koru'
+                                  : 'İlk gününü başlat',
+                          style: TextStyle(
+                              color: todayCompleted ? accent : streakAccent,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: List.generate(
+                              7,
+                              (index) {
+                                final date = monday.add(Duration(days: index));
+                                final key = DailyReviewRepository.dateKey(date);
+                                final isToday = date.year == today.year &&
+                                    date.month == today.month &&
+                                    date.day == today.day;
+                                final done = completedDays.contains(key);
+                                final frozen =
+                                    !done && freezeDays.contains(key);
+                                return Semantics(
+                                  button: true,
+                                  label:
+                                      '${date.day}.${date.month}. tarihinde çalışmaları gör',
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () => onSelectDate(date),
+                                    child: SizedBox(
+                                      width: 24,
+                                      height: 28,
+                                      child: Center(
+                                        child: Container(
+                                          width: 22,
+                                          height: 22,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: done
+                                                ? streakAccent
+                                                : Colors.transparent,
+                                            border: Border.all(
+                                              color: isToday || done || frozen
+                                                  ? streakAccent
+                                                  : context.appOutline,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: frozen
+                                              ? const Icon(
+                                                  Icons.ac_unit_rounded,
+                                                  color: streakAccent,
+                                                  size: 13)
+                                              : done
+                                                  ? Icon(
+                                                      Icons.check_rounded,
+                                                      color: Theme.of(context)
+                                                                  .brightness ==
+                                                              Brightness.dark
+                                                          ? AppTheme.bgDark
+                                                          : Colors.white,
+                                                      size: 15,
+                                                    )
+                                                  : Text(
+                                                      days[index],
+                                                      style: TextStyle(
+                                                        color: isToday
+                                                            ? streakAccent
+                                                            : context
+                                                                .appOnSurfaceVariant,
+                                                        fontSize: 8,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Container(
+                            width: 22,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              color: context.appBackground,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.keyboard_arrow_down_rounded,
+                                size: 17, color: context.appOnSurfaceMuted),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: List.generate(
-                          7,
-                          (index) {
-                            final date = monday.add(Duration(days: index));
-                            final key = DailyReviewRepository.dateKey(date);
-                            final isToday = date.year == today.year &&
-                                date.month == today.month &&
-                                date.day == today.day;
-                            final done = completedDays.contains(key);
-                            final frozen =
-                                !done && freezeDays.contains(key);
-                            return Semantics(
-                              button: true,
-                              label:
-                                  '${date.day}.${date.month}. tarihinde çalışmaları gör',
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: () => onSelectDate(date),
-                                child: SizedBox(
-                                  width: 24,
-                                  height: 28,
-                                  child: Center(
-                                    child: Container(
-                                      width: 22,
-                                      height: 22,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: done
-                                            ? streakAccent
-                                            : Colors.transparent,
-                                        border: Border.all(
-                                          color: isToday || done || frozen
-                                              ? streakAccent
-                                              : context.appOutline,
-                                        ),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: frozen
-                                          ? const Icon(Icons.ac_unit_rounded,
-                                              color: streakAccent, size: 13)
-                                          : done
-                                          ? Icon(
-                                              Icons.check_rounded,
-                                              color: Theme.of(context)
-                                                          .brightness ==
-                                                      Brightness.dark
-                                                  ? AppTheme.bgDark
-                                                  : Colors.white,
-                                              size: 15,
-                                            )
-                                          : Text(
-                                              days[index],
-                                              style: TextStyle(
-                                                color: isToday
-                                                    ? streakAccent
-                                                    : context
-                                                        .appOnSurfaceVariant,
-                                                fontSize: 8,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Container(
-                        width: 22,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: context.appBackground,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(Icons.keyboard_arrow_down_rounded,
-                            size: 17, color: context.appOnSurfaceMuted),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            if (footer != null) ...[
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 12,
+                endIndent: 12,
+                color: AppTheme.accent.withValues(alpha: .22),
+              ),
+              footer!,
+            ],
+          ],
         ),
       ),
     );
@@ -554,7 +580,7 @@ class _GoalHero extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -570,7 +596,7 @@ class _GoalHero extends StatelessWidget {
                             fontWeight: FontWeight.w700)),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 _GoalMetric(
                   icon: Icons.menu_book_outlined,
                   label: 'KELİME',
@@ -615,7 +641,7 @@ class _GoalHero extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 GoldButton(
                   height: 50,
                   label: actionLabel,
@@ -713,7 +739,7 @@ class _HomeTile extends StatelessWidget {
       radius: AppTheme.radiusMd + 2,
       onTap: onTap,
       child: SizedBox(
-        height: 74,
+        height: 64,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(

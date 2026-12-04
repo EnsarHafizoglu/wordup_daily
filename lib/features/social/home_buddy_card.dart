@@ -10,7 +10,11 @@ import '../../data/repositories/social_repository.dart';
 /// Ana ekrandaki tek satırlık seri arkadaşı kartı: gelen dürtme, bekleyen
 /// istek, ortak seri ve Dürt düğmesi ya da davet çağrısı.
 class HomeBuddyCard extends ConsumerStatefulWidget {
-  const HomeBuddyCard({super.key});
+  const HomeBuddyCard({super.key, this.embedded = false});
+
+  /// Başka bir kartın (gün serisi) altına çizgisiz yerleşir; ana sayfa
+  /// böylece kaydırmadan tek ekrana sığar.
+  final bool embedded;
 
   @override
   ConsumerState<HomeBuddyCard> createState() => _HomeBuddyCardState();
@@ -64,6 +68,7 @@ class _HomeBuddyCardState extends ConsumerState<HomeBuddyCard> {
       final nudge = social.nudges.first;
       final others = social.nudges.length - 1;
       return _Shell(
+        embedded: widget.embedded,
         highlighted: true,
         leading: const _Badge(icon: Icons.back_hand_rounded),
         eyebrow: 'DÜRTÜLDÜN',
@@ -86,6 +91,7 @@ class _HomeBuddyCardState extends ConsumerState<HomeBuddyCard> {
     final incoming = social?.incoming ?? const <StreakBuddy>[];
     if (incoming.isNotEmpty) {
       return _Shell(
+        embedded: widget.embedded,
         highlighted: true,
         leading: _Initial(incoming.first),
         eyebrow: 'SERİ ARKADAŞI İSTEĞİ',
@@ -126,6 +132,7 @@ class _HomeBuddyCardState extends ConsumerState<HomeBuddyCard> {
         status = 'İkiniz de bugünün durağını bekliyor.';
       }
       return _Shell(
+        embedded: widget.embedded,
         leading: _Initial(buddy),
         eyebrow: more > 0 ? 'SERİ ARKADAŞIN · +$more' : 'SERİ ARKADAŞIN',
         title: '${buddy.name} ile ${buddy.jointStreak} gün',
@@ -137,6 +144,7 @@ class _HomeBuddyCardState extends ConsumerState<HomeBuddyCard> {
 
     // 4) Henüz arkadaş yok: davet çağrısı.
     return _Shell(
+      embedded: widget.embedded,
       leading: const _Badge(icon: Icons.group_add_rounded),
       eyebrow: 'SERİ ARKADAŞI',
       title: 'Seriyi bir arkadaşınla tut',
@@ -156,7 +164,10 @@ class _Shell extends StatelessWidget {
     required this.trailing,
     required this.onTap,
     this.highlighted = false,
+    this.embedded = false,
   });
+
+  final bool embedded;
 
   final Widget leading;
   final String eyebrow;
@@ -169,14 +180,31 @@ class _Shell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(AppTheme.radiusLg);
+    if (embedded) {
+      const bottom =
+          BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg));
+      return Material(
+        color: highlighted
+            ? AppTheme.accent.withValues(alpha: .12)
+            : Colors.transparent,
+        borderRadius: bottom,
+        child: InkWell(
+          borderRadius: bottom,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 9),
+            child: _row(context, compact: true),
+          ),
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: highlighted
           ? context.heroDecoration(radius: AppTheme.radiusLg)
           : BoxDecoration(
               borderRadius: radius,
               color: context.appSurface,
-              border:
-                  Border.all(color: AppTheme.accent.withValues(alpha: .32)),
+              border: Border.all(color: AppTheme.accent.withValues(alpha: .32)),
               boxShadow: context.appCardShadow,
             ),
       child: Material(
@@ -186,46 +214,51 @@ class _Shell extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-            child: Row(
-              children: [
-                leading,
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(eyebrow,
-                          maxLines: 1,
-                          style: TextStyle(
-                              color: context.heroAccent,
-                              fontSize: 8.5,
-                              letterSpacing: 1.2,
-                              fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 1),
-                      Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: context.appOnSurface,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800)),
-                      Text(subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: context.appOnSurfaceVariant,
-                              fontSize: 11.5)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                trailing,
-              ],
-            ),
+            child: _row(context),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _row(BuildContext context, {bool compact = false}) {
+    return Row(
+      children: [
+        leading,
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!compact) ...[
+                Text(eyebrow,
+                    maxLines: 1,
+                    style: TextStyle(
+                        color: context.heroAccent,
+                        fontSize: 8.5,
+                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.w900)),
+                const SizedBox(height: 1),
+              ],
+              Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: context.appOnSurface,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800)),
+              Text(subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: context.appOnSurfaceVariant, fontSize: 11.5)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
+        trailing,
+      ],
     );
   }
 }

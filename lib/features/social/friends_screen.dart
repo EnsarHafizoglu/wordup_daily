@@ -137,9 +137,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 
   Future<void> _shareInvite(SocialSnapshot social) async {
-    final username = ref.read(userProfileProvider).valueOrNull?.username;
     final shared = await SocialRepository.share(
-      SocialRepository.inviteMessage(social.inviteCode, username),
+      SocialRepository.inviteMessage(social.inviteCode),
     );
     if (!shared) _toast('Davet metni panoya kopyalandı.');
   }
@@ -368,7 +367,7 @@ class _InviteHero extends StatelessWidget {
                 const SizedBox(height: 14),
                 GoldButton(
                   height: 50,
-                  label: 'Davet linkini paylaş',
+                  label: 'Arkadaşını davet et',
                   icon: Icons.ios_share_rounded,
                   onPressed: onShare,
                 ),
