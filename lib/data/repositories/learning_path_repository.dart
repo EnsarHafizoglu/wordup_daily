@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/learning_unit.dart';
@@ -10,6 +11,25 @@ class LearningPathRepository {
   final VocabularyRepository _vocabularyRepository;
 
   static const _learnedStatuses = {'learning', 'review', 'mastered'};
+  static const _completedDialoguesKey = 'dialogue_completed_ids';
+
+  void _syncCompletedDialogues(String userId, Set<String> dialogueIds) {
+    final rows = [
+      for (final id in dialogueIds)
+        if (int.tryParse(id) != null)
+          {
+            'user_id': userId,
+            'dialogue_id': int.parse(id),
+            'is_completed': true,
+            'completed_at': DateTime.now().toUtc().toIso8601String(),
+          },
+    ];
+    if (rows.isEmpty) return;
+    _client
+        .from('user_dialogue_progress')
+        .upsert(rows, onConflict: 'user_id,dialogue_id')
+        .then((_) {}, onError: (_) {});
+  }
 
   Future<LearningPathSnapshot> getPath({required String levelCap}) async {
     final userId = _client.auth.currentUser?.id;
@@ -66,10 +86,30 @@ class LearningPathRepository {
         .map((row) => row['dialogue_id'])
         .where((id) => id != null)
         .toList();
-    final wordRows = (await _client
-            .from('learning_unit_words')
-            .select('unit_id,word_id,sequence_no')
-            .inFilter('unit_id', unitIds) as List)
+    // These lookups are independent, so fetch them together.
+    final lookups = await Future.wait<dynamic>([
+      _client
+          .from('learning_unit_words')
+          .select('unit_id,word_id,sequence_no')
+          .inFilter('unit_id', unitIds),
+      dialogueIds.isEmpty
+          ? Future.value(const [])
+          : _client
+              .from('user_dialogue_progress')
+              .select('dialogue_id,is_completed')
+              .eq('user_id', userId)
+              .inFilter('dialogue_id', dialogueIds),
+      dialogueIds.isEmpty
+          ? Future.value(const [])
+          : _client
+              .from('dialogues')
+              .select('id,title,title_tr,category,description')
+              .inFilter('id', dialogueIds)
+              .then<List<dynamic>>((rows) => rows as List,
+                  onError: (_) => const []),
+      SharedPreferences.getInstance(),
+    ]);
+    final wordRows = (lookups[0] as List)
         .map((row) => Map<String, dynamic>.from(row as Map))
         .toList();
     wordRows.sort(
@@ -97,19 +137,29 @@ class LearningPathRepository {
       }
     }
 
-    final dialogueProgress = dialogueIds.isEmpty
-        ? <Map<String, dynamic>>[]
-        : (await _client
-                .from('user_dialogue_progress')
-                .select('dialogue_id,is_completed')
-                .eq('user_id', userId)
-                .inFilter('dialogue_id', dialogueIds) as List)
-            .map((row) => Map<String, dynamic>.from(row as Map))
-            .toList();
-    final completedDialogueIds = dialogueProgress
+    final remoteCompleted = (lookups[1] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
         .where((row) => row['is_completed'] == true)
         .map((row) => row['dialogue_id'].toString())
         .toSet();
+    // A dialogue finished while offline is stored on the device first. Count
+    // it here so the next stop opens, and push it to the server again.
+    final prefs = lookups[3] as SharedPreferences;
+    final localCompleted =
+        prefs.getStringList(_completedDialoguesKey)?.toSet() ?? <String>{};
+    final pathDialogueIds = dialogueIds.map((id) => id.toString()).toSet();
+    final unsynced = localCompleted
+        .intersection(pathDialogueIds)
+        .difference(remoteCompleted);
+    if (unsynced.isNotEmpty) _syncCompletedDialogues(userId, unsynced);
+    final completedDialogueIds = {
+      ...remoteCompleted,
+      ...localCompleted.intersection(pathDialogueIds),
+    };
+    final dialogueInfo = <String, Map<String, dynamic>>{
+      for (final row in lookups[2] as List)
+        (row as Map)['id'].toString(): Map<String, dynamic>.from(row),
+    };
 
     final wordIdsByUnit = <String, List<String>>{};
     for (final row in wordRows) {
@@ -133,15 +183,21 @@ class LearningPathRepository {
           ids.isNotEmpty && learnedForUnit.length == ids.length;
       final wordsUnlocked = previousDialogueCompleted && hasDialogue;
       final dialogueCompleted = completedDialogueIds.contains(dialogueId);
-      final dialogueUnlocked = wordsUnlocked && wordsComplete;
+      // A finished dialogue stays open for replay even if a word later drops
+      // back to "new" after a reset.
+      final dialogueUnlocked =
+          dialogueCompleted || (wordsUnlocked && wordsComplete);
+      final info = dialogueInfo[dialogueId];
 
       steps.add(LearningUnitStep(
         id: unitId,
         levelCode: row['level_code'].toString(),
         sequenceNo: (row['sequence_no'] as num).toInt(),
         dialogueId: dialogueId,
-        titleEn: '',
-        titleTr: '',
+        titleEn: (info?['title'] as String?)?.trim() ?? '',
+        titleTr: (info?['title_tr'] as String?)?.trim() ?? '',
+        category: (info?['category'] as String?)?.trim() ?? '',
+        description: (info?['description'] as String?)?.trim() ?? '',
         wordIds: List.unmodifiable(ids),
         learnedWordIds: Set.unmodifiable(learnedForUnit),
         wordsUnlocked: wordsUnlocked,
@@ -150,8 +206,7 @@ class LearningPathRepository {
         dialogueCompleted: dialogueCompleted,
         hasDialogue: hasDialogue,
       ));
-      previousDialogueCompleted =
-          dialogueCompleted && wordsComplete && hasDialogue;
+      previousDialogueCompleted = dialogueCompleted && hasDialogue;
     }
 
     return LearningPathSnapshot(
@@ -195,6 +250,31 @@ class LearningPathRepository {
     return units.difference(unlocked);
   }
 
+  /// The learning-path stop that owns [dialogueId], with the stop after it.
+  /// Returns null when the dialogue is not part of the learning path.
+  Future<({LearningUnitStep step, LearningUnitStep? next})?> stepForDialogue({
+    required String dialogueId,
+    required String levelCap,
+  }) async {
+    final path = await getPath(levelCap: levelCap);
+    for (var index = 0; index < path.steps.length; index++) {
+      final step = path.steps[index];
+      if (step.dialogueId != dialogueId) continue;
+      return (
+        step: step,
+        next: index + 1 < path.steps.length ? path.steps[index + 1] : null,
+      );
+    }
+    final unit = await _client
+        .from('learning_units')
+        .select('id')
+        .eq('dialogue_id', dialogueId)
+        .maybeSingle();
+    if (unit == null) return null;
+    // Part of a higher level than the learner's: treat it as locked.
+    throw const LearningPathLockedException();
+  }
+
   Future<bool?> dialogueAccess({
     required String dialogueId,
     required String levelCap,
@@ -209,4 +289,8 @@ class LearningPathRepository {
     final step = path.step(unit['id'].toString());
     return step?.dialogueUnlocked ?? false;
   }
+}
+
+class LearningPathLockedException implements Exception {
+  const LearningPathLockedException();
 }
