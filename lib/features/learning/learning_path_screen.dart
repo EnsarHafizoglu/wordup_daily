@@ -416,7 +416,7 @@ class _LearningPathTodayDoneCardState
     final countdown = '${two(_left.inHours)}:'
         '${two(_left.inMinutes.remainder(60))}:'
         '${two(_left.inSeconds.remainder(60))}';
-    final dueCount = ref.watch(dueWordsProvider).valueOrNull?.length ?? 0;
+    final dueCount = ref.watch(reviewWordsProvider).valueOrNull?.length ?? 0;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: context.heroDecoration(radius: AppTheme.radiusLg + 4),

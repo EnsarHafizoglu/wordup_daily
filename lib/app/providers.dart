@@ -102,17 +102,6 @@ final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
   }
 });
 
-// Due Words Provider — bugün tekrar edilecek kelimeler
-final dueWordsProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final user = ref.watch(currentUserProvider) ??
-      ref.watch(supabaseClientProvider).auth.currentUser;
-  if (user == null) return [];
-
-  final wordRepo = ref.watch(wordRepositoryProvider);
-  return wordRepo.fetchDueWords(user.id);
-});
-
 final todayNewWordCountProvider = FutureProvider<int>((ref) async {
   final user = ref.watch(currentUserProvider) ??
       ref.watch(supabaseClientProvider).auth.currentUser;
@@ -203,10 +192,53 @@ final socialProvider = FutureProvider<SocialSnapshot?>((ref) async {
 
 final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
   final level = ref.watch(userProfileProvider).valueOrNull?.level;
-  return ref.watch(vocabularyRepositoryProvider).getWordGroupCounts(
+  final pathWordIds = await ref.watch(reachedPathWordIdsProvider.future);
+  final repository = ref.watch(vocabularyRepositoryProvider);
+  final counts = await repository.getWordGroupCounts(
+    contentType: LearningContentType.vocabulary,
+    maxLevel: level,
+    pathWordIds: pathWordIds,
+  );
+  // The review tab shows exactly the list the review session studies.
+  final review = await ref.watch(reviewWordsProvider.future);
+  return {...counts, 'review': review.length};
+});
+
+/// Words of the path stops the learner has reached: stops that are open or
+/// finished, plus any word already learned on a later stop. Today's words and
+/// reviews come only from these, so words of other levels never mix in.
+/// Null when there is no account (the path needs one).
+final reachedPathWordIdsProvider = FutureProvider<Set<String>?>((ref) async {
+  final profile = await ref.watch(userProfileProvider.future);
+  final path =
+      await ref.watch(learningPathProvider(profile?.level ?? 'A1').future);
+  if (path.requiresSignIn) return null;
+  return {
+    for (final step in path.steps)
+      if (step.wordsUnlocked || step.dialogueCompleted)
+        ...step.wordIds
+      else
+        ...step.learnedWordIds,
+  };
+});
+
+/// The one list of words waiting for review. The home card, the learning
+/// screens and the review session all read it, so the count shown is the
+/// number of words the session asks.
+final reviewWordsProvider =
+    FutureProvider<List<VocabularyWord>>((ref) async {
+  ref.watch(todayStudyWordsRevisionProvider);
+  final pathWordIds = await ref.watch(reachedPathWordIdsProvider.future);
+  final level = (await ref.watch(userProfileProvider.future))?.level;
+  final words = await ref.watch(vocabularyRepositoryProvider).getWordsForGroup(
+        'review',
         contentType: LearningContentType.vocabulary,
-        maxLevel: level,
+        // Path stops already fix the levels; without an account, stay at or
+        // below the learner's level.
+        maxLevel: pathWordIds == null ? level : null,
+        pathWordIds: pathWordIds,
       );
+  return List.unmodifiable(words);
 });
 
 /// The home screen and the learning lobby share the same due-first daily plan.
@@ -235,8 +267,12 @@ final dailyVocabularySessionPlanProvider =
     level: level,
     contentType: LearningContentType.vocabulary,
   );
+  // Due words come from the same review list the home card counts.
+  final reviewIds = {
+    for (final word in await ref.watch(reviewWordsProvider.future)) word.id,
+  };
   return StudySessionPlan.newWords(
-    dueWords: results[0],
+    dueWords: results[0].where((word) => reviewIds.contains(word.id)),
     unseenWords: results[1],
     fallbackWords: fallbackWords,
     requestedCount: requestedCount,

@@ -26,13 +26,13 @@ class HomeScreen extends ConsumerWidget {
     }
     final dialoguesToday =
         ref.watch(todayDialogueCountProvider).valueOrNull ?? 0;
-    final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
-    final plan = planAsync.valueOrNull;
     // Today's task is one stop: learn its words, then play its dialogue.
     final todayDone = finishedForToday ||
         (pathAsync.hasValue && pathStep == null) ||
         dialoguesToday > 0;
-    final dueCount = plan?.availableDueWordCount ?? 0;
+    // Same list the review session studies, so the number always matches.
+    final reviewAsync = ref.watch(reviewWordsProvider);
+    final dueCount = reviewAsync.valueOrNull?.length ?? 0;
 
     // One rule drives the plan: learn the words of the next stop, then play
     // the dialogue those words appear in. Free practice comes after the path.
@@ -255,7 +255,7 @@ class HomeScreen extends ConsumerWidget {
                           Row(children: [
                             Expanded(
                               child: _HomeTile(
-                                count: planAsync.isLoading || planAsync.hasError
+                                count: !reviewAsync.hasValue
                                     ? '—'
                                     : '$dueCount',
                                 label: 'TEKRAR',

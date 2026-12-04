@@ -103,11 +103,16 @@ final _libraryProvider = FutureProvider.autoDispose
     return _LibraryData(words: const [], dialogues: visibleDialogues);
   }
   final repo = ref.watch(vocabularyRepositoryProvider);
+  // Today's words and reviews come from the learner's own path stops only.
+  final pathScoped = filter.group == 'daily' || filter.group == 'review';
+  final pathWordIds =
+      pathScoped ? await ref.watch(reachedPathWordIdsProvider.future) : null;
   var words = await repo.getWordsForGroup(
     filter.group,
     search: filter.search,
     contentType: contentType,
-    maxLevel: maxLevel,
+    maxLevel: pathWordIds == null ? maxLevel : null,
+    pathWordIds: pathWordIds,
   );
   if (filter.level != null) {
     words = words.where((w) => w.level == filter.level).toList();

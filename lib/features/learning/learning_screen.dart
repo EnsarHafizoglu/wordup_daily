@@ -200,8 +200,12 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 
   Future<void> _loadUserLevel() async {
     try {
-      // Önce profil, yoksa SharedPreferences
-      final profile = ref.read(userProfileProvider).valueOrNull;
+      // Önce profil, yoksa SharedPreferences. Profil henüz yüklenmediyse
+      // beklenir; eski bir kayıtlı seviyeyle başka seviyeden kelime gelmesin.
+      final profile = ref.read(userProfileProvider).valueOrNull ??
+          await ref
+              .read(userProfileProvider.future)
+              .catchError((Object _) => null);
       if (profile != null) {
         if (mounted) {
           setState(() {
@@ -589,16 +593,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           requestedCount: sessionLimit,
         ).words;
       case LearningMode.review:
-        final dueWords = await repo.getWordsForGroup(
-          'review',
-          contentType: LearningContentType.vocabulary,
-          maxLevel: _level,
-        );
-        dueWords.shuffle();
-        words = StudySessionPlan.fromWords(
-          dueWords,
-          requestedCount: customLimit ?? 15,
-        ).words;
+        // The same list the home card counts: every waiting word, no more.
+        words = [...await ref.read(reviewWordsProvider.future)]..shuffle();
       case LearningMode.mixed:
         final candidateLists = await Future.wait([
           repo.getWords(dueOnly: true),
@@ -631,7 +627,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       return;
     }
 
-    if (words.length > 25) words = words.sublist(0, 25);
+    if (mode != LearningMode.review && words.length > 25) {
+      words = words.sublist(0, 25);
+    }
 
     await _persistNewSession(words, mode);
     if (!mounted) return;
@@ -922,7 +920,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
             dailyGoal: dailyGoal,
           );
           container.invalidate(userStatsProvider);
-          container.invalidate(dueWordsProvider);
+          container.invalidate(reviewWordsProvider);
           container.invalidate(wordGroupCountsProvider);
         }
       } catch (error, stackTrace) {

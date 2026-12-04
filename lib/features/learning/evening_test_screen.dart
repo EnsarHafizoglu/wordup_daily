@@ -283,7 +283,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
     ref.invalidate(todayStudiedWordCountProvider);
     ref.invalidate(dailyStudyStreakProvider);
     ref.invalidate(userStatsProvider);
-    ref.invalidate(dueWordsProvider);
+    ref.invalidate(reviewWordsProvider);
     ref.invalidate(wordGroupCountsProvider);
   }
 

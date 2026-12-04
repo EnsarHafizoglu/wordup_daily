@@ -610,6 +610,7 @@ class VocabularyRepository {
     LearningContentType? contentType,
     String? maxLevel,
     Set<String>? allowedWordIds,
+    Set<String>? pathWordIds,
   }) async {
     final dailyReview = DailyReviewRepository(_databaseHelper);
     final wordRequest = getWords(
@@ -644,6 +645,7 @@ class VocabularyRepository {
       final dueAt =
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
+      if (!_inPathScope(group, word.id, pathWordIds)) return false;
       return switch (group) {
         'daily' => matchesTodayStudyWord(
             wordId: word.id,
@@ -659,9 +661,22 @@ class VocabularyRepository {
     }).toList();
   }
 
+  /// Today's words and reviews come only from the learner's own path stops
+  /// when [pathWordIds] is given, so words of other levels never mix in.
+  static bool _inPathScope(
+    String group,
+    String wordId,
+    Set<String>? pathWordIds,
+  ) {
+    if (pathWordIds == null) return true;
+    if (group != 'daily' && group != 'review') return true;
+    return pathWordIds.contains(wordId);
+  }
+
   Future<Map<String, int>> getWordGroupCounts({
     LearningContentType? contentType,
     String? maxLevel,
+    Set<String>? pathWordIds,
   }) async {
     final words = await getWords(contentType: contentType, maxLevel: maxLevel);
     final progress = await _getCurrentAccountProgress();
@@ -681,15 +696,17 @@ class VocabularyRepository {
       final dueAt =
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
-      if (matchesTodayStudyWord(
-        wordId: word.id,
-        word: word.word,
-        studiedWordIds: todayIds,
-        studiedWordTexts: todayWordTexts,
-      )) {
+      if (_inPathScope('daily', word.id, pathWordIds) &&
+          matchesTodayStudyWord(
+            wordId: word.id,
+            word: word.word,
+            studiedWordIds: todayIds,
+            studiedWordTexts: todayWordTexts,
+          )) {
         counts['daily'] = counts['daily']! + 1;
       }
-      if (status == 'review' || due) {
+      if (_inPathScope('review', word.id, pathWordIds) &&
+          (status == 'review' || due)) {
         counts['review'] = counts['review']! + 1;
       }
       if (status == 'learning' || status == 'mastered') {
