@@ -610,6 +610,7 @@ class VocabularyRepository {
     LearningContentType? contentType,
     String? maxLevel,
     Set<String>? allowedWordIds,
+    Set<String>? pathWordIds,
   }) async {
     final dailyReview = DailyReviewRepository(_databaseHelper);
     final wordRequest = getWords(
@@ -618,7 +619,6 @@ class VocabularyRepository {
       maxLevel: maxLevel,
       allowedWordIds: allowedWordIds,
     );
-    await dailyReview.syncWidgetExposures();
     final results = await Future.wait<dynamic>([
       wordRequest,
       _getCurrentAccountProgress(),
@@ -645,6 +645,7 @@ class VocabularyRepository {
       final dueAt =
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
+      if (!_inPathScope(group, word.id, pathWordIds)) return false;
       return switch (group) {
         'daily' => matchesTodayStudyWord(
             wordId: word.id,
@@ -660,11 +661,23 @@ class VocabularyRepository {
     }).toList();
   }
 
+  /// Today's words and reviews come only from the learner's own path stops
+  /// when [pathWordIds] is given, so words of other levels never mix in.
+  static bool _inPathScope(
+    String group,
+    String wordId,
+    Set<String>? pathWordIds,
+  ) {
+    if (pathWordIds == null) return true;
+    if (group != 'daily' && group != 'review') return true;
+    return pathWordIds.contains(wordId);
+  }
+
   Future<Map<String, int>> getWordGroupCounts({
     LearningContentType? contentType,
     String? maxLevel,
+    Set<String>? pathWordIds,
   }) async {
-    await DailyReviewRepository(_databaseHelper).syncWidgetExposures();
     final words = await getWords(contentType: contentType, maxLevel: maxLevel);
     final progress = await _getCurrentAccountProgress();
     final seenIds = await getExposedWordIds();
@@ -683,15 +696,17 @@ class VocabularyRepository {
       final dueAt =
           DateTime.tryParse(row?['next_review_at'] as String? ?? '')?.toUtc();
       final due = status != 'new' && (dueAt == null || !dueAt.isAfter(now));
-      if (matchesTodayStudyWord(
-        wordId: word.id,
-        word: word.word,
-        studiedWordIds: todayIds,
-        studiedWordTexts: todayWordTexts,
-      )) {
+      if (_inPathScope('daily', word.id, pathWordIds) &&
+          matchesTodayStudyWord(
+            wordId: word.id,
+            word: word.word,
+            studiedWordIds: todayIds,
+            studiedWordTexts: todayWordTexts,
+          )) {
         counts['daily'] = counts['daily']! + 1;
       }
-      if (status == 'review' || due) {
+      if (_inPathScope('review', word.id, pathWordIds) &&
+          (status == 'review' || due)) {
         counts['review'] = counts['review']! + 1;
       }
       if (status == 'learning' || status == 'mastered') {
@@ -972,19 +987,73 @@ class VocabularyRepository {
     }
   }
 
+  /// Words for a learning-path stop, in the given order, with as few round
+  /// trips as possible: the device catalog first, then one batched request
+  /// for anything missing. Looking words up one by one made the stop card's
+  /// word chips pop in seconds after the card itself.
+  Future<List<VocabularyWord>> getWordsByIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final found = <String, VocabularyWord>{};
+    try {
+      await initialize();
+      final database = await _databaseHelper.db;
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await database.rawQuery('''
+        SELECT w.*, COALESCE(c.name, '') AS category_name
+        FROM words w
+        LEFT JOIN categories c ON c.id = w.category_id
+        WHERE w.id IN ($placeholders) AND w.category_id != 'collocations'
+      ''', ids);
+      for (final row in rows) {
+        final word = _withExtras(VocabularyWord.fromMap(row));
+        found[word.id] = word;
+      }
+    } catch (_) {
+      // Fall through to the remote catalog.
+    }
+    final missing = ids.where((id) => !found.containsKey(id)).toList();
+    if (missing.isNotEmpty && _client != null) {
+      try {
+        // Path word ids are the remote words' ids (the table has no
+        // catalog_key column, so a filter on it failed the whole lookup).
+        final rows = await _client
+            .from('words')
+            .select('*, categories(name)')
+            .inFilter('id', missing);
+        for (final row in rows) {
+          if (row['category_id'] == 'collocations') continue;
+          found.putIfAbsent(
+              row['id'].toString(), () => _withExtras(_fromRemote(row, false)));
+        }
+      } catch (_) {
+        // Show what the device has.
+      }
+    }
+    return [
+      for (final id in ids)
+        if (found[id] != null) found[id]!,
+    ];
+  }
+
   Future<VocabularyWord?> getWord(String id) async {
     if (_client != null) {
       try {
         var row = await _client
             .from('words')
             .select('*, categories(name)')
-            .eq('catalog_key', id)
-            .maybeSingle();
-        row ??= await _client
-            .from('words')
-            .select('*, categories(name)')
             .eq('id', id)
             .maybeSingle();
+        if (row == null) {
+          // Some databases have no catalog_key column; that must not hide
+          // the id lookup above.
+          try {
+            row = await _client
+                .from('words')
+                .select('*, categories(name)')
+                .eq('catalog_key', id)
+                .maybeSingle();
+          } catch (_) {}
+        }
         if (row != null) {
           if (row['category_id'] == 'collocations') return null;
           final userId = _client.auth.currentUser?.id;

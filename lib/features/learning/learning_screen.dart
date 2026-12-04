@@ -9,9 +9,9 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../core/utils/sm2_algorithm.dart';
 import '../../core/utils/english_speech.dart';
-import '../../core/services/daily_word_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../../data/repositories/vocabulary_repository.dart';
@@ -114,7 +114,7 @@ class _SessionState {
 
 Timer? _widgetRefreshTimer;
 
-/// Arka arkaya gelen cevaplarda widget güncellemesini tek seferde toplar.
+/// Arka arkaya gelen cevaplarda hatırlatıcı güncellemesini tek seferde toplar.
 void _scheduleWidgetRefresh(Future<void> Function() refresh) {
   _widgetRefreshTimer?.cancel();
   _widgetRefreshTimer = Timer(const Duration(seconds: 3), () {
@@ -200,8 +200,12 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 
   Future<void> _loadUserLevel() async {
     try {
-      // Önce profil, yoksa SharedPreferences
-      final profile = ref.read(userProfileProvider).valueOrNull;
+      // Önce profil, yoksa SharedPreferences. Profil henüz yüklenmediyse
+      // beklenir; eski bir kayıtlı seviyeyle başka seviyeden kelime gelmesin.
+      final profile = ref.read(userProfileProvider).valueOrNull ??
+          await ref
+              .read(userProfileProvider.future)
+              .catchError((Object _) => null);
       if (profile != null) {
         if (mounted) {
           setState(() {
@@ -589,16 +593,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           requestedCount: sessionLimit,
         ).words;
       case LearningMode.review:
-        final dueWords = await repo.getWordsForGroup(
-          'review',
-          contentType: LearningContentType.vocabulary,
-          maxLevel: _level,
-        );
-        dueWords.shuffle();
-        words = StudySessionPlan.fromWords(
-          dueWords,
-          requestedCount: customLimit ?? 15,
-        ).words;
+        // The same list the home card counts: every waiting word, no more.
+        words = [...await ref.read(reviewWordsProvider.future)]..shuffle();
       case LearningMode.mixed:
         final candidateLists = await Future.wait([
           repo.getWords(dueOnly: true),
@@ -631,7 +627,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       return;
     }
 
-    if (words.length > 25) words = words.sublist(0, 25);
+    if (mode != LearningMode.review && words.length > 25) {
+      words = words.sublist(0, 25);
+    }
 
     await _persistNewSession(words, mode);
     if (!mounted) return;
@@ -885,7 +883,6 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     required VocabularyRepository vocabularyRepo,
     required DailyReviewRepository dailyReview,
   }) async {
-    final level = _level;
     final wordRepo = userId == null ? null : ref.read(wordRepositoryProvider);
     // Ekrandan çıkılsa bile sayaçların yenilenebilmesi için kapsayıcıyı tut.
     final container = ProviderScope.containerOf(context, listen: false);
@@ -923,7 +920,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
             dailyGoal: dailyGoal,
           );
           container.invalidate(userStatsProvider);
-          container.invalidate(dueWordsProvider);
+          container.invalidate(reviewWordsProvider);
           container.invalidate(wordGroupCountsProvider);
         }
       } catch (error, stackTrace) {
@@ -941,33 +938,10 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       }
     }
 
-    // Ana ekran widget'ını her cevapta değil, kısa bir sessizlikten sonra bir
-    // kez güncelle. Tüm katalog yeniden yazıldığı için her kartta çalışması
-    // kartlar arasında takılmaya yol açıyordu.
-    _scheduleWidgetRefresh(() async {
-      await _refreshMemoryGameReminder(dailyReview);
-      await dailyReview.syncWidgetExposures();
-      final allWords = await vocabularyRepo.getWords();
-      final widgetProgress = await vocabularyRepo.getLocalProgress();
-      await DailyWordWidgetService.refreshCatalog(
-        allWords,
-        progress: widgetProgress,
-        level: level,
-        dailyGoal: dailyGoal,
-      );
-
-      var remoteGoalCompletedDates = <String>{};
-      if (userId != null && wordRepo != null) {
-        try {
-          remoteGoalCompletedDates =
-              await wordRepo.fetchGoalCompletedStudyDateKeys(userId);
-        } catch (_) {}
-      }
-      await dailyReview.syncWidgetProgress(
-        dailyGoal: dailyGoal,
-        additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-      );
-    });
+    // Hatırlatıcıyı her cevapta değil, kısa bir sessizlikten sonra bir kez
+    // güncelle. Ana ekran widget'ları öğrenme yolu yenilenince kendiliğinden
+    // güncellenir (stopWidgetSyncProvider).
+    _scheduleWidgetRefresh(() => _refreshMemoryGameReminder(dailyReview));
   }
 
   void _resetSession() {
@@ -982,9 +956,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     if (_loading || _initializing) {
       return Scaffold(
         backgroundColor: context.appBackground,
-        body: Center(
-            child: CircularProgressIndicator(
-                color: Theme.of(context).colorScheme.primary)),
+        body: const SafeArea(child: SkeletonPage()),
       );
     }
 

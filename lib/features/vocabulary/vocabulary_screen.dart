@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/english_speech.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../data/models/dialogue.dart';
 import '../../data/models/learning_content_type.dart';
 import '../../data/models/vocabulary_word.dart';
@@ -76,6 +77,7 @@ class _LibraryData {
 
 final _libraryProvider = FutureProvider.autoDispose
     .family<_LibraryData, _LibraryKey>((ref, key) async {
+  ref.cacheFor(const Duration(minutes: 5));
   ref.watch(todayStudyWordsRevisionProvider);
   final filter = ref.watch(_vocabFilterProvider(key));
   final profileLevel = ref.watch(userProfileProvider).valueOrNull?.level;
@@ -101,11 +103,16 @@ final _libraryProvider = FutureProvider.autoDispose
     return _LibraryData(words: const [], dialogues: visibleDialogues);
   }
   final repo = ref.watch(vocabularyRepositoryProvider);
+  // Today's words and reviews come from the learner's own path stops only.
+  final pathScoped = filter.group == 'daily' || filter.group == 'review';
+  final pathWordIds =
+      pathScoped ? await ref.watch(reachedPathWordIdsProvider.future) : null;
   var words = await repo.getWordsForGroup(
     filter.group,
     search: filter.search,
     contentType: contentType,
-    maxLevel: maxLevel,
+    maxLevel: pathWordIds == null ? maxLevel : null,
+    pathWordIds: pathWordIds,
   );
   if (filter.level != null) {
     words = words.where((w) => w.level == filter.level).toList();
@@ -141,6 +148,12 @@ const _cefrMeta = {
   'C1': (color: AppTheme.levelC1, label: 'İleri', emoji: '🚀'),
   'C2': (color: AppTheme.levelC2, label: 'Uzman', emoji: '👑'),
 };
+
+List<String> _levelsUpTo(String? level) {
+  const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  final end = level == null ? -1 : levels.indexOf(level);
+  return end < 0 ? levels : levels.sublist(0, end + 1);
+}
 
 Color _levelColor(String level) => _cefrMeta[level]?.color ?? AppTheme.primary;
 
@@ -252,7 +265,10 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                   runSpacing: 4,
                   children: [
                     null,
-                    ...['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+                    // Only the learner's level and below: a B2 learner is
+                    // not offered C1 or C2 words.
+                    ..._levelsUpTo(
+                        ref.read(userProfileProvider).valueOrNull?.level)
                   ].map((item) {
                     final selected = level == item;
                     return ChoiceChip(
@@ -379,9 +395,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                   ),
                   Expanded(
                     child: libraryAsync.when(
-                      loading: () => Center(
-                          child: CircularProgressIndicator(
-                              color: Theme.of(context).colorScheme.primary)),
+                      loading: () => const SkeletonList(itemCount: 7),
                       error: (_, __) => _ErrorState(onRetry: () {
                         ref.invalidate(_libraryProvider(_key));
                       }),

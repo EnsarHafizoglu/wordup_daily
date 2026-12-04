@@ -6,9 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import '../../app/providers.dart';
-import '../../core/services/daily_word_widget_service.dart';
+import '../../data/repositories/social_repository.dart';
+import '../../core/services/stop_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../core/utils/display_name.dart';
 import '../../core/utils/username.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -34,9 +36,7 @@ class ProfileScreen extends ConsumerWidget {
       backgroundColor: context.appBackground,
       body: SafeArea(
         child: profileAsync.when(
-          loading: () => Center(
-              child: CircularProgressIndicator(
-                  color: Theme.of(context).colorScheme.primary)),
+          loading: () => const SkeletonPage(),
           error: (_, __) => _MessageState(
             message: 'Profil bilgileri yüklenemedi.',
             action: 'Yeniden dene',
@@ -89,6 +89,27 @@ class ProfileScreen extends ConsumerWidget {
                             onEditLevel: () =>
                                 context.push('/level-selection/edit'),
                           ),
+                          const SizedBox(height: 14),
+                          const _ProfileSectionLabel('ARKADAŞLAR'),
+                          const SizedBox(height: 8),
+                          _SettingsCard(children: [
+                            _SettingsTile(
+                              icon: Icons.people_alt_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                              title: 'Seri arkadaşları',
+                              subtitle: 'Birlikte seri tut, birbirinizi dürtün',
+                              onTap: () => context.push('/friends'),
+                            ),
+                            const _TileDivider(),
+                            _SettingsTile(
+                              icon: Icons.card_giftcard_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                              title: 'Davet et, ikiniz de kazanın',
+                              subtitle: _inviteSubtitle(
+                                  ref.watch(socialProvider).valueOrNull),
+                              onTap: () => context.push('/friends'),
+                            ),
+                          ]),
                           const SizedBox(height: 14),
                           const _ProfileSectionLabel('HESAP'),
                           const SizedBox(height: 8),
@@ -173,19 +194,6 @@ class ProfileScreen extends ConsumerWidget {
                               },
                             ),
                             const _TileDivider(),
-                            _SettingsTile(
-                              icon: Icons.grid_view_rounded,
-                              color: Theme.of(context).colorScheme.secondary,
-                              title: 'Widget çalışma düzeni',
-                              subtitle: 'Mod ve kelime gösterim aralığı',
-                              onTap: () => _editWidgetBehavior(
-                                context,
-                                ref,
-                                profile.level,
-                                profile.dailyGoal,
-                              ),
-                            ),
-                            const _TileDivider(),
                             _ThemeSetting(
                               themeMode: themeMode,
                               onChanged: (mode) => _setThemeMode(ref, mode),
@@ -249,7 +257,7 @@ class ProfileScreen extends ConsumerWidget {
       'theme_mode_v2',
       mode == ThemeMode.dark ? 'dark' : 'light',
     );
-    await DailyWordWidgetService.updateThemeMode(
+    await StopWidgetService.updateThemeMode(
       mode == ThemeMode.dark ? 'dark' : 'light',
     );
   }
@@ -297,89 +305,6 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _editWidgetBehavior(
-    BuildContext context,
-    WidgetRef ref,
-    String level,
-    int dailyGoal,
-  ) async {
-    var selectedMode = await DailyWordWidgetService.mode;
-    var selectedInterval = await DailyWordWidgetService.intervalHours;
-    if (!context.mounted) return;
-    final settings = await showDialog<(String, int)>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: context.appSurface,
-          title: Text('Widget çalışma düzeni'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Çalışma modu'),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                initialValue: selectedMode,
-                items: const [
-                  DropdownMenuItem(
-                      value: 'daily', child: Text('Günlük kelime')),
-                  DropdownMenuItem(
-                      value: 'smart', child: Text('Akıllı öğrenme')),
-                  DropdownMenuItem(value: 'review', child: Text('Tekrar modu')),
-                ],
-                onChanged: (value) {
-                  if (value != null) setDialogState(() => selectedMode = value);
-                },
-              ),
-              const SizedBox(height: 18),
-              Text('Yeni kelime gösterim aralığı'),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<int>(
-                initialValue: selectedInterval,
-                items: const [
-                  DropdownMenuItem(value: 1, child: Text('Her 1 saat')),
-                  DropdownMenuItem(value: 2, child: Text('Her 2 saat')),
-                  DropdownMenuItem(value: 4, child: Text('Her 4 saat')),
-                  DropdownMenuItem(value: 0, child: Text('Manuel değiştirme')),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    setDialogState(() => selectedInterval = value);
-                  }
-                },
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Telefonun widget yenileme zamanını işletim sistemi belirler; seçilen aralık kesin saat garantisi vermez.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text('Vazgeç'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                (selectedMode, selectedInterval),
-              ),
-              child: Text('Kaydet'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!context.mounted || settings == null) return;
-    await DailyWordWidgetService.configure(
-      mode: settings.$1,
-      intervalHours: settings.$2,
-      level: level,
-      dailyGoal: dailyGoal,
-    );
-  }
-
   Future<bool> _saveProfile(BuildContext context, WidgetRef ref,
       {String? displayName, int? dailyGoal}) async {
     final user = ref.read(currentUserProvider);
@@ -394,22 +319,6 @@ class ProfileScreen extends ConsumerWidget {
       if (dailyGoal != null) {
         final localSettings = await SharedPreferences.getInstance();
         await localSettings.setInt('daily_goal', dailyGoal);
-        final dailyReview = DailyReviewRepository(DatabaseHelper());
-        await dailyReview.syncWidgetExposures();
-        var remoteGoalCompletedDates = <String>{};
-        try {
-          remoteGoalCompletedDates = await ref
-              .read(wordRepositoryProvider)
-              .fetchGoalCompletedStudyDateKeys(user.id);
-        } catch (_) {}
-        await dailyReview.syncWidgetProgress(
-          dailyGoal: dailyGoal,
-          additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-        );
-        await DailyWordWidgetService.configure(
-          dailyGoal: dailyGoal,
-          level: ref.read(userProfileProvider).valueOrNull?.level,
-        );
       }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -554,21 +463,7 @@ class _ProfileHeader extends StatelessWidget {
     final initial = name.trim().isEmpty ? 'W' : name.trim()[0].toUpperCase();
     return Container(
       padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.primaryDark, AppTheme.primary],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryDark.withValues(alpha: .18),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+      decoration: context.heroDecoration(radius: 26),
       child: Column(
         children: [
           Row(
@@ -578,16 +473,19 @@ class _ProfileHeader extends StatelessWidget {
                 height: 56,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .14),
-                  borderRadius: BorderRadius.circular(19),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: .22)),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: AppTheme.goldGradient,
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: AppTheme.goldShadow,
                 ),
                 child: Text(initial,
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900)),
+                    style: AppTheme.display(
+                        color: AppTheme.onGold,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -597,16 +495,14 @@ class _ProfileHeader extends StatelessWidget {
                     Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900)),
+                        style: AppTheme.display(
+                            color: context.heroFg, fontSize: 21)),
                     const SizedBox(height: 2),
                     Text(email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: Colors.white.withValues(alpha: .76),
+                            color: context.heroFgSoft,
                             fontSize: 11)),
                   ],
                 ),
@@ -617,8 +513,8 @@ class _ProfileHeader extends StatelessWidget {
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 style: IconButton.styleFrom(
                   minimumSize: const Size(42, 42),
-                  backgroundColor: Colors.white.withValues(alpha: .14),
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppTheme.accent.withValues(alpha: .14),
+                  foregroundColor: context.heroAccent,
                 ),
               ),
             ],
@@ -630,7 +526,7 @@ class _ProfileHeader extends StatelessWidget {
                 child: _ProfileStat(
                     label: 'SEVİYE',
                     value: level,
-                    onDark: true,
+                    onDark: false,
                     onTap: onEditLevel),
               ),
               const SizedBox(width: 8),
@@ -639,13 +535,13 @@ class _ProfileHeader extends StatelessWidget {
                   label: 'SERİ',
                   value: '$streak gün',
                   icon: Icons.local_fire_department_rounded,
-                  onDark: true,
+                  onDark: false,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _ProfileStat(
-                    label: 'BUGÜN', value: '$todayCount kelime', onDark: true),
+                    label: 'BUGÜN', value: '$todayCount kelime', onDark: false),
               ),
             ],
           ),
@@ -1225,4 +1121,9 @@ class _FieldDialogState<T> extends State<_FieldDialog<T>> {
           ),
         ],
       );
+}
+
+String _inviteSubtitle(SocialSnapshot? social) {
+  if (social == null) return 'Her davet için 1 seri koruyucu';
+  return 'Kodun ${social.inviteCode} · ${social.streakFreezes} seri koruyucu';
 }

@@ -66,76 +66,9 @@ class _LearningUnitNotice extends StatelessWidget {
   }
 }
 
-class _SessionNextStep extends StatelessWidget {
-  const _SessionNextStep({
-    required this.missedCount,
-    required this.hasDialogue,
-  });
-
-  final int missedCount;
-  final bool hasDialogue;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color accent;
-    final IconData icon;
-    final String title;
-    final String message;
-    if (missedCount > 0) {
-      accent = Theme.of(context).colorScheme.error;
-      icon = Icons.refresh_rounded;
-      title = 'Sıradaki: zorlandığın kelimeleri pekiştir';
-      message = '$missedCount kelime tekrar listene eklendi.';
-    } else if (hasDialogue) {
-      accent = Theme.of(context).colorScheme.primary;
-      icon = Icons.forum_outlined;
-      title = 'Sıradaki: günün diyaloğu';
-      message = 'Kelimeleri tamamladın. Şimdi öğrendiklerini diyalogda kullan.';
-    } else {
-      accent = AppTheme.accent;
-      icon = Icons.event_repeat_rounded;
-      title = 'Tekrar planın güncellendi';
-      message =
-          'Cevaplarına göre kelimelerin tekrar zamanı kaydedildi. Sıradaki çalışmanı ana ekrandan seçebilirsin.';
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: .09),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: accent.withValues(alpha: .24)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: accent, size: 19),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: TextStyle(
-                        color: context.appOnSurface,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900)),
-                const SizedBox(height: 3),
-                Text(message,
-                    style: TextStyle(
-                        color: context.appOnSurfaceVariant,
-                        fontSize: 11,
-                        height: 1.35)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
+/// End of a study session, designed like a quiet printed result card: a
+/// serif verdict, one large figure, a hairline-ruled tally and a single gold
+/// action. No emoji, no coloured boxes; everything fits on one screen.
 class _SessionCompleteScreen extends StatelessWidget {
   final _SessionState session;
   final String level;
@@ -155,10 +88,23 @@ class _SessionCompleteScreen extends StatelessWidget {
     this.onOpenDialogue,
   });
 
+  static const _months = [
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
+  ];
+
   @override
   Widget build(BuildContext context) {
-    // Bu oturumda en az bir kez takılınan benzersiz kelimeler
-    final errorColor = Theme.of(context).colorScheme.error;
     final failedWords = session.queue
         .where((w) => session.failedWordIds.contains(w.id))
         .fold<Map<String, VocabularyWord>>({}, (map, w) {
@@ -173,267 +119,294 @@ class _SessionCompleteScreen extends StatelessWidget {
     final correct = (total - wrong).clamp(0, total);
     final pct = total == 0 ? 0 : (correct / total * 100).round();
 
-    String badge;
-    String message;
-    Color badgeColor;
-
-    if (pct >= 80) {
-      badge = '🏆';
-      message = 'Muhteşem! Gerçekten iyi bir performans!';
-      badgeColor = AppTheme.levelC2;
-    } else if (pct >= 60) {
-      badge = '⭐';
-      message = 'Güzel iş! Düzenli çalışmayla daha da ilerlersin.';
-      badgeColor = AppTheme.success;
+    final String verdict;
+    final String line;
+    if (pct == 100) {
+      verdict = 'Kusursuz.';
+      line = 'Hepsini ilk seferde bildin.';
+    } else if (pct >= 80) {
+      verdict = 'Çok iyi.';
+      line = 'Birkaç kelime daha, sonra hepsi senin.';
+    } else if (pct >= 50) {
+      verdict = 'Güzel iş.';
+      line = 'Zorlandıkların tekrar listende seni bekliyor.';
     } else {
-      badge = '💪';
-      message = 'İyi bir başlangıç! Tekrar tekrar çalışmak seni güçlendirir.';
-      badgeColor = AppTheme.accentDark;
+      verdict = 'İyi bir başlangıç.';
+      line = 'Yeni kelimeler ilk seferde zor gelir; tekrarlar yerine oturtur.';
     }
+
+    final String nextNote;
+    if (wrong > 0) {
+      nextNote = '$wrong kelime tekrar listene eklendi.';
+    } else if (onOpenDialogue != null) {
+      nextNote = 'Kelimeler hazır. Şimdi onları diyalogda kullan.';
+    } else {
+      nextNote = 'Tekrar zamanları cevaplarına göre kaydedildi.';
+    }
+
+    // One primary action: the dialogue if it is open, otherwise the words
+    // that need another pass, otherwise back home.
+    final String primaryLabel;
+    final IconData primaryIcon;
+    final VoidCallback primaryAction;
+    if (onOpenDialogue != null) {
+      primaryLabel = dialogueActionLabel;
+      primaryIcon = Icons.arrow_forward_rounded;
+      primaryAction = onOpenDialogue!;
+    } else if (wrong > 0) {
+      primaryLabel = 'Zorlandığın $wrong kelimeyi çalış';
+      primaryIcon = Icons.replay_rounded;
+      primaryAction = () => onRetryFailed(failedWords);
+    } else {
+      primaryLabel = 'Ana sayfaya dön';
+      primaryIcon = Icons.arrow_forward_rounded;
+      primaryAction = onHome;
+    }
+
+    final now = DateTime.now();
+    final date = '${now.day} ${_months[now.month - 1]}';
+    final ink = context.appOnSurface;
+    final soft = context.appOnSurfaceVariant;
+    final gold = context.heroAccent;
+    final rule = AppTheme.accent.withValues(alpha: .35);
+
+    Widget fade(Widget child, int delayMs) => child
+        .animate()
+        .fadeIn(delay: delayMs.ms, duration: 420.ms, curve: Curves.easeOut)
+        .slideY(begin: .06, end: 0, curve: Curves.easeOutCubic);
 
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-              child: Column(
-                children: [
-                  const SizedBox(height: 12),
-                  Text(badge, style: TextStyle(fontSize: 64)).animate().scale(
-                        begin: const Offset(0.3, 0.3),
-                        end: const Offset(1, 1),
-                        duration: 600.ms,
-                        curve: Curves.elasticOut,
-                      ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Oturum Tamamlandı!',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                    textAlign: TextAlign.center,
-                  ).animate().fadeIn(delay: 200.ms, duration: 400.ms),
-                  const SizedBox(height: 6),
-                  Text(
-                    message,
-                    style: TextStyle(
-                      color: context.appOnSurfaceVariant,
-                      fontSize: 14,
-                      height: 1.4,
-                    ),
-                    textAlign: TextAlign.center,
-                  ).animate().fadeIn(delay: 300.ms, duration: 400.ms),
-                  const SizedBox(height: 24),
-
-                  // Skor Kartları
-                  Row(
-                    children: [
-                      _ScoreCard(
-                        label: 'Toplam',
-                        value: total,
-                        emoji: '📚',
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                      const SizedBox(width: 10),
-                      _ScoreCard(
-                        label: 'İlk Seferde Doğru',
-                        value: correct,
-                        emoji: '✅',
-                        color: AppTheme.success,
-                      ),
-                      const SizedBox(width: 10),
-                      _ScoreCard(
-                        label: 'Zorlanan',
-                        value: wrong,
-                        emoji: '❌',
-                        color: AppTheme.error,
-                      ),
-                    ],
-                  ).animate().fadeIn(delay: 400.ms, duration: 400.ms),
-                  const SizedBox(height: 16),
-
-                  // Başarı Yüzdesi
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: badgeColor.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(16),
-                      border:
-                          Border.all(color: badgeColor.withValues(alpha: 0.3)),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          '$pct%',
-                          style: TextStyle(
-                            fontSize: 36,
-                            fontWeight: FontWeight.w900,
-                            color: badgeColor,
-                          ),
-                        ),
-                        Text(
-                          'Başarı oranı',
-                          style: TextStyle(
-                            color: context.appOnSurfaceVariant,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: pct / 100,
-                            backgroundColor: context.appSurfaceVariant,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(badgeColor),
-                            minHeight: 6,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ).animate().fadeIn(delay: 500.ms, duration: 400.ms),
-
-                  const SizedBox(height: 14),
-                  _SessionNextStep(
-                    missedCount: wrong,
-                    hasDialogue: onOpenDialogue != null,
-                  ),
-
-                  // Zorlanılan Kelimeler Listesi
-                  if (failedWords.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: errorColor.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                            color: errorColor.withValues(alpha: 0.3)),
-                      ),
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 18, 28, 18),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            children: [
-                              Icon(Icons.refresh_rounded,
-                                  color: errorColor, size: 18),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Zorlandığın Kelimeler (${failedWords.length})',
-                                style: TextStyle(
-                                  color: errorColor,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14,
+                          // Masthead
+                          Row(children: [
+                            Text('OTURUM SONU',
+                                style: AppTheme.font(
+                                    color: gold,
+                                    fontSize: 10.5,
+                                    letterSpacing: 2,
+                                    fontWeight: FontWeight.w800)),
+                            const SizedBox(width: 10),
+                            Expanded(child: Container(height: 1, color: rule)),
+                            const SizedBox(width: 10),
+                            Text('$date · $level',
+                                style: AppTheme.font(
+                                    color: soft,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600)),
+                          ]),
+                          const Spacer(flex: 3),
+                          fade(
+                              Text(verdict,
+                                  style: AppTheme.display(
+                                      color: ink,
+                                      fontSize: 40,
+                                      height: 1.05,
+                                      letterSpacing: -.6)),
+                              0),
+                          const SizedBox(height: 10),
+                          fade(
+                              Text(line,
+                                  style: TextStyle(
+                                      color: soft, fontSize: 15, height: 1.45)),
+                              90),
+                          const Spacer(flex: 2),
+                          // The figure
+                          fade(
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  TweenAnimationBuilder<double>(
+                                    tween: Tween(begin: 0, end: correct * 1.0),
+                                    duration: const Duration(milliseconds: 900),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, v, _) => Text(
+                                      '${v.round()}',
+                                      style: AppTheme.display(
+                                          color: ink,
+                                          fontSize: 92,
+                                          height: .9,
+                                          fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        left: 6, bottom: 10),
+                                    child: Text('/ $total',
+                                        style: AppTheme.display(
+                                            color: soft,
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w500)),
+                                  ),
+                                  const Spacer(),
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text('%$pct',
+                                            style: AppTheme.font(
+                                                color: gold,
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.w800)),
+                                        Text('ilk seferde',
+                                            style: TextStyle(
+                                                color: soft, fontSize: 11.5)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              180),
+                          const SizedBox(height: 14),
+                          // Gold progress hairline
+                          fade(
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(2),
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0, end: pct / 100),
+                                  duration: const Duration(milliseconds: 900),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, v, _) =>
+                                      LinearProgressIndicator(
+                                    value: v,
+                                    minHeight: 3,
+                                    backgroundColor: context.heroTrack,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                            AppTheme.accent),
+                                  ),
                                 ),
+                              ),
+                              220),
+                          const Spacer(flex: 2),
+                          // Ruled tally
+                          fade(
+                              Container(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                decoration: BoxDecoration(
+                                  border: Border.symmetric(
+                                      horizontal: BorderSide(color: rule)),
+                                ),
+                                child: IntrinsicHeight(
+                                  child: Row(children: [
+                                    _Tally(value: '$total', label: 'kelime'),
+                                    VerticalDivider(
+                                        width: 1, thickness: 1, color: rule),
+                                    _Tally(value: '$correct', label: 'bildin'),
+                                    VerticalDivider(
+                                        width: 1, thickness: 1, color: rule),
+                                    _Tally(
+                                        value: '$wrong',
+                                        label: 'tekrara kaldı'),
+                                  ]),
+                                ),
+                              ),
+                              280),
+                          if (failedWords.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            fade(
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final w in failedWords.take(6))
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          border: Border.all(color: rule),
+                                        ),
+                                        child: Text(w.word,
+                                            style: TextStyle(
+                                                color: ink,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600)),
+                                      ),
+                                    if (failedWords.length > 6)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 6),
+                                        child: Text(
+                                            '+${failedWords.length - 6}',
+                                            style: TextStyle(
+                                                color: soft,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700)),
+                                      ),
+                                  ],
+                                ),
+                                320),
+                          ],
+                          const SizedBox(height: 14),
+                          fade(
+                              Text(nextNote,
+                                  style: AppTheme.display(
+                                          color: soft,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                          letterSpacing: 0)
+                                      .copyWith(fontStyle: FontStyle.italic)),
+                              360),
+                          const Spacer(flex: 3),
+                          fade(
+                              GoldButton(
+                                label: primaryLabel,
+                                icon: primaryIcon,
+                                onPressed: primaryAction,
+                              ),
+                              420),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              TextButton(
+                                onPressed: onRestart,
+                                style:
+                                    TextButton.styleFrom(foregroundColor: soft),
+                                child: const Text('Baştan çalış'),
+                              ),
+                              Text('·', style: TextStyle(color: soft)),
+                              if (onOpenDialogue != null && wrong > 0) ...[
+                                TextButton(
+                                  onPressed: () => onRetryFailed(failedWords),
+                                  style: TextButton.styleFrom(
+                                      foregroundColor: soft),
+                                  child: const Text('Zorlananlar'),
+                                ),
+                                Text('·', style: TextStyle(color: soft)),
+                              ],
+                              TextButton(
+                                onPressed: onHome,
+                                style:
+                                    TextButton.styleFrom(foregroundColor: soft),
+                                child: const Text('Ana sayfa'),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: failedWords.map((w) {
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: context.appSurfaceVariant,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                      color: errorColor.withValues(alpha: 0.2)),
-                                ),
-                                child: Text(
-                                  '${w.word} · ${w.meaningTr}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: context.appOnSurface,
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: () => onRetryFailed(failedWords),
-                              icon: Icon(Icons.bolt_rounded, size: 18),
-                              label: Text(
-                                  'Bilemediğim ${failedWords.length} Kelimeyi Tekrar Et'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: errorColor,
-                                foregroundColor:
-                                    Theme.of(context).colorScheme.onError,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 13),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                elevation: 0,
-                              ),
-                            ),
-                          ),
                         ],
                       ),
-                    ).animate().fadeIn(delay: 600.ms, duration: 400.ms),
-                  ],
-
-                  const SizedBox(height: 24),
-
-                  // Butonlar
-                  if (onOpenDialogue != null) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: onOpenDialogue,
-                        icon: const Icon(Icons.chat_bubble_outline_rounded),
-                        label: Text(dialogueActionLabel),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
                     ),
-                    const SizedBox(height: 10),
-                  ],
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: onRestart,
-                      icon: Icon(Icons.replay_rounded, size: 18),
-                      label: Text('Bu Seansı Baştan Çalış'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                      ),
-                    ),
-                  ).animate().fadeIn(delay: 700.ms, duration: 400.ms),
-
-                  const SizedBox(height: 10),
-
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: onHome,
-                      icon: Icon(Icons.home_outlined, size: 18),
-                      label: Text('Ana Menüye Dön'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                      ),
-                    ),
-                  ).animate().fadeIn(delay: 750.ms, duration: 400.ms),
-                ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -443,52 +416,43 @@ class _SessionCompleteScreen extends StatelessWidget {
   }
 }
 
-class _ScoreCard extends StatelessWidget {
-  final String label;
-  final int value;
-  final String emoji;
-  final Color color;
+class _Tally extends StatelessWidget {
+  const _Tally({required this.value, required this.label});
 
-  const _ScoreCard({
-    required this.label,
-    required this.value,
-    required this.emoji,
-    required this.color,
-  });
+  final String value;
+  final String label;
 
   @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.25)),
-        ),
-        child: Column(
-          children: [
-            Text(emoji, style: TextStyle(fontSize: 22)),
-            const SizedBox(height: 4),
-            Text(
-              '$value',
+  Widget build(BuildContext context) => Expanded(
+        child: Column(children: [
+          Text(value,
+              style: AppTheme.display(
+                  color: context.appOnSurface,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(label,
               style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w900,
-                color: color,
-              ),
-            ),
-            Text(
-              label,
-              style: TextStyle(
-                color: context.appOnSurfaceVariant,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+                  color: context.appOnSurfaceVariant,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600)),
+        ]),
+      );
 }
+
+/// The session-end screen with sample data, for design previews only.
+@visibleForTesting
+Widget debugSessionCompletePreview({
+  required List<VocabularyWord> words,
+  Set<String> failedIds = const {},
+  bool withDialogue = true,
+}) =>
+    _SessionCompleteScreen(
+      session: _SessionState(
+          queue: words, failedWordIds: failedIds, isComplete: true),
+      level: 'B2',
+      onRestart: () {},
+      onRetryFailed: (_) {},
+      onHome: () {},
+      onOpenDialogue: withDialogue ? () {} : null,
+    );

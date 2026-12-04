@@ -18,7 +18,9 @@ import '../features/onboarding/level_selection_screen.dart';
 import '../features/onboarding/widget_setup_screen.dart';
 import '../features/onboarding/learning_plan_screen.dart';
 import '../features/widgets/widget_audio_screen.dart';
-import '../features/widgets/widget_action_screen.dart';
+import '../features/social/friends_screen.dart';
+import '../features/social/nudge_listener.dart';
+import '../data/repositories/social_repository.dart';
 import '../core/theme/app_theme.dart';
 
 // Onboarding tamamlanma durumları main.dart'ta SharedPreferences'tan yüklenir.
@@ -28,14 +30,57 @@ final widgetSetupCompletedProvider = StateProvider<bool>((ref) => false);
 final learningPlanCompletedProvider = StateProvider<bool>((ref) => true);
 final welcomeCompletedProvider = StateProvider<bool>((ref) => false);
 
-CustomTransitionPage<void> _shortTransitionPage({
+/// Sekmeler ve ana ekranlar arası geçiş: "fade through".
+///
+/// Eski ekran hafifçe kaybolurken yeni ekran %96'dan büyüyerek ve yukarı
+/// süzülerek gelir. Ekranın verisi bu ~320 ms içinde yüklenmeye başladığı için
+/// beklemeler geçişin içinde kaybolur.
+CustomTransitionPage<void> _fadeThroughPage({
   required GoRouterState state,
   required Widget child,
 }) =>
     CustomTransitionPage<void>(
       key: state.pageKey,
-      transitionDuration: const Duration(milliseconds: 120),
-      reverseTransitionDuration: const Duration(milliseconds: 100),
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      child: child,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final fadeIn = CurvedAnimation(
+          parent: animation,
+          curve: const Interval(.15, 1, curve: Curves.easeOutCubic),
+          reverseCurve: Curves.easeInCubic,
+        );
+        final grow = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutQuart,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: fadeIn,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: .965, end: 1).animate(grow),
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, .015),
+                end: Offset.zero,
+              ).animate(grow),
+              child: RepaintBoundary(child: child),
+            ),
+          ),
+        );
+      },
+    );
+
+/// Detay ekranları (diyalog, geçmiş, test) için: sağdan kayarak gelir,
+/// alttaki ekran hafifçe geri çekilip kararır. iOS tarzı derinlik hissi.
+CustomTransitionPage<void> _pushPage({
+  required GoRouterState state,
+  required Widget child,
+}) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: const Duration(milliseconds: 380),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
       child: child,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
@@ -43,14 +88,31 @@ CustomTransitionPage<void> _shortTransitionPage({
           curve: Curves.easeOutQuart,
           reverseCurve: Curves.easeInQuart,
         );
-        // Keep navigation compositing light: fading a full screen creates an
-        // opacity layer over complex pages. A short, subtle slide stays smooth.
-        return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.012, 0),
-            end: Offset.zero,
+        final fade = CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0, .6, curve: Curves.easeOut),
+          reverseCurve: Curves.easeIn,
+        );
+        return DecoratedBoxTransition(
+          decoration: DecorationTween(
+            begin: const BoxDecoration(),
+            end: BoxDecoration(boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: .10),
+                blurRadius: 24,
+              ),
+            ]),
           ).animate(curved),
-          child: child,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(.22, 0),
+              end: Offset.zero,
+            ).animate(curved),
+            child: FadeTransition(
+              opacity: fade,
+              child: RepaintBoundary(child: child),
+            ),
+          ),
         );
       },
     );
@@ -94,6 +156,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           false;
 
       final path = state.matchedLocation;
+      // Davet linki (wordupdaily:///davet?kod=ABC123): kod saklanır ve
+      // kullanıcı adı alındıktan sonra otomatik kullanılır.
+      if (path == '/davet') {
+        final code = state.uri.queryParameters['kod'] ??
+            state.uri.queryParameters['code'] ??
+            '';
+        if (code.isNotEmpty) {
+          SocialRepository.savePendingInvite(code).then((_) {
+            ref.invalidate(socialProvider);
+          });
+        }
+        if (!isAuthenticated) return welcomeCompleted ? '/start' : '/welcome';
+        return '/friends';
+      }
       final isAuthRoute = path == '/start';
       final isWelcomeRoute = path == '/welcome';
       final isLevelRoute = path.startsWith('/level-selection');
@@ -160,17 +236,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      // Yalnızca yönlendirme için: üstteki redirect kodu saklayıp yönlendirir.
+      GoRoute(
+        path: '/davet',
+        builder: (context, state) => const SizedBox.shrink(),
+      ),
       GoRoute(
         path: '/welcome',
         name: 'welcome',
         pageBuilder: (context, state) =>
-            _shortTransitionPage(state: state, child: const WelcomeScreen()),
+            _fadeThroughPage(state: state, child: const WelcomeScreen()),
       ),
       GoRoute(
         path: '/start',
         name: 'start',
         pageBuilder: (context, state) =>
-            _shortTransitionPage(state: state, child: const AuthScreen()),
+            _fadeThroughPage(state: state, child: const AuthScreen()),
       ),
       GoRoute(
         path: '/auth',
@@ -190,7 +271,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/learning-plan',
         name: 'learning-plan',
-        pageBuilder: (context, state) => _shortTransitionPage(
+        pageBuilder: (context, state) => _fadeThroughPage(
           state: state,
           child: const LearningPlanScreen(),
         ),
@@ -199,7 +280,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/level-selection',
         name: 'level-selection',
-        pageBuilder: (context, state) => _shortTransitionPage(
+        pageBuilder: (context, state) => _fadeThroughPage(
           state: state,
           child: const LevelSelectionScreen(),
         ),
@@ -208,7 +289,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/level-selection/edit',
         name: 'level-selection-edit',
-        pageBuilder: (context, state) => _shortTransitionPage(
+        pageBuilder: (context, state) => _pushPage(
           state: state,
           child: const LevelSelectionScreen(isEditing: true),
         ),
@@ -216,7 +297,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/widget-onboarding',
         name: 'widget-onboarding',
-        pageBuilder: (context, state) => _shortTransitionPage(
+        pageBuilder: (context, state) => _fadeThroughPage(
           state: state,
           child: WidgetSetupScreen(
             fromSettings: state.uri.queryParameters['from'] == 'settings',
@@ -226,35 +307,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/widget-audio',
         name: 'widget-audio',
-        pageBuilder: (context, state) => _shortTransitionPage(
+        pageBuilder: (context, state) => _pushPage(
           state: state,
           child: WidgetAudioScreen(
             word: state.uri.queryParameters['word'] ?? '',
           ),
-        ),
-      ),
-      GoRoute(
-        path: '/widget-next',
-        name: 'widget-next',
-        pageBuilder: (context, state) => _shortTransitionPage(
-          state: state,
-          child: const WidgetActionScreen(),
-        ),
-      ),
-      GoRoute(
-        path: '/widget-recall',
-        name: 'widget-recall',
-        pageBuilder: (context, state) => _shortTransitionPage(
-          state: state,
-          child: const WidgetActionScreen(toggleRecall: true),
-        ),
-      ),
-      GoRoute(
-        path: '/widget-surprise',
-        name: 'widget-surprise',
-        pageBuilder: (context, state) => _shortTransitionPage(
-          state: state,
-          child: const WidgetActionScreen(surpriseAction: 'reveal'),
         ),
       ),
       ShellRoute(
@@ -267,12 +324,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/home',
             name: 'home',
             pageBuilder: (context, state) =>
-                _shortTransitionPage(state: state, child: const HomeScreen()),
+                _fadeThroughPage(state: state, child: const HomeScreen()),
           ),
           GoRoute(
             path: '/history',
             name: 'study-history',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _pushPage(
               state: state,
               child: StudyHistoryScreen(
                 initialDate: DateTime.tryParse(
@@ -284,7 +341,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/history/day',
             name: 'study-history-day',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _pushPage(
               state: state,
               child: StudyHistoryDayScreen(
                 date: DateTime.tryParse(
@@ -296,7 +353,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/words',
             name: 'words',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _fadeThroughPage(
               state: state,
               child: VocabularyScreen(
                 initialGroup: state.uri.queryParameters['group'] ?? 'daily',
@@ -309,7 +366,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/dialogues',
             name: 'dialogue-world',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _fadeThroughPage(
               state: state,
               child: const LearningPathScreen(),
             ),
@@ -317,7 +374,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/dialogues/:id',
             name: 'dialogue-detail',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _pushPage(
               state: state,
               child: DialogueDetailScreen(
                 dialogueId: state.pathParameters['id'] ?? '',
@@ -327,7 +384,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/learn',
             name: 'learn',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _fadeThroughPage(
               state: state,
               child: LearningScreen(
                 key: ValueKey(state.uri.toString()),
@@ -345,15 +402,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/evening-test',
             name: 'evening-test',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _pushPage(
               state: state,
               child: const EveningTestScreen(),
             ),
           ),
           GoRoute(
+            path: '/friends',
+            name: 'friends',
+            pageBuilder: (context, state) => _pushPage(
+              state: state,
+              child: const FriendsScreen(),
+            ),
+          ),
+          GoRoute(
             path: '/profile',
             name: 'profile',
-            pageBuilder: (context, state) => _shortTransitionPage(
+            pageBuilder: (context, state) => _fadeThroughPage(
               state: state,
               child: const ProfileScreen(),
             ),
@@ -429,7 +494,7 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: widget.child,
+      body: NudgeListener(child: widget.child),
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(14, 0, 14, 8),

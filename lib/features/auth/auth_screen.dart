@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
-import '../../core/services/daily_word_widget_service.dart';
+import '../../core/services/stop_widget_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/username.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -121,7 +121,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getString('active_data_account_id') != profile.id) {
       try {
-        await DailyWordWidgetService.resetAccountState();
+        await StopWidgetService.clear();
       } catch (_) {
         // Widget depolaması isteğe bağlı; başlangıcı engellememeli.
       }

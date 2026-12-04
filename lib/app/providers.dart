@@ -1,4 +1,6 @@
 // lib/app/providers.dart
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,8 +12,11 @@ import '../data/repositories/learning_path_repository.dart';
 import '../data/models/user_profile.dart';
 import '../data/models/learning_unit.dart';
 import '../data/models/learning_content_type.dart';
+import '../data/models/vocabulary_word.dart';
+import '../core/services/stop_widget_service.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
+import '../data/repositories/social_repository.dart';
 import '../features/learning/study_session_plan.dart';
 
 final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
@@ -97,17 +102,6 @@ final userStatsProvider = FutureProvider<Map<String, int>>((ref) async {
   }
 });
 
-// Due Words Provider — bugün tekrar edilecek kelimeler
-final dueWordsProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final user = ref.watch(currentUserProvider) ??
-      ref.watch(supabaseClientProvider).auth.currentUser;
-  if (user == null) return [];
-
-  final wordRepo = ref.watch(wordRepositoryProvider);
-  return wordRepo.fetchDueWords(user.id);
-});
-
 final todayNewWordCountProvider = FutureProvider<int>((ref) async {
   final user = ref.watch(currentUserProvider) ??
       ref.watch(supabaseClientProvider).auth.currentUser;
@@ -124,7 +118,6 @@ final todayNewWordCountProvider = FutureProvider<int>((ref) async {
       return localCount;
     }
   }
-  await repository.syncWidgetExposures();
   return repository.getTodayNewWordCount();
 });
 
@@ -153,20 +146,103 @@ final dailyStudyStreakProvider =
   final counts = await ref
       .watch(dialogueRepositoryProvider)
       .getCompletedDialogueDateCounts();
-  return DailyReviewRepository.streakFromDays(counts.keys.toSet());
+  // Days saved by a streak freeze keep the streak alive.
+  final freezeDays =
+      ref.watch(socialProvider).valueOrNull?.freezeDays ?? const <String>{};
+  final days = {...counts.keys, ...freezeDays};
+  return DailyReviewRepository.streakFromDays(
+    days,
+    studyDateKeys: counts.keys.toSet(),
+  );
+});
+
+final socialRepositoryProvider = Provider<SocialRepository>((ref) {
+  return SocialRepository(ref.watch(supabaseClientProvider));
+});
+
+/// Streak buddies, nudges, the invite code and streak freezes. Opening it
+/// also spends streak freezes on missed days when that keeps the streak.
+final socialProvider = FutureProvider<SocialSnapshot?>((ref) async {
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
+  if (user == null) return null;
+  final repository = ref.watch(socialRepositoryProvider);
+  try {
+    var snapshot = await repository.fetch();
+    // A code from an invite link is used once the account exists.
+    final pendingCode = await SocialRepository.pendingInvite();
+    if (pendingCode != null) {
+      if (snapshot.canRedeemInvite) {
+        try {
+          await repository.redeemInvite(pendingCode);
+          snapshot = await repository.fetch();
+        } on SocialException catch (error) {
+          debugPrint('Invite code was not used: $error');
+        }
+      } else {
+        await SocialRepository.clearPendingInvite();
+      }
+    }
+    return snapshot;
+  } catch (error) {
+    debugPrint('Social data could not be loaded: $error');
+    return null;
+  }
 });
 
 final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
   final level = ref.watch(userProfileProvider).valueOrNull?.level;
-  return ref.watch(vocabularyRepositoryProvider).getWordGroupCounts(
+  final pathWordIds = await ref.watch(reachedPathWordIdsProvider.future);
+  final repository = ref.watch(vocabularyRepositoryProvider);
+  final counts = await repository.getWordGroupCounts(
+    contentType: LearningContentType.vocabulary,
+    maxLevel: level,
+    pathWordIds: pathWordIds,
+  );
+  // The review tab shows exactly the list the review session studies.
+  final review = await ref.watch(reviewWordsProvider.future);
+  return {...counts, 'review': review.length};
+});
+
+/// Words of the path stops the learner has reached: stops that are open or
+/// finished. A word studied outside the path (for a B2 learner, a C1 word
+/// from a later stop) is left out. Today's words and
+/// reviews come only from these, so words of other levels never mix in.
+/// Null when there is no account (the path needs one).
+final reachedPathWordIdsProvider = FutureProvider<Set<String>?>((ref) async {
+  final profile = await ref.watch(userProfileProvider.future);
+  final path =
+      await ref.watch(learningPathProvider(profile?.level ?? 'A1').future);
+  if (path.requiresSignIn) return null;
+  return {
+    for (final step in path.steps)
+      if (step.wordsUnlocked || step.dialogueCompleted) ...step.wordIds,
+  };
+});
+
+/// The one list of words waiting for review. The home card, the learning
+/// screens and the review session all read it, so the count shown is the
+/// number of words the session asks.
+final reviewWordsProvider =
+    FutureProvider<List<VocabularyWord>>((ref) async {
+  ref.watch(todayStudyWordsRevisionProvider);
+  final pathWordIds = await ref.watch(reachedPathWordIdsProvider.future);
+  final level = (await ref.watch(userProfileProvider.future))?.level;
+  final words = await ref.watch(vocabularyRepositoryProvider).getWordsForGroup(
+        'review',
         contentType: LearningContentType.vocabulary,
-        maxLevel: level,
+        // Path stops already fix the levels; without an account, stay at or
+        // below the learner's level.
+        maxLevel: pathWordIds == null ? level : null,
+        pathWordIds: pathWordIds,
       );
+  return List.unmodifiable(words);
 });
 
 /// The home screen and the learning lobby share the same due-first daily plan.
 final dailyVocabularySessionPlanProvider =
     FutureProvider.autoDispose<StudySessionPlan>((ref) async {
+  ref.cacheFor(const Duration(minutes: 5));
   ref.watch(todayStudyWordsRevisionProvider);
   final profile = ref.watch(userProfileProvider).valueOrNull;
   final level = profile?.level ?? 'A1';
@@ -189,8 +265,12 @@ final dailyVocabularySessionPlanProvider =
     level: level,
     contentType: LearningContentType.vocabulary,
   );
+  // Due words come from the same review list the home card counts.
+  final reviewIds = {
+    for (final word in await ref.watch(reviewWordsProvider.future)) word.id,
+  };
   return StudySessionPlan.newWords(
-    dueWords: results[0],
+    dueWords: results[0].where((word) => reviewIds.contains(word.id)),
     unseenWords: results[1],
     fallbackWords: fallbackWords,
     requestedCount: requestedCount,
@@ -214,6 +294,41 @@ final learningPathProvider =
       .getPath(startLevel: startLevel);
 });
 
+/// Keeps the home-screen widgets on today's stop. It re-runs whenever the
+/// learning path changes (a word learned, a dialogue finished) and writes only
+/// that stop's words, plus tomorrow's stop once today's is finished.
+final stopWidgetSyncProvider = FutureProvider<void>((ref) async {
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
+  try {
+    if (user == null) {
+      await StopWidgetService.clear();
+      return;
+    }
+    final profile = await ref.watch(userProfileProvider.future);
+    final path =
+        await ref.watch(learningPathProvider(profile?.level ?? 'A1').future);
+    if (path.requiresSignIn) return;
+    final stops = path.widgetStops;
+    final ids = <String>{
+      ...?stops.today?.wordIds,
+      ...?stops.tomorrow?.wordIds,
+    }.toList();
+    final words = ids.isEmpty
+        ? const <VocabularyWord>[]
+        : await ref.read(vocabularyRepositoryProvider).getWordsByIds(ids);
+    await StopWidgetService.publish(
+      today: stops.today,
+      todayWords: words,
+      next: stops.tomorrow,
+      nextWords: words,
+    );
+  } catch (error) {
+    // The widget is optional; the app must keep working without it.
+    debugPrint('Home-screen widget update failed: $error');
+  }
+});
+
 final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {
   return DialogueRepository(
     ref.watch(supabaseClientProvider),
@@ -231,3 +346,17 @@ final todayDialogueCountProvider = FutureProvider<int>((ref) {
 final todayStudyWordsRevisionProvider = StateProvider<int>((ref) => 0);
 
 // Selected CEFR Level Provider (Learning ekranı için)
+
+/// Keeps an autoDispose provider's data for [duration] after the last screen
+/// stops listening. Switching tabs back and forth then shows the data at once
+/// instead of downloading it again; any study answer still refreshes it via
+/// [todayStudyWordsRevisionProvider].
+extension CacheForExtension on Ref {
+  void cacheFor(Duration duration) {
+    final link = keepAlive();
+    Timer? timer;
+    onCancel(() => timer = Timer(duration, link.close));
+    onResume(() => timer?.cancel());
+    onDispose(() => timer?.cancel());
+  }
+}

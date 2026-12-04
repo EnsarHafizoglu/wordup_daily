@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../data/models/learning_unit.dart';
 import 'unit_word_chips.dart';
 
@@ -61,23 +62,18 @@ class LearningPathScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final level = ref.watch(userProfileProvider).valueOrNull?.level ?? 'A1';
     final path = ref.watch(learningPathProvider(level));
+    _mapDark = context.isDarkMode;
 
     return Scaffold(
       backgroundColor: _mapBase,
       appBar: AppBar(
-        title: const Text('Yol haritası',
-            style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w800)),
-        iconTheme: const IconThemeData(color: Colors.white),
+        title: const Text('Yol haritası'),
         backgroundColor: _mapBase,
-        foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
       ),
       body: path.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonPage(),
         error: (_, __) => _PathMessage(
           icon: Icons.cloud_off_rounded,
           title: 'Öğrenme yolu yüklenemedi',
@@ -130,24 +126,20 @@ class LearningPathHero extends StatelessWidget {
     final progress = total == 0 ? 0.0 : completed / total;
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: BoxDecoration(
-        gradient: context.appHeroGradient,
-        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        boxShadow: AppTheme.heroShadow(context.isDarkMode),
-      ),
+      decoration: context.heroDecoration(radius: AppTheme.radiusLg + 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('$level SEVİYESİNDEN BAŞLAYAN YOL',
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: .8),
+                  color: context.heroFgSoft,
                   fontSize: 11,
                   letterSpacing: 1.1,
                   fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          const Text('Öğrenme yolun',
+          Text('Öğrenme yolun',
               style: TextStyle(
-                  color: Colors.white,
+                  color: context.heroFg,
                   fontSize: 24,
                   height: 1.1,
                   fontWeight: FontWeight.w800,
@@ -176,16 +168,16 @@ class LearningPathHero extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 7,
-                  backgroundColor: Colors.white.withValues(alpha: .2),
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppTheme.heroHighlight),
+                  backgroundColor: context.heroTrack,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                      context.heroAccent),
                 ),
               ),
             ),
             const SizedBox(width: 10),
             Text('$completed / $total',
-                style: const TextStyle(
-                    color: Colors.white,
+                style: TextStyle(
+                    color: context.heroFg,
                     fontSize: 13,
                     fontWeight: FontWeight.w800)),
           ]),
@@ -208,15 +200,15 @@ class _LoopStep extends StatelessWidget {
           height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white.withValues(alpha: .15),
+            color: AppTheme.accent.withValues(alpha: .14),
           ),
-          child: Icon(icon, size: 18, color: AppTheme.heroHighlight),
+          child: Icon(icon, size: 18, color: context.heroAccent),
         ),
         const SizedBox(height: 6),
         Text(label,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-                color: Colors.white,
+            style: TextStyle(
+                color: context.heroFg,
                 fontSize: 11,
                 height: 1.25,
                 fontWeight: FontWeight.w700)),
@@ -230,7 +222,7 @@ class _LoopArrow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 22),
         child: Icon(Icons.arrow_forward_rounded,
-            size: 16, color: Colors.white.withValues(alpha: .6)),
+            size: 16, color: context.heroFgSoft),
       );
 }
 
@@ -305,11 +297,8 @@ class LearningPathCurrentCard extends StatelessWidget {
           ]),
           const SizedBox(height: 10),
           Text(step.displayTitle,
-              style: TextStyle(
-                  color: context.appOnSurface,
-                  fontSize: 21,
-                  height: 1.15,
-                  fontWeight: FontWeight.w800)),
+              style: AppTheme.display(
+                  color: context.appOnSurface, fontSize: 23, height: 1.15)),
           if (step.titleTr.isNotEmpty && step.titleEn.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(step.titleEn,
@@ -427,25 +416,21 @@ class _LearningPathTodayDoneCardState
     final countdown = '${two(_left.inHours)}:'
         '${two(_left.inMinutes.remainder(60))}:'
         '${two(_left.inSeconds.remainder(60))}';
-    final dueCount = ref.watch(dueWordsProvider).valueOrNull?.length ?? 0;
+    final dueCount = ref.watch(reviewWordsProvider).valueOrNull?.length ?? 0;
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: context.appHeroGradient,
-        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        boxShadow: AppTheme.heroShadow(context.isDarkMode),
-      ),
+      decoration: context.heroDecoration(radius: AppTheme.radiusLg + 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(children: [
+          Row(children: [
             Icon(Icons.check_circle_rounded,
-                color: AppTheme.heroHighlight, size: 26),
+                color: context.heroAccent, size: 26),
             SizedBox(width: 10),
             Expanded(
               child: Text('Bugünlük bitti!',
                   style: TextStyle(
-                      color: Colors.white,
+                      color: context.heroFg,
                       fontSize: 22,
                       fontWeight: FontWeight.w800)),
             ),
@@ -455,7 +440,7 @@ class _LearningPathTodayDoneCardState
             'Bugünün durağını tamamladın. Yarın yeni durak açılacak: '
             '“${widget.next.displayTitle}”.',
             style: TextStyle(
-                color: Colors.white.withValues(alpha: .85),
+                color: context.heroFgSoft,
                 fontSize: 14,
                 height: 1.4),
           ),
@@ -487,8 +472,6 @@ class _LearningPathTodayDoneCardState
                 icon: const Icon(Icons.replay_rounded),
                 label: Text('İstersen tekrar yap · $dueCount kelime'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppTheme.primary,
                   textStyle: const TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontSize: 15,
@@ -520,23 +503,23 @@ class _TodayDoneStat extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .12),
+          color: AppTheme.accent.withValues(alpha: .10),
           borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: AppTheme.heroHighlight, size: 20),
+            Icon(icon, color: context.heroAccent, size: 20),
             const SizedBox(height: 6),
             Text(value,
-                style: const TextStyle(
-                    color: Colors.white,
+                style: TextStyle(
+                    color: context.heroFg,
                     fontSize: 20,
                     fontFeatures: [FontFeature.tabularFigures()],
                     fontWeight: FontWeight.w800)),
             Text(label,
                 style: TextStyle(
-                    color: Colors.white.withValues(alpha: .75),
+                    color: context.heroFgSoft,
                     fontSize: 12,
                     fontWeight: FontWeight.w600)),
           ],

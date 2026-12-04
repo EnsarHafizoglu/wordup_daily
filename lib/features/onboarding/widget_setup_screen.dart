@@ -96,7 +96,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                     title: 'Widget listesini aç',
                     body: _isIOS
                         ? 'Ana ekranda boş bir alana basılı tut. Simgeler hareket edince Düzenle’ye, ardından Widget Ekle’ye dokun.'
-                        : 'Ana ekranda boş bir alana basılı tut ve Widget’lar seçeneğine dokun. Minimal Kelime, Örnek Cümle, Günlük Günlük veya Aktif Hatırlama tasarımlarından birini seçebilirsin.',
+                        : 'Ana ekranda boş bir alana basılı tut ve Widget’lar seçeneğine dokun. WordUp Daily altında Günün Kelimesi, Durak Kartı ve Durak Defteri tasarımlarını bulursun.',
                     icon: _isIOS
                         ? Icons.edit_note_rounded
                         : Icons.widgets_rounded,
@@ -106,7 +106,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                     title: 'WordUp’ı ekle ve öğren',
                     body: _isIOS
                         ? 'WordUp’ı bul ve dört tasarımdan birini seç: minimal kelime, örnek cümle, günlük ilerleme veya aktif hatırlama. Ekle’ye dokun. iOS 17 ve üzeri sürümlerde karttan dinleyebilir ve kelimeyi değiştirebilirsin.'
-                        : 'Seçtiğin WordUp tasarımını ana ekranda istediğin yere sürükle. Karttan İngilizce telaffuzu dinleyebilir ve kelimeyi değiştirebilirsin. Örnek cümle, günlük ilerleme veya cevabı açılan hatırlama kartını seç.',
+                        : 'Seçtiğin tasarımı ana ekranda istediğin yere sürükle. Widget yalnızca günün durağındaki kelimeleri sırayla gösterir; telaffuzu dinleyebilir, okla sonraki kelimeye geçebilirsin.',
                     icon: Icons.touch_app_rounded,
                   ),
                 ],
@@ -172,7 +172,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
             const _WidgetPreview(),
             const SizedBox(height: 30),
             Text(
-              'Her gün bir kelime, ana ekranında',
+              'Günün durağı, ana ekranında',
               textAlign: TextAlign.center,
               style: Theme.of(context)
                   .textTheme
@@ -181,7 +181,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              '$platformName widget’ı günün kelimesini ve ilerlemeni gösterir. Kartı kişiselleştir, kelimeyi değiştir ve İngilizce telaffuzu dinle. Kurulumu birkaç adımda tamamlayabilirsin.',
+              '$platformName widget’ı günün durağındaki kelimeleri ana ekranında sırayla döndürür; başka kelime araya girmez. Kurulumu birkaç adımda tamamlayabilirsin.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: context.appOnSurfaceVariant,
@@ -270,7 +270,7 @@ class _WidgetPreview extends StatelessWidget {
                   children: [
                     Icon(Icons.circle, size: 6, color: AppTheme.accent),
                     SizedBox(width: 5),
-                    Text('WORDUP  ·  BUGÜNÜN KELİMESİ',
+                    Text('WORDUP  ·  GÜNÜN DURAĞI',
                         style: TextStyle(
                             color: context.appOnSurfaceVariant,
                             fontSize: 8,
@@ -289,6 +289,7 @@ class _WidgetPreview extends StatelessWidget {
                 const SizedBox(height: 9),
                 Text('Resilient',
                     style: TextStyle(
+                        fontFamily: AppTheme.displayFontFamily,
                         color: context.appOnSurface,
                         fontSize: 27,
                         fontWeight: FontWeight.w700,
@@ -316,13 +317,13 @@ class _WidgetPreview extends StatelessWidget {
                 const SizedBox(height: 11),
                 Row(
                   children: [
-                    Text('GÜNLÜK İLERLEME',
+                    Text('DURAKTA',
                         style: TextStyle(
                             color: context.appOnSurfaceMuted,
                             fontSize: 8,
                             fontWeight: FontWeight.w800)),
                     Spacer(),
-                    Text('4 / 10 kelime',
+                    Text('4 / 12 kelime',
                         style: TextStyle(
                             color: AppTheme.accentDark,
                             fontSize: 9,
@@ -333,7 +334,7 @@ class _WidgetPreview extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
-                    value: 0.4,
+                    value: 4 / 12,
                     minHeight: 4,
                     backgroundColor:
                         Theme.of(context).colorScheme.secondaryContainer,
@@ -345,19 +346,19 @@ class _WidgetPreview extends StatelessWidget {
                 const Row(
                   children: [
                     _PreviewAction(
+                        icon: Icons.chevron_left_rounded,
+                        label: 'Önceki',
+                        color: AppTheme.accentDark),
+                    SizedBox(width: 7),
+                    _PreviewAction(
                         icon: Icons.volume_up_rounded,
-                        label: 'Kelime',
-                        color: AppTheme.teal),
+                        label: 'Dinle',
+                        color: AppTheme.accentDark),
                     SizedBox(width: 7),
                     _PreviewAction(
-                        icon: Icons.record_voice_over_rounded,
-                        label: 'Cümle',
-                        color: AppTheme.coral),
-                    SizedBox(width: 7),
-                    _PreviewAction(
-                        icon: Icons.refresh_rounded,
+                        icon: Icons.chevron_right_rounded,
                         label: 'Sonraki',
-                        color: AppTheme.teal),
+                        color: AppTheme.accentDark),
                   ],
                 ),
               ],
@@ -369,10 +370,9 @@ class _WidgetPreview extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _DesignChip(label: 'Minimal'),
-              _DesignChip(label: 'Örnek Cümle'),
-              _DesignChip(label: 'Günlük İlerleme'),
-              _DesignChip(label: 'Hatırlama'),
+              _DesignChip(label: 'Günün Kelimesi'),
+              _DesignChip(label: 'Durak Kartı'),
+              _DesignChip(label: 'Durak Defteri'),
             ],
           ),
         ],

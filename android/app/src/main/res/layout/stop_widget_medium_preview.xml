@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget seçicideki önizleme (örnek içerikle). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/stop_preview_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/stop_widget_bg_light"
+    android:paddingStart="18dp"
+    android:paddingTop="14dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/stop_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.16"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="GÜNÜN DURAĞI · A2"
+                android:textColor="#9C7A36"
+                android:textSize="9sp" />
+
+            <TextView
+                android:id="@+id/stop_word"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="serif"
+                android:maxLines="1"
+                android:text="Resilient"
+                android:textColor="#1E1A15"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/stop_pronunciation"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="/rɪˈzɪliənt/"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#9A9183"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/stop_meaning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Dayanıklı, kolay pes etmeyen"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="#1E1A15"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/stop_example"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="She stayed resilient after every setback."
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="#625B50"
+                android:textSize="12sp"
+                android:textStyle="italic" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginStart="10dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/stop_counter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/stop_widget_pill_light"
+                android:fontFamily="sans-serif-medium"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="2dp"
+                android:text="3 / 12"
+                android:textColor="#9C7A36"
+                android:textSize="10sp" />
+
+            <FrameLayout
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/stop_speak"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/stop_widget_ring_light"
+                android:contentDescription="Kelimeyi dinle"
+                android:padding="9dp"
+                android:src="@drawable/ic_stop_widget_speaker" />
+
+            <ImageView
+                android:id="@+id/stop_next"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/stop_widget_gold_button"
+                android:contentDescription="Sonraki kelime"
+                android:padding="8dp"
+                android:src="@drawable/ic_stop_widget_next" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

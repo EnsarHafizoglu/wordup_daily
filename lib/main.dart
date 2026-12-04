@@ -13,7 +13,7 @@ import 'database/database_helper.dart';
 import 'data/repositories/vocabulary_repository.dart';
 import 'data/repositories/word_repository.dart';
 import 'data/repositories/daily_review_repository.dart';
-import 'core/services/daily_word_widget_service.dart';
+import 'core/services/stop_widget_service.dart';
 import 'core/services/memory_game_reminder_service.dart';
 
 Future<void> main() async {
@@ -46,6 +46,12 @@ Future<void> main() async {
   final savedThemeMode = prefs.getString('theme_mode_v2') == 'dark'
       ? ThemeMode.dark
       : ThemeMode.light;
+  // Widget'lar uygulamanın temasını izler; Android tarafı kapalıyken de
+  // doğru renkte çizilsin diye tema her açılışta yazılır.
+  unawaited(StopWidgetService.updateThemeMode(
+    savedThemeMode == ThemeMode.dark ? 'dark' : 'light',
+  ).catchError((Object _) {}));
+  unawaited(StopWidgetService.removeLegacyData().catchError((Object _) {}));
 
   runApp(
     ProviderScope(
@@ -106,7 +112,7 @@ Future<void> _initializeCatalogAndWidgets({
     if (user != null) {
       if (prefs.getString('active_data_account_id') != user.id) {
         try {
-          await DailyWordWidgetService.resetAccountState();
+          await StopWidgetService.clear();
         } catch (_) {}
         await prefs.setString('active_data_account_id', user.id);
       }
@@ -127,10 +133,8 @@ Future<void> _initializeCatalogAndWidgets({
 
     final repository = VocabularyRepository(databaseHelper, client);
     await repository.initialize();
-    final words = await repository.getWords();
     final wordRepository = WordRepository(client);
     final dailyReviewRepository = DailyReviewRepository(databaseHelper);
-    await dailyReviewRepository.syncWidgetExposures();
     if (user != null) {
       try {
         await repository.restoreAccountProgress(
@@ -140,32 +144,6 @@ Future<void> _initializeCatalogAndWidgets({
         );
       } catch (_) {}
     }
-    final progress = await repository.getLocalProgress();
-    await DailyWordWidgetService.mergeSeenWordIds(
-      await dailyReviewRepository.getSeenWordIds(),
-    );
-    await DailyWordWidgetService.initialize(
-      words,
-      progress: progress,
-      level: activeLevel,
-      dailyGoal: activeDailyGoal,
-    );
-    var studiedWordCount = await dailyReviewRepository.getTodayStudyWordCount();
-    var goalCompletedDates = <String>{};
-    if (user != null) {
-      try {
-        final remoteCount =
-            await wordRepository.fetchTodayStudyWordCount(user.id);
-        if (remoteCount > studiedWordCount) studiedWordCount = remoteCount;
-        goalCompletedDates =
-            await wordRepository.fetchGoalCompletedStudyDateKeys(user.id);
-      } catch (_) {}
-    }
-    await dailyReviewRepository.syncWidgetProgress(
-      dailyGoal: activeDailyGoal,
-      additionalGoalCompletedDateKeys: goalCompletedDates,
-      studyCountOverride: studiedWordCount,
-    );
   } catch (_) {}
 }
 
@@ -174,41 +152,8 @@ class WordUpApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(userProfileProvider, (_, next) {
-      final profile = next.valueOrNull;
-      if (profile == null) return;
-      unawaited(() async {
-        final dailyReviewRepository = DailyReviewRepository(DatabaseHelper());
-        await dailyReviewRepository.syncWidgetExposures();
-        var remoteGoalCompletedDates = <String>{};
-        var studiedWordCount = 0;
-        final user = ref.read(currentUserProvider);
-        if (user == null) {
-          studiedWordCount =
-              await dailyReviewRepository.getTodayStudyWordCount();
-        } else {
-          try {
-            final wordRepository = ref.read(wordRepositoryProvider);
-            remoteGoalCompletedDates =
-                await wordRepository.fetchGoalCompletedStudyDateKeys(user.id);
-            studiedWordCount =
-                await wordRepository.fetchTodayStudyWordCount(user.id);
-          } catch (_) {
-            // Don't publish the previous account's local count to the widget.
-            studiedWordCount = 0;
-          }
-        }
-        await dailyReviewRepository.syncWidgetProgress(
-          dailyGoal: profile.dailyGoal,
-          additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-          studyCountOverride: studiedWordCount,
-        );
-        await DailyWordWidgetService.configure(
-          level: profile.level,
-          dailyGoal: profile.dailyGoal,
-        );
-      }());
-    });
+    // Ana ekran widget'larını günün durağıyla güncel tutar.
+    ref.listen(stopWidgetSyncProvider, (_, __) {});
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(appThemeModeProvider);
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ortası parlak, kenarları sönen ince altın çizgi. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="0" android:startColor="#00C9A452" android:centerColor="#C9A452" android:endColor="#00C9A452" />
+    <size android:height="1dp" />
+</shape>

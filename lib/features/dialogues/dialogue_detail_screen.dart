@@ -8,11 +8,11 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/english_speech.dart';
 import '../../data/models/dialogue.dart';
 import '../../data/models/learning_unit.dart';
-import '../../data/models/vocabulary_word.dart';
 import '../../data/repositories/learning_path_repository.dart';
 import '../learning/unit_word_chips.dart';
 import '../../core/services/speech_recognizer.dart';
 import '../../core/utils/pronunciation_match.dart';
+import '../../core/widgets/premium.dart';
 
 part 'speaking_practice.dart';
 
@@ -156,6 +156,8 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
     ref.invalidate(todayDialogueCountProvider);
     ref.invalidate(dailyStudyStreakProvider);
+    // Buddy streaks and invite rewards depend on finishing the stop.
+    ref.invalidate(socialProvider);
     ref.invalidate(learningPathProvider(level));
     LearningUnitStep? next;
     try {
@@ -247,7 +249,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
               ),
       ),
       body: data.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonPage(),
         error: (_, __) => _MessageView(
           icon: Icons.cloud_off_rounded,
           title: 'Diyalog yüklenemedi',
@@ -638,9 +640,6 @@ class _IntroView extends ConsumerWidget {
     final title =
         dialogue.titleTr.isNotEmpty ? dialogue.titleTr : dialogue.titleEn;
     final wordIds = step?.wordIds ?? dialogue.linkedWordIds;
-    final words =
-        ref.watch(wordsByIdsProvider(wordIds.join(','))).valueOrNull ??
-            const <VocabularyWord>[];
     final hasSpeaking = _practiceLines(dialogue.lines).isNotEmpty;
     return Column(
       children: [
@@ -650,11 +649,8 @@ class _IntroView extends ConsumerWidget {
             children: [
               Container(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-                decoration: BoxDecoration(
-                  gradient: context.appHeroGradient,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                  boxShadow: AppTheme.heroShadow(context.isDarkMode),
-                ),
+                decoration:
+                    context.heroDecoration(radius: AppTheme.radiusLg + 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -669,8 +665,8 @@ class _IntroView extends ConsumerWidget {
                     ]),
                     const SizedBox(height: 14),
                     Text(title,
-                        style: const TextStyle(
-                            color: Colors.white,
+                        style: TextStyle(
+                            color: context.heroFg,
                             fontSize: 26,
                             height: 1.12,
                             fontWeight: FontWeight.w800,
@@ -680,7 +676,7 @@ class _IntroView extends ConsumerWidget {
                       const SizedBox(height: 4),
                       Text(dialogue.titleEn,
                           style: TextStyle(
-                              color: Colors.white.withValues(alpha: .78),
+                              color: context.heroFgSoft,
                               fontSize: 14,
                               fontWeight: FontWeight.w600)),
                     ],
@@ -690,20 +686,20 @@ class _IntroView extends ConsumerWidget {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .12),
+                          color: AppTheme.accent.withValues(alpha: .12),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.flag_rounded,
-                                size: 18, color: AppTheme.heroHighlight),
+                            Icon(Icons.flag_rounded,
+                                size: 18, color: context.heroAccent),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'Görevin: ${dialogue.scenario}',
-                                style: const TextStyle(
-                                    color: Colors.white,
+                                style: TextStyle(
+                                    color: context.heroFg,
                                     fontSize: 14,
                                     height: 1.4,
                                     fontWeight: FontWeight.w600),
@@ -716,60 +712,51 @@ class _IntroView extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 20),
               const _SectionLabel('NASIL İLERLER?'),
               const SizedBox(height: 10),
-              const _HowToStep(
-                number: 1,
-                title: 'Konuşmayı dinle',
-                body: 'Replikler tek tek gelir. Bir repliğe dokununca '
-                    'Türkçesini görürsün.',
-              ),
-              if (hasSpeaking)
-                const _HowToStep(
-                  number: 2,
-                  title: 'Sesli tekrar et',
-                  body: 'Önemli cümleleri dinle ve sesli söyle. Telefon '
-                      'telaffuzunu kelime kelime kontrol eder.',
+              // The three steps side by side: the intro fits on one screen.
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Expanded(
+                      child: _HowToTile(
+                          number: 1,
+                          icon: Icons.headphones_rounded,
+                          title: 'Dinle',
+                          body: 'Repliğe dokun, Türkçesini gör.'),
+                    ),
+                    if (hasSpeaking) ...[
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: _HowToTile(
+                            number: 2,
+                            icon: Icons.mic_none_rounded,
+                            title: 'Sesli söyle',
+                            body: 'Telaffuzun kelime kelime ölçülür.'),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _HowToTile(
+                          number: hasSpeaking ? 3 : 2,
+                          icon: Icons.lock_open_rounded,
+                          title: 'Kilidi aç',
+                          body: step == null
+                              ? 'İlerlemen kaydedilir.'
+                              : 'Sonraki durak açılır.'),
+                    ),
+                  ],
                 ),
-              _HowToStep(
-                number: hasSpeaking ? 3 : 2,
-                title: 'Sıradaki durağı aç',
-                body: step == null
-                    ? 'Diyaloğu bitirdiğinde ilerlemen kaydedilir.'
-                    : 'Bitirdiğinde öğrenme yolundaki sonraki durak açılır.',
-                last: true,
               ),
-              if (words.isNotEmpty) ...[
+              if (wordIds.isNotEmpty) ...[
                 const SizedBox(height: 18),
                 const _SectionLabel('BU DİYALOGDAKİ KELİMELER'),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final word in words)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: context.appSurface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: context.appOutline),
-                        ),
-                        child: Text.rich(TextSpan(children: [
-                          TextSpan(
-                              text: word.word,
-                              style: TextStyle(
-                                  color: context.appOnSurface,
-                                  fontWeight: FontWeight.w800)),
-                          TextSpan(
-                              text: '  ${word.meaningTr}',
-                              style: TextStyle(
-                                  color: context.appOnSurfaceVariant)),
-                        ])),
-                      ),
-                  ],
+                UnitWordChips(
+                  wordIds: wordIds,
+                  learnedIds: step?.learnedWordIds ?? const {},
                 ),
               ],
             ],
@@ -795,17 +782,17 @@ class _HeroChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .16),
+          color: AppTheme.accent.withValues(alpha: .12),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: AppTheme.heroSuccess),
+            Icon(icon, size: 13, color: context.heroAccent),
             const SizedBox(width: 4),
           ],
           Text(label,
-              style: const TextStyle(
-                  color: Colors.white,
+              style: TextStyle(
+                  color: context.heroFg,
                   fontSize: 12,
                   fontWeight: FontWeight.w700)),
         ]),
@@ -826,76 +813,53 @@ class _SectionLabel extends StatelessWidget {
           fontWeight: FontWeight.w800));
 }
 
-class _HowToStep extends StatelessWidget {
-  const _HowToStep({
+class _HowToTile extends StatelessWidget {
+  const _HowToTile({
     required this.number,
+    required this.icon,
     required this.title,
     required this.body,
-    this.last = false,
   });
 
   final int number;
+  final IconData icon;
   final String title;
   final String body;
-  final bool last;
 
   @override
-  Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Column(children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: primary.withValues(alpha: .12),
-              ),
-              child: Text('$number',
-                  style: TextStyle(
-                      color: primary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800)),
-            ),
-            if (!last)
-              Expanded(
-                child: Container(
-                  width: 2,
-                  margin: const EdgeInsets.symmetric(vertical: 4),
-                  color: primary.withValues(alpha: .14),
-                ),
-              ),
-          ]),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(top: 4, bottom: last ? 0 : 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style: TextStyle(
-                          color: context.appOnSurface,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text(body,
-                      style: TextStyle(
-                          color: context.appOnSurfaceVariant,
-                          fontSize: 13,
-                          height: 1.4)),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(11, 11, 11, 12),
+        decoration: BoxDecoration(
+          color: context.appSurface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(color: context.appOutline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(icon, size: 18, color: context.heroAccent),
+              const Spacer(),
+              Text('$number',
+                  style: AppTheme.display(
+                      color: context.heroAccent.withValues(alpha: .55),
+                      fontSize: 16)),
+            ]),
+            const SizedBox(height: 8),
+            Text(title,
+                style: TextStyle(
+                    color: context.appOnSurface,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(body,
+                style: TextStyle(
+                    color: context.appOnSurfaceVariant,
+                    fontSize: 11.5,
+                    height: 1.3)),
+          ],
+        ),
+      );
 }
 
 // ── Conversation ────────────────────────────────────────────────────────────
@@ -1318,11 +1282,15 @@ class _ResultView extends StatelessWidget {
                   height: 92,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: context.appHeroGradient,
-                    boxShadow: AppTheme.heroShadow(context.isDarkMode),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: AppTheme.goldGradient,
+                    ),
+                    boxShadow: AppTheme.goldShadow,
                   ),
                   child: const Icon(Icons.emoji_events_rounded,
-                      size: 46, color: AppTheme.heroHighlight),
+                      size: 46, color: AppTheme.onGold),
                 ),
               ),
               const SizedBox(height: 18),

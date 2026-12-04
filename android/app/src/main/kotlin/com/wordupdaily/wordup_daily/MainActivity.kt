@@ -1,6 +1,7 @@
 package com.wordupdaily.wordup_daily
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import io.flutter.embedding.engine.FlutterEngine
@@ -50,6 +51,38 @@ class MainActivity : FlutterActivity() {
                 }
                 "cancel" -> {
                     DailyMemoryGameAlarm.cancel(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        configureSocialChannel(flutterEngine)
+    }
+
+    private fun configureSocialChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "wordup_daily/social"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "share" -> {
+                    val text = call.argument<String>("text")
+                    if (text.isNullOrBlank()) {
+                        result.error("invalid_text", "Text is required", null)
+                    } else {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        startActivity(Intent.createChooser(send, "Davet linkini paylaş"))
+                        result.success(null)
+                    }
+                }
+                "showNudge" -> {
+                    StreakBuddyNotifications.showNudge(
+                        this,
+                        call.argument<String>("from") ?: "Seri arkadaşın"
+                    )
                     result.success(null)
                 }
                 else -> result.notImplemented()

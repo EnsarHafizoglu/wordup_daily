@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../core/services/daily_word_widget_service.dart';
 import '../../core/utils/daily_study_metrics.dart';
 import '../../database/database_helper.dart';
 import '../models/vocabulary_word.dart';
@@ -116,17 +115,6 @@ class DailyReviewRepository {
       lastStudyDate: latest,
       studyDateKeys: studyDateKeys ?? goalCompletedDateKeys,
     );
-  }
-
-  Future<void> syncWidgetExposures() async {
-    try {
-      final ids = await DailyWordWidgetService.todayShownWordIds;
-      if (ids.isEmpty) return;
-      await recordExposures(ids);
-    } on Exception {
-      // Widget storage is optional; vocabulary groups must still load when
-      // the platform widget channel is unavailable.
-    }
   }
 
   Future<void> recordExposures(Iterable<String> ids) async {
@@ -287,25 +275,6 @@ class DailyReviewRepository {
       ));
     }
     return items;
-  }
-
-  Future<DailyStreakSummary> syncWidgetProgress({
-    required int dailyGoal,
-    Iterable<String> additionalGoalCompletedDateKeys = const [],
-    int? studyCountOverride,
-  }) async {
-    final count = studyCountOverride ?? await getTodayStudyWordCount();
-    final streak = await getStreakSummary(
-      dailyGoal: dailyGoal,
-      additionalGoalCompletedDateKeys: additionalGoalCompletedDateKeys,
-    );
-    await DailyWordWidgetService.updateProgress(
-      studyCount: count,
-      dailyGoal: dailyGoal,
-      streakCount: streak.count,
-      lastStudyDate: streak.lastStudyDate,
-    );
-    return streak;
   }
 
   Future<void> recordStudyEvent({

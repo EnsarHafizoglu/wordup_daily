@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/providers.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/premium.dart';
 import '../../core/utils/sm2_algorithm.dart';
 import '../../data/models/vocabulary_word.dart';
 import '../../data/repositories/daily_review_repository.dart';
@@ -278,23 +279,11 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
       }
     }
 
-    var remoteGoalCompletedDates = <String>{};
-    if (user != null) {
-      try {
-        remoteGoalCompletedDates = await ref
-            .read(wordRepositoryProvider)
-            .fetchGoalCompletedStudyDateKeys(user.id);
-      } catch (_) {}
-    }
-    await _dailyReview.syncWidgetProgress(
-      dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-      additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-    );
     ref.invalidate(todayNewWordCountProvider);
     ref.invalidate(todayStudiedWordCountProvider);
     ref.invalidate(dailyStudyStreakProvider);
     ref.invalidate(userStatsProvider);
-    ref.invalidate(dueWordsProvider);
+    ref.invalidate(reviewWordsProvider);
     ref.invalidate(wordGroupCountsProvider);
   }
 
@@ -303,7 +292,7 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
     if (_loading) {
       return Scaffold(
         backgroundColor: context.appBackground,
-        body: Center(child: CircularProgressIndicator()),
+        body: const SafeArea(child: SkeletonPage()),
       );
     }
     if (_alreadyPlayedToday && _finishedAt == null) {

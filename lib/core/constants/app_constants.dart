@@ -8,6 +8,15 @@ class AppConstants {
   static String get supabaseAnonKey => dotenv.env['SUPABASE_ANON_KEY']!;
 
   static const String appName = 'WordUp Daily';
+
+  /// Davet mesajındaki indirme linki. Uygulama mağazada farklı bir adresle
+  /// yayımlanırsa .env dosyasına DOWNLOAD_URL=... yazmak yeterli.
+  static String get downloadUrl {
+    final fromEnv = dotenv.isInitialized ? dotenv.env['DOWNLOAD_URL'] : null;
+    if (fromEnv != null && fromEnv.trim().isNotEmpty) return fromEnv.trim();
+    return 'https://play.google.com/store/apps/details?id=com.wordupdaily.wordup_daily';
+  }
+
   static const String appVersion = '1.0.0';
 
   // CEFR Seviyeleri
