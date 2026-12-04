@@ -279,18 +279,6 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
       }
     }
 
-    var remoteGoalCompletedDates = <String>{};
-    if (user != null) {
-      try {
-        remoteGoalCompletedDates = await ref
-            .read(wordRepositoryProvider)
-            .fetchGoalCompletedStudyDateKeys(user.id);
-      } catch (_) {}
-    }
-    await _dailyReview.syncWidgetProgress(
-      dailyGoal: ref.read(userProfileProvider).valueOrNull?.dailyGoal ?? 10,
-      additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-    );
     ref.invalidate(todayNewWordCountProvider);
     ref.invalidate(todayStudiedWordCountProvider);
     ref.invalidate(dailyStudyStreakProvider);

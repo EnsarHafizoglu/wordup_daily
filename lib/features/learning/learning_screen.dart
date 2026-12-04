@@ -12,7 +12,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/utils/sm2_algorithm.dart';
 import '../../core/utils/english_speech.dart';
-import '../../core/services/daily_word_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../../data/repositories/vocabulary_repository.dart';
@@ -115,7 +114,7 @@ class _SessionState {
 
 Timer? _widgetRefreshTimer;
 
-/// Arka arkaya gelen cevaplarda widget güncellemesini tek seferde toplar.
+/// Arka arkaya gelen cevaplarda hatırlatıcı güncellemesini tek seferde toplar.
 void _scheduleWidgetRefresh(Future<void> Function() refresh) {
   _widgetRefreshTimer?.cancel();
   _widgetRefreshTimer = Timer(const Duration(seconds: 3), () {
@@ -886,7 +885,6 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     required VocabularyRepository vocabularyRepo,
     required DailyReviewRepository dailyReview,
   }) async {
-    final level = _level;
     final wordRepo = userId == null ? null : ref.read(wordRepositoryProvider);
     // Ekrandan çıkılsa bile sayaçların yenilenebilmesi için kapsayıcıyı tut.
     final container = ProviderScope.containerOf(context, listen: false);
@@ -942,33 +940,10 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       }
     }
 
-    // Ana ekran widget'ını her cevapta değil, kısa bir sessizlikten sonra bir
-    // kez güncelle. Tüm katalog yeniden yazıldığı için her kartta çalışması
-    // kartlar arasında takılmaya yol açıyordu.
-    _scheduleWidgetRefresh(() async {
-      await _refreshMemoryGameReminder(dailyReview);
-      await dailyReview.syncWidgetExposures();
-      final allWords = await vocabularyRepo.getWords();
-      final widgetProgress = await vocabularyRepo.getLocalProgress();
-      await DailyWordWidgetService.refreshCatalog(
-        allWords,
-        progress: widgetProgress,
-        level: level,
-        dailyGoal: dailyGoal,
-      );
-
-      var remoteGoalCompletedDates = <String>{};
-      if (userId != null && wordRepo != null) {
-        try {
-          remoteGoalCompletedDates =
-              await wordRepo.fetchGoalCompletedStudyDateKeys(userId);
-        } catch (_) {}
-      }
-      await dailyReview.syncWidgetProgress(
-        dailyGoal: dailyGoal,
-        additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-      );
-    });
+    // Hatırlatıcıyı her cevapta değil, kısa bir sessizlikten sonra bir kez
+    // güncelle. Ana ekran widget'ları öğrenme yolu yenilenince kendiliğinden
+    // güncellenir (stopWidgetSyncProvider).
+    _scheduleWidgetRefresh(() => _refreshMemoryGameReminder(dailyReview));
   }
 
   void _resetSession() {

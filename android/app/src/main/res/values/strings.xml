@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="wordup_widget_description">Her gün yeni bir İngilizce kelime ve öğrenme hedefin.</string>
+    <string name="stop_widget_description">Günün durağındaki kelimeler sırayla döner; başka kelime gelmez.</string>
 </resources>

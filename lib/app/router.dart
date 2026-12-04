@@ -18,7 +18,6 @@ import '../features/onboarding/level_selection_screen.dart';
 import '../features/onboarding/widget_setup_screen.dart';
 import '../features/onboarding/learning_plan_screen.dart';
 import '../features/widgets/widget_audio_screen.dart';
-import '../features/widgets/widget_action_screen.dart';
 import '../core/theme/app_theme.dart';
 
 // Onboarding tamamlanma durumları main.dart'ta SharedPreferences'tan yüklenir.
@@ -291,30 +290,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: WidgetAudioScreen(
             word: state.uri.queryParameters['word'] ?? '',
           ),
-        ),
-      ),
-      GoRoute(
-        path: '/widget-next',
-        name: 'widget-next',
-        pageBuilder: (context, state) => _fadeThroughPage(
-          state: state,
-          child: const WidgetActionScreen(),
-        ),
-      ),
-      GoRoute(
-        path: '/widget-recall',
-        name: 'widget-recall',
-        pageBuilder: (context, state) => _fadeThroughPage(
-          state: state,
-          child: const WidgetActionScreen(toggleRecall: true),
-        ),
-      ),
-      GoRoute(
-        path: '/widget-surprise',
-        name: 'widget-surprise',
-        pageBuilder: (context, state) => _fadeThroughPage(
-          state: state,
-          child: const WidgetActionScreen(surpriseAction: 'reveal'),
         ),
       ),
       ShellRoute(

@@ -12,6 +12,8 @@ import '../data/repositories/learning_path_repository.dart';
 import '../data/models/user_profile.dart';
 import '../data/models/learning_unit.dart';
 import '../data/models/learning_content_type.dart';
+import '../data/models/vocabulary_word.dart';
+import '../core/services/stop_widget_service.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
 import '../features/learning/study_session_plan.dart';
@@ -126,7 +128,6 @@ final todayNewWordCountProvider = FutureProvider<int>((ref) async {
       return localCount;
     }
   }
-  await repository.syncWidgetExposures();
   return repository.getTodayNewWordCount();
 });
 
@@ -215,6 +216,41 @@ final learningPathProvider =
   return ref
       .watch(learningPathRepositoryProvider)
       .getPath(startLevel: startLevel);
+});
+
+/// Keeps the home-screen widgets on today's stop. It re-runs whenever the
+/// learning path changes (a word learned, a dialogue finished) and writes only
+/// that stop's words, plus tomorrow's stop once today's is finished.
+final stopWidgetSyncProvider = FutureProvider<void>((ref) async {
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
+  try {
+    if (user == null) {
+      await StopWidgetService.clear();
+      return;
+    }
+    final profile = await ref.watch(userProfileProvider.future);
+    final path =
+        await ref.watch(learningPathProvider(profile?.level ?? 'A1').future);
+    if (path.requiresSignIn) return;
+    final stops = path.widgetStops;
+    final ids = <String>{
+      ...?stops.today?.wordIds,
+      ...?stops.tomorrow?.wordIds,
+    }.toList();
+    final words = ids.isEmpty
+        ? const <VocabularyWord>[]
+        : await ref.read(vocabularyRepositoryProvider).getWordsByIds(ids);
+    await StopWidgetService.publish(
+      today: stops.today,
+      todayWords: words,
+      next: stops.tomorrow,
+      nextWords: words,
+    );
+  } catch (error) {
+    // The widget is optional; the app must keep working without it.
+    debugPrint('Home-screen widget update failed: $error');
+  }
 });
 
 final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {

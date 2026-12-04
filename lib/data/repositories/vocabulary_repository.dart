@@ -618,7 +618,6 @@ class VocabularyRepository {
       maxLevel: maxLevel,
       allowedWordIds: allowedWordIds,
     );
-    await dailyReview.syncWidgetExposures();
     final results = await Future.wait<dynamic>([
       wordRequest,
       _getCurrentAccountProgress(),
@@ -664,7 +663,6 @@ class VocabularyRepository {
     LearningContentType? contentType,
     String? maxLevel,
   }) async {
-    await DailyReviewRepository(_databaseHelper).syncWidgetExposures();
     final words = await getWords(contentType: contentType, maxLevel: maxLevel);
     final progress = await _getCurrentAccountProgress();
     final seenIds = await getExposedWordIds();

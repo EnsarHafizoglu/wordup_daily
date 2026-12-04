@@ -83,6 +83,27 @@ class LearningPathSnapshot {
   /// Today's stop is done and the next one opens tomorrow.
   bool get finishedForToday => currentStep?.waitsForTomorrow ?? false;
 
+  /// The stop whose words the home-screen widgets show today, and the stop
+  /// that opens tomorrow when today's is already finished.
+  ({LearningUnitStep? today, LearningUnitStep? tomorrow}) get widgetStops {
+    final current = currentStep;
+    if (current == null) {
+      // The whole path is finished: keep repeating the last stop.
+      for (final item in steps.reversed) {
+        if (item.dialogueCompleted && item.wordIds.isNotEmpty) {
+          return (today: item, tomorrow: null);
+        }
+      }
+      return (today: null, tomorrow: null);
+    }
+    if (current.waitsForTomorrow) {
+      final index = steps.indexOf(current);
+      final finishedToday = index > 0 ? steps[index - 1] : null;
+      return (today: finishedToday ?? current, tomorrow: current);
+    }
+    return (today: current, tomorrow: null);
+  }
+
   int get completedCount => steps.where((s) => s.dialogueCompleted).length;
 
   LearningUnitStep? step(String id) {
