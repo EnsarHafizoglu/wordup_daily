@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../database/database_helper.dart';
 import '../../core/utils/cefr.dart';
+import '../../core/utils/dialogue_word_lookup.dart';
 import '../../core/utils/study_word_match.dart';
 import '../catalog/word_extras.dart';
 import '../models/learning_content_type.dart';
@@ -1033,6 +1034,57 @@ class VocabularyRepository {
       for (final id in ids)
         if (found[id] != null) found[id]!,
     ];
+  }
+
+  Future<VocabularyWord?> findWordByText(String rawWord) async {
+    final candidates = candidateWordForms(rawWord);
+    if (candidates.isEmpty) return null;
+    try {
+      await initialize();
+      final database = await _databaseHelper.db;
+      final placeholders = List.filled(candidates.length, '?').join(',');
+      final rows = await database.rawQuery('''
+        SELECT w.*, COALESCE(c.name, '') AS category_name
+        FROM words w
+        LEFT JOIN categories c ON c.id = w.category_id
+        WHERE LOWER(w.word) IN ($placeholders)
+          AND w.category_id != 'collocations'
+        LIMIT 5
+      ''', candidates);
+      if (rows.isNotEmpty) {
+        final byLower = {
+          for (final row in rows)
+            (row['word'] as String).trim().toLowerCase(): row,
+        };
+        for (final candidate in candidates) {
+          final match = byLower[candidate];
+          if (match != null) {
+            return _withExtras(VocabularyWord.fromMap(match));
+          }
+        }
+      }
+    } catch (_) {
+      // Fall through to remote lookup.
+    }
+
+    if (_client != null) {
+      try {
+        for (final candidate in candidates.take(3)) {
+          final row = await _client
+              .from('words')
+              .select('*, categories(name)')
+              .ilike('word', candidate)
+              .limit(1)
+              .maybeSingle();
+          if (row != null && row['category_id'] != 'collocations') {
+            return _withExtras(_fromRemote(row, false));
+          }
+        }
+      } catch (_) {
+        // Offline or unreachable; caller handles core glossary/fallback.
+      }
+    }
+    return null;
   }
 
   Future<VocabularyWord?> getWord(String id) async {

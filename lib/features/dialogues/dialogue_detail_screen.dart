@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -5,9 +8,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/dialogue_word_lookup.dart';
 import '../../core/utils/english_speech.dart';
 import '../../data/models/dialogue.dart';
 import '../../data/models/learning_unit.dart';
+import '../../data/models/vocabulary_word.dart';
 import '../../data/repositories/learning_path_repository.dart';
 import '../learning/unit_word_chips.dart';
 import '../../core/services/speech_recognizer.dart';
@@ -90,6 +95,11 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
   bool _justCompleted = false;
   LearningUnitStep? _nextAfterCompletion;
 
+  ({int lineIndex, int tokenIndex, String word})? _selectedWord;
+  DialogueWordMeaning? _wordMeaning;
+  bool _lookingUpWord = false;
+  int _lookupNonce = 0;
+
   @override
   void initState() {
     super.initState();
@@ -125,13 +135,17 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
       _phase = _Phase.conversation;
       _shownLines = 1;
       _translated.clear();
+      _clearWordSelection();
     });
     _speak(dialogue.lines.first.textEn);
   }
 
   void _nextLine(Dialogue dialogue) {
     if (_shownLines < dialogue.lines.length) {
-      setState(() => _shownLines++);
+      setState(() {
+        _shownLines++;
+        _clearWordSelection();
+      });
       _speak(dialogue.lines[_shownLines - 1].textEn);
       _scrollToEnd();
       return;
@@ -141,6 +155,7 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
 
   void _afterConversation(Dialogue dialogue) {
     _tts.stop();
+    _clearWordSelection();
     if (_practiceLines(dialogue.lines).isNotEmpty) {
       setState(() => _phase = _Phase.speaking);
       return;
@@ -183,8 +198,123 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
       _shownLines = 0;
       _translated.clear();
       _speechScores = const [];
+      _clearWordSelection();
     });
     ref.invalidate(_dialogueScreenProvider(widget.dialogueId));
+  }
+
+  void _clearWordSelection() {
+    _lookupNonce++;
+    _selectedWord = null;
+    _wordMeaning = null;
+    _lookingUpWord = false;
+  }
+
+  Future<DialogueWordMeaning?> _resolveWordMeaning({
+    required String rawWord,
+    required String sentence,
+    required List<VocabularyWord> linkedWords,
+  }) async {
+    final normalized = normalizeLookupWord(rawWord);
+    if (normalized.isEmpty) return null;
+
+    // 1. Check multi-word or single-word matches in the dialogue's linked words.
+    final normalizedSentence = normalizeLookupWord(sentence);
+    for (final linked in linkedWords) {
+      final candidate = normalizeLookupWord(linked.word);
+      if (candidate.contains(' ') &&
+          candidate.split(RegExp(r'\s+')).contains(normalized) &&
+          normalizedSentence.contains(candidate)) {
+        return DialogueWordMeaning(
+          word: linked.word,
+          meaningTr: linked.meaningTr,
+          partOfSpeech: linked.partOfSpeech,
+          pronunciation: linked.pronunciation,
+          level: linked.level,
+          wordId: linked.id,
+          fromCatalog: true,
+        );
+      }
+    }
+    final forms = candidateWordForms(rawWord).toSet();
+    for (final linked in linkedWords) {
+      if (forms.contains(normalizeLookupWord(linked.word))) {
+        return DialogueWordMeaning(
+          word: linked.word,
+          meaningTr: linked.meaningTr,
+          partOfSpeech: linked.partOfSpeech,
+          pronunciation: linked.pronunciation,
+          level: linked.level,
+          wordId: linked.id,
+          fromCatalog: true,
+        );
+      }
+    }
+
+    // 2. Check the full local + remote vocabulary catalog.
+    try {
+      final catalogWord =
+          await ref.read(vocabularyRepositoryProvider).findWordByText(rawWord);
+      if (catalogWord != null) {
+        return DialogueWordMeaning(
+          word: catalogWord.word,
+          meaningTr: catalogWord.meaningTr,
+          partOfSpeech: catalogWord.partOfSpeech,
+          pronunciation: catalogWord.pronunciation,
+          level: catalogWord.level,
+          wordId: catalogWord.id,
+          fromCatalog: true,
+        );
+      }
+    } catch (_) {}
+
+    // 3. Check built-in core dialogue glossary (pronouns, verbs, contractions).
+    final coreMatch = lookupCoreDialogueWord(rawWord);
+    if (coreMatch != null) return coreMatch;
+
+    // 4. Online translation fallback if available.
+    final online = await fetchOnlineWordTranslation(rawWord);
+    if (online != null) {
+      return DialogueWordMeaning(word: rawWord, meaningTr: online);
+    }
+    return null;
+  }
+
+  Future<void> _selectConversationWord({
+    required int lineIndex,
+    required int tokenIndex,
+    required String word,
+    required String sentence,
+    required List<VocabularyWord> linkedWords,
+  }) async {
+    unawaited(_speak(word));
+    final current = _selectedWord;
+    if (current != null &&
+        current.lineIndex == lineIndex &&
+        current.tokenIndex == tokenIndex) {
+      setState(_clearWordSelection);
+      return;
+    }
+    final nonce = ++_lookupNonce;
+    setState(() {
+      _selectedWord = (
+        lineIndex: lineIndex,
+        tokenIndex: tokenIndex,
+        word: word,
+      );
+      _wordMeaning = null;
+      _lookingUpWord = true;
+    });
+    final resolved = await _resolveWordMeaning(
+      rawWord: word,
+      sentence: sentence,
+      linkedWords: linkedWords,
+    );
+    if (!mounted || nonce != _lookupNonce) return;
+    setState(() {
+      _wordMeaning = resolved;
+      _lookingUpWord = false;
+    });
   }
 
   Future<void> _toggleFavorite(Dialogue dialogue) async {
@@ -270,6 +400,13 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
               onPrimary: () => context.go('/dialogues'),
             );
           }
+          final wordIds = screen.step?.wordIds ?? dialogue.linkedWordIds;
+          final linkedWords = wordIds.isEmpty
+              ? const <VocabularyWord>[]
+              : ref
+                      .watch(wordsByIdsProvider(wordIds.join(',')))
+                      .valueOrNull ??
+                  const <VocabularyWord>[];
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
@@ -289,6 +426,18 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                         translated: _translated,
                         controller: _scroll,
                         busy: _saving,
+                        selectedWord: _selectedWord,
+                        wordMeaning: _wordMeaning,
+                        lookingUpWord: _lookingUpWord,
+                        onSelectWord: (lineIndex, tokenIndex, word) =>
+                            _selectConversationWord(
+                          lineIndex: lineIndex,
+                          tokenIndex: tokenIndex,
+                          word: word,
+                          sentence: dialogue.lines[lineIndex].textEn,
+                          linkedWords: linkedWords,
+                        ),
+                        onDismissWord: () => setState(_clearWordSelection),
                         onToggleTranslation: (index) => setState(() {
                           if (!_translated.remove(index)) {
                             _translated.add(index);
@@ -302,6 +451,11 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
                         busy: _saving,
                         onSpeak: _speak,
                         onStopSpeaking: _tts.stop,
+                        onLookupWord: (word, sentence) => _resolveWordMeaning(
+                          rawWord: word,
+                          sentence: sentence,
+                          linkedWords: linkedWords,
+                        ),
                         onFinished: (scores) {
                           _speechScores = scores;
                           _complete(dialogue);
@@ -911,6 +1065,11 @@ class _ConversationView extends StatelessWidget {
     required this.translated,
     required this.controller,
     required this.busy,
+    required this.selectedWord,
+    required this.wordMeaning,
+    required this.lookingUpWord,
+    required this.onSelectWord,
+    required this.onDismissWord,
     required this.onToggleTranslation,
     required this.onSpeak,
     required this.onNext,
@@ -921,6 +1080,11 @@ class _ConversationView extends StatelessWidget {
   final Set<int> translated;
   final ScrollController controller;
   final bool busy;
+  final ({int lineIndex, int tokenIndex, String word})? selectedWord;
+  final DialogueWordMeaning? wordMeaning;
+  final bool lookingUpWord;
+  final void Function(int lineIndex, int tokenIndex, String word) onSelectWord;
+  final VoidCallback onDismissWord;
   final ValueChanged<int> onToggleTranslation;
   final ValueChanged<String> onSpeak;
   final VoidCallback onNext;
@@ -970,7 +1134,7 @@ class _ConversationView extends StatelessWidget {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          'Türkçesini görmek için bir repliğe dokun',
+                          'Kelimeye dokun: anlamını gör ve dinle',
                           style: TextStyle(
                               color: context.appOnSurfaceMuted, fontSize: 12),
                         ),
@@ -987,11 +1151,30 @@ class _ConversationView extends StatelessWidget {
                 mine: _isLearnerSpeaker(line.speaker, lines),
                 active: lineIndex == shownLines - 1,
                 showTranslation: translated.contains(lineIndex),
+                selectedTokenIndex: selectedWord?.lineIndex == lineIndex
+                    ? selectedWord!.tokenIndex
+                    : null,
+                onTapWord: (tokenIndex, word) =>
+                    onSelectWord(lineIndex, tokenIndex, word),
                 onTap: () => onToggleTranslation(lineIndex),
                 onSpeak: () => onSpeak(line.textEn),
               );
             },
           ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: selectedWord == null
+              ? const SizedBox.shrink()
+              : _WordMeaningCard(
+                  tappedWord: selectedWord!.word,
+                  meaning: wordMeaning,
+                  loading: lookingUpWord,
+                  onSpeak: () =>
+                      onSpeak(wordMeaning?.word ?? selectedWord!.word),
+                  onClose: onDismissWord,
+                ),
         ),
         _BottomAction(
           busy: busy,
@@ -1023,6 +1206,149 @@ class _ConversationView extends StatelessWidget {
   }
 }
 
+class _WordMeaningCard extends StatelessWidget {
+  const _WordMeaningCard({
+    required this.tappedWord,
+    required this.meaning,
+    required this.loading,
+    required this.onSpeak,
+    required this.onClose,
+  });
+
+  final String tappedWord;
+  final DialogueWordMeaning? meaning;
+  final bool loading;
+  final VoidCallback onSpeak;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.heroAccent;
+    final title = meaning?.word ?? tappedWord;
+    final metaParts = <String>[
+      if (meaning?.level != null && meaning!.level!.isNotEmpty) meaning!.level!,
+      if (meaning?.partOfSpeech != null && meaning!.partOfSpeech!.isNotEmpty)
+        meaning!.partOfSpeech!,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Container(
+        decoration: context.heroDecoration(radius: 20),
+        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.display(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: context.heroFg,
+                          ),
+                        ),
+                      ),
+                      if (meaning?.pronunciation?.isNotEmpty ?? false) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            meaning!.pronunciation!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.heroFgSoft,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (metaParts.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppTheme.accent.withValues(alpha: .16),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            metaParts.join(' · '),
+                            style: AppTheme.font(
+                              color: accent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (loading)
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Anlam aranıyor…',
+                          style: TextStyle(
+                            color: context.heroFgSoft,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      meaning?.meaningTr ??
+                          'Bu kelime sözlükte bulunamadı.',
+                      style: AppTheme.font(
+                        color: meaning != null
+                            ? context.heroFg
+                            : context.heroFgSoft,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Kelimeyi dinle',
+              onPressed: onSpeak,
+              icon: Icon(Icons.volume_up_rounded, color: accent, size: 21),
+            ),
+            IconButton(
+              tooltip: 'Kapat',
+              onPressed: onClose,
+              icon: Icon(Icons.close_rounded,
+                  color: context.heroFgSoft, size: 20),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatBubble extends StatefulWidget {
   const _ChatBubble({
     super.key,
@@ -1030,6 +1356,8 @@ class _ChatBubble extends StatefulWidget {
     required this.mine,
     required this.active,
     required this.showTranslation,
+    required this.selectedTokenIndex,
+    required this.onTapWord,
     required this.onTap,
     required this.onSpeak,
   });
@@ -1038,6 +1366,8 @@ class _ChatBubble extends StatefulWidget {
   final bool mine;
   final bool active;
   final bool showTranslation;
+  final int? selectedTokenIndex;
+  final void Function(int tokenIndex, String word) onTapWord;
   final VoidCallback onTap;
   final VoidCallback onSpeak;
 
@@ -1052,8 +1382,42 @@ class _ChatBubbleState extends State<_ChatBubble>
     duration: const Duration(milliseconds: 280),
   )..forward();
 
+  late List<DialogueTextToken> _tokens;
+  final Map<int, TapGestureRecognizer> _recognizers = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildTokens();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChatBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.line.textEn != widget.line.textEn) {
+      _rebuildTokens();
+    }
+  }
+
+  void _rebuildTokens() {
+    for (final recognizer in _recognizers.values) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+    _tokens = tokenizeDialogueText(widget.line.textEn);
+    for (var i = 0; i < _tokens.length; i++) {
+      final token = _tokens[i];
+      if (!token.isWord) continue;
+      _recognizers[i] = TapGestureRecognizer()
+        ..onTap = () => widget.onTapWord(i, token.core);
+    }
+  }
+
   @override
   void dispose() {
+    for (final recognizer in _recognizers.values) {
+      recognizer.dispose();
+    }
     _enter.dispose();
     super.dispose();
   }
@@ -1101,6 +1465,20 @@ class _ChatBubbleState extends State<_ChatBubble>
                           fontWeight: FontWeight.w800)),
                 ),
                 InkResponse(
+                  onTap: widget.onTap,
+                  radius: 18,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(
+                      Icons.translate_rounded,
+                      size: 17,
+                      color: widget.showTranslation
+                          ? accent
+                          : context.appOnSurfaceMuted,
+                    ),
+                  ),
+                ),
+                InkResponse(
                   onTap: widget.onSpeak,
                   radius: 20,
                   child: Padding(
@@ -1113,12 +1491,40 @@ class _ChatBubbleState extends State<_ChatBubble>
               const SizedBox(height: 3),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: Text(widget.line.textEn,
+                child: Text.rich(
+                  TextSpan(
                     style: TextStyle(
                         color: context.appOnSurface,
                         fontSize: 17,
-                        height: 1.4,
-                        fontWeight: FontWeight.w600)),
+                        height: 1.45,
+                        fontWeight: FontWeight.w600),
+                    children: [
+                      for (var i = 0; i < _tokens.length; i++) ...[
+                        if (_tokens[i].leading.isNotEmpty)
+                          TextSpan(text: _tokens[i].leading),
+                        if (_tokens[i].isWord)
+                          TextSpan(
+                            text: _tokens[i].core,
+                            recognizer: _recognizers[i],
+                            style: widget.selectedTokenIndex == i
+                                ? TextStyle(
+                                    backgroundColor: AppTheme.accent.withValues(
+                                        alpha: context.isDarkMode ? .28 : .24),
+                                    color: context.isDarkMode
+                                        ? AppTheme.primaryOnDark
+                                        : AppTheme.onGold,
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: AppTheme.accent,
+                                    decorationThickness: 1.8,
+                                  )
+                                : null,
+                          ),
+                        if (_tokens[i].trailing.isNotEmpty)
+                          TextSpan(text: _tokens[i].trailing),
+                      ],
+                    ],
+                  ),
+                ),
               ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 200),

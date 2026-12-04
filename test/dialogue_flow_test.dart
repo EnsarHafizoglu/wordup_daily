@@ -235,8 +235,8 @@ void main() {
     expect(find.text('Hi! What can I get you?'), findsOneWidget);
     expect(find.text('A small coffee, please.'), findsNothing);
 
-    // Tapping a line reveals its translation.
-    await tester.tap(find.text('Hi! What can I get you?'));
+    // Tapping the bubble translation toggle reveals its translation.
+    await tester.tap(find.byIcon(Icons.translate_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Merhaba! Ne alırsınız?'), findsOneWidget);
 
@@ -245,6 +245,12 @@ void main() {
     expect(find.text('A small coffee, please.'), findsOneWidget);
     expect(find.text('Hi! What can I get you?'), findsOneWidget,
         reason: 'earlier lines stay visible');
+
+    // Tapping an individual word in a dialogue bubble shows its Turkish meaning.
+    await tester.tapAt(tester.getTopLeft(find.text('A small coffee, please.')) +
+        const Offset(8, 10));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.close_rounded), findsAtLeastNWidgets(2));
 
     await tester.tap(find.text('Sesli tekrara geç'));
     await tester.pumpAndSettle();

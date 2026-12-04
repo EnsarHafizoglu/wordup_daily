@@ -12,6 +12,7 @@ class _SpeakingPractice extends ConsumerStatefulWidget {
     required this.busy,
     required this.onSpeak,
     required this.onStopSpeaking,
+    required this.onLookupWord,
     required this.onFinished,
   });
 
@@ -19,6 +20,8 @@ class _SpeakingPractice extends ConsumerStatefulWidget {
   final bool busy;
   final Future<void> Function(String text) onSpeak;
   final Future<dynamic> Function() onStopSpeaking;
+  final Future<DialogueWordMeaning?> Function(String word, String sentence)
+      onLookupWord;
   final ValueChanged<List<double?>> onFinished;
 
   @override
@@ -43,6 +46,10 @@ class _SpeakingPracticeState extends ConsumerState<_SpeakingPractice>
   String? _heard;
   PronunciationResult? _result;
   bool _noSpeech = false;
+  String? _tappedWord;
+  DialogueWordMeaning? _tappedMeaning;
+  bool _lookingUpWord = false;
+  int _lookupNonce = 0;
 
   DialogueLine get _line => widget.lines[_index];
   bool get _isLast => _index >= widget.lines.length - 1;
@@ -107,6 +114,25 @@ class _SpeakingPracticeState extends ConsumerState<_SpeakingPractice>
     );
   }
 
+  Future<void> _handleWordTap(String cleanWord) async {
+    if (cleanWord.isEmpty) return;
+    if (!_listening) {
+      widget.onSpeak(cleanWord);
+    }
+    final nonce = ++_lookupNonce;
+    setState(() {
+      _tappedWord = cleanWord;
+      _tappedMeaning = null;
+      _lookingUpWord = true;
+    });
+    final meaning = await widget.onLookupWord(cleanWord, _line.textEn);
+    if (!mounted || nonce != _lookupNonce) return;
+    setState(() {
+      _tappedMeaning = meaning;
+      _lookingUpWord = false;
+    });
+  }
+
   void _next() {
     if (_listening) _recognizer.cancel();
     _pulse.stop();
@@ -121,6 +147,10 @@ class _SpeakingPracticeState extends ConsumerState<_SpeakingPractice>
       _heard = null;
       _result = null;
       _noSpeech = false;
+      _lookupNonce++;
+      _tappedWord = null;
+      _tappedMeaning = null;
+      _lookingUpWord = false;
     });
     widget.onSpeak(_line.textEn);
   }
@@ -165,9 +195,10 @@ class _SpeakingPracticeState extends ConsumerState<_SpeakingPractice>
               _SentenceCard(
                 line: _line,
                 result: result,
-                onSpeakWord: (word) {
-                  if (!_listening) widget.onSpeak(word);
-                },
+                tappedWord: _tappedWord,
+                tappedMeaning: _tappedMeaning,
+                lookingUpWord: _lookingUpWord,
+                onSpeakWord: _handleWordTap,
               ),
               const SizedBox(height: 10),
               Center(
@@ -256,11 +287,17 @@ class _SentenceCard extends StatelessWidget {
   const _SentenceCard({
     required this.line,
     required this.result,
+    required this.tappedWord,
+    required this.tappedMeaning,
+    required this.lookingUpWord,
     required this.onSpeakWord,
   });
 
   final DialogueLine line;
   final PronunciationResult? result;
+  final String? tappedWord;
+  final DialogueWordMeaning? tappedMeaning;
+  final bool lookingUpWord;
   final ValueChanged<String> onSpeakWord;
 
   @override
@@ -308,6 +345,52 @@ class _SentenceCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (tappedWord != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.accent.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppTheme.accent.withValues(alpha: .35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    tappedMeaning?.word ?? tappedWord!,
+                    style: AppTheme.font(
+                      color: context.heroAccent,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: lookingUpWord
+                        ? Text(
+                            'Anlam aranıyor…',
+                            style: TextStyle(
+                              color: context.appOnSurfaceMuted,
+                              fontSize: 13,
+                            ),
+                          )
+                        : Text(
+                            tappedMeaning?.meaningTr ??
+                                'Sözlükte bulunamadı',
+                            style: TextStyle(
+                              color: context.appOnSurface,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           Row(children: [
             Icon(Icons.touch_app_rounded,
@@ -316,8 +399,8 @@ class _SentenceCard extends StatelessWidget {
             Expanded(
               child: Text(
                 result != null && result.score < 1
-                    ? 'Kırmızı kelimeye dokun, tek başına dinle.'
-                    : 'Bir kelimeyi dinlemek için üstüne dokun.',
+                    ? 'Kırmızı kelimeye dokun, dinle ve anlamını gör.'
+                    : 'Kelimeyi dinlemek ve anlamını görmek için üstüne dokun.',
                 style:
                     TextStyle(color: context.appOnSurfaceMuted, fontSize: 12),
               ),
