@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import '../../app/providers.dart';
+import '../../data/repositories/social_repository.dart';
 import '../../core/services/stop_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -88,6 +89,27 @@ class ProfileScreen extends ConsumerWidget {
                             onEditLevel: () =>
                                 context.push('/level-selection/edit'),
                           ),
+                          const SizedBox(height: 14),
+                          const _ProfileSectionLabel('ARKADAŞLAR'),
+                          const SizedBox(height: 8),
+                          _SettingsCard(children: [
+                            _SettingsTile(
+                              icon: Icons.people_alt_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                              title: 'Seri arkadaşları',
+                              subtitle: 'Birlikte seri tut, birbirinizi dürtün',
+                              onTap: () => context.push('/friends'),
+                            ),
+                            const _TileDivider(),
+                            _SettingsTile(
+                              icon: Icons.card_giftcard_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                              title: 'Davet et, ikiniz de kazanın',
+                              subtitle: _inviteSubtitle(
+                                  ref.watch(socialProvider).valueOrNull),
+                              onTap: () => context.push('/friends'),
+                            ),
+                          ]),
                           const SizedBox(height: 14),
                           const _ProfileSectionLabel('HESAP'),
                           const SizedBox(height: 8),
@@ -1099,4 +1121,9 @@ class _FieldDialogState<T> extends State<_FieldDialog<T>> {
           ),
         ],
       );
+}
+
+String _inviteSubtitle(SocialSnapshot? social) {
+  if (social == null) return 'Her davet için 1 seri koruyucu';
+  return 'Kodun ${social.inviteCode} · ${social.streakFreezes} seri koruyucu';
 }

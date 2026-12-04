@@ -16,6 +16,7 @@ import '../data/models/vocabulary_word.dart';
 import '../core/services/stop_widget_service.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
+import '../data/repositories/social_repository.dart';
 import '../features/learning/study_session_plan.dart';
 
 final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
@@ -156,7 +157,48 @@ final dailyStudyStreakProvider =
   final counts = await ref
       .watch(dialogueRepositoryProvider)
       .getCompletedDialogueDateCounts();
-  return DailyReviewRepository.streakFromDays(counts.keys.toSet());
+  // Days saved by a streak freeze keep the streak alive.
+  final freezeDays =
+      ref.watch(socialProvider).valueOrNull?.freezeDays ?? const <String>{};
+  final days = {...counts.keys, ...freezeDays};
+  return DailyReviewRepository.streakFromDays(
+    days,
+    studyDateKeys: counts.keys.toSet(),
+  );
+});
+
+final socialRepositoryProvider = Provider<SocialRepository>((ref) {
+  return SocialRepository(ref.watch(supabaseClientProvider));
+});
+
+/// Streak buddies, nudges, the invite code and streak freezes. Opening it
+/// also spends streak freezes on missed days when that keeps the streak.
+final socialProvider = FutureProvider<SocialSnapshot?>((ref) async {
+  final user = ref.watch(currentUserProvider) ??
+      ref.watch(supabaseClientProvider).auth.currentUser;
+  if (user == null) return null;
+  final repository = ref.watch(socialRepositoryProvider);
+  try {
+    var snapshot = await repository.fetch();
+    // A code from an invite link is used once the account exists.
+    final pendingCode = await SocialRepository.pendingInvite();
+    if (pendingCode != null) {
+      if (snapshot.canRedeemInvite) {
+        try {
+          await repository.redeemInvite(pendingCode);
+          snapshot = await repository.fetch();
+        } on SocialException catch (error) {
+          debugPrint('Invite code was not used: $error');
+        }
+      } else {
+        await SocialRepository.clearPendingInvite();
+      }
+    }
+    return snapshot;
+  } catch (error) {
+    debugPrint('Social data could not be loaded: $error');
+    return null;
+  }
 });
 
 final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {

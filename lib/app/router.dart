@@ -18,6 +18,9 @@ import '../features/onboarding/level_selection_screen.dart';
 import '../features/onboarding/widget_setup_screen.dart';
 import '../features/onboarding/learning_plan_screen.dart';
 import '../features/widgets/widget_audio_screen.dart';
+import '../features/social/friends_screen.dart';
+import '../features/social/nudge_listener.dart';
+import '../data/repositories/social_repository.dart';
 import '../core/theme/app_theme.dart';
 
 // Onboarding tamamlanma durumları main.dart'ta SharedPreferences'tan yüklenir.
@@ -153,6 +156,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           false;
 
       final path = state.matchedLocation;
+      // Davet linki (wordupdaily:///davet?kod=ABC123): kod saklanır ve
+      // kullanıcı adı alındıktan sonra otomatik kullanılır.
+      if (path == '/davet') {
+        final code = state.uri.queryParameters['kod'] ??
+            state.uri.queryParameters['code'] ??
+            '';
+        if (code.isNotEmpty) {
+          SocialRepository.savePendingInvite(code).then((_) {
+            ref.invalidate(socialProvider);
+          });
+        }
+        if (!isAuthenticated) return welcomeCompleted ? '/start' : '/welcome';
+        return '/friends';
+      }
       final isAuthRoute = path == '/start';
       final isWelcomeRoute = path == '/welcome';
       final isLevelRoute = path.startsWith('/level-selection');
@@ -219,6 +236,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      // Yalnızca yönlendirme için: üstteki redirect kodu saklayıp yönlendirir.
+      GoRoute(
+        path: '/davet',
+        builder: (context, state) => const SizedBox.shrink(),
+      ),
       GoRoute(
         path: '/welcome',
         name: 'welcome',
@@ -386,6 +408,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/friends',
+            name: 'friends',
+            pageBuilder: (context, state) => _pushPage(
+              state: state,
+              child: const FriendsScreen(),
+            ),
+          ),
+          GoRoute(
             path: '/profile',
             name: 'profile',
             pageBuilder: (context, state) => _fadeThroughPage(
@@ -464,7 +494,7 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: widget.child,
+      body: NudgeListener(child: widget.child),
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(14, 0, 14, 8),

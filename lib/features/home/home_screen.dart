@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/premium.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../learning/unit_word_chips.dart';
+import '../social/home_buddy_card.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -206,11 +207,18 @@ class HomeScreen extends ConsumerWidget {
                           _WeeklyStreakStrip(
                             streakCount: streak?.count ?? 0,
                             completedDays: streak?.studyDateKeys ?? const {},
+                            freezeDays: ref
+                                    .watch(socialProvider)
+                                    .valueOrNull
+                                    ?.freezeDays ??
+                                const {},
                             onOpenHistory: () => context.push('/history'),
                             onSelectDate: (date) => context.push(
                               '/history?date=${DailyReviewRepository.dateKey(date)}',
                             ),
                           ),
+                          const SizedBox(height: 10),
+                          const HomeBuddyCard(),
                           const SizedBox(height: 12),
                           const Spacer(),
                           Row(children: [
@@ -287,12 +295,16 @@ class _WeeklyStreakStrip extends StatelessWidget {
   const _WeeklyStreakStrip({
     required this.streakCount,
     required this.completedDays,
+    this.freezeDays = const {},
     required this.onOpenHistory,
     required this.onSelectDate,
   });
 
   final int streakCount;
   final Set<String> completedDays;
+
+  /// Days saved by a streak freeze.
+  final Set<String> freezeDays;
   final VoidCallback onOpenHistory;
   final ValueChanged<DateTime> onSelectDate;
 
@@ -389,6 +401,8 @@ class _WeeklyStreakStrip extends StatelessWidget {
                                 date.month == today.month &&
                                 date.day == today.day;
                             final done = completedDays.contains(key);
+                            final frozen =
+                                !done && freezeDays.contains(key);
                             return Semantics(
                               button: true,
                               label:
@@ -409,13 +423,16 @@ class _WeeklyStreakStrip extends StatelessWidget {
                                             ? streakAccent
                                             : Colors.transparent,
                                         border: Border.all(
-                                          color: isToday || done
+                                          color: isToday || done || frozen
                                               ? streakAccent
                                               : context.appOutline,
                                         ),
                                       ),
                                       alignment: Alignment.center,
-                                      child: done
+                                      child: frozen
+                                          ? const Icon(Icons.ac_unit_rounded,
+                                              color: streakAccent, size: 13)
+                                          : done
                                           ? Icon(
                                               Icons.check_rounded,
                                               color: Theme.of(context)

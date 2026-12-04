@@ -157,6 +157,8 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
     ref.invalidate(todayDialogueCountProvider);
     ref.invalidate(dailyStudyStreakProvider);
+    // Buddy streaks and invite rewards depend on finishing the stop.
+    ref.invalidate(socialProvider);
     ref.invalidate(learningPathProvider(level));
     LearningUnitStep? next;
     try {
