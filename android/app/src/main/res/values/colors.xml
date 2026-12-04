@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Uygulamanın fildişi zemini: açılışta Flutter ilk kareyi çizene kadar
+         görünen pencere rengi. Telefon koyu moddayken siyah flaş olmasın. -->
+    <color name="wordup_background">#FAF7F1</color>
+</resources>
