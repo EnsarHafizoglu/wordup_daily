@@ -297,11 +297,8 @@ class LearningPathCurrentCard extends StatelessWidget {
           ]),
           const SizedBox(height: 10),
           Text(step.displayTitle,
-              style: TextStyle(
-                  color: context.appOnSurface,
-                  fontSize: 21,
-                  height: 1.15,
-                  fontWeight: FontWeight.w800)),
+              style: AppTheme.display(
+                  color: context.appOnSurface, fontSize: 23, height: 1.15)),
           if (step.titleTr.isNotEmpty && step.titleEn.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(step.titleEn,

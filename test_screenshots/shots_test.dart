@@ -16,9 +16,13 @@ import 'package:wordup_daily/data/models/user_profile.dart';
 import 'package:wordup_daily/data/repositories/daily_review_repository.dart';
 import 'package:wordup_daily/features/home/home_screen.dart';
 import 'package:wordup_daily/features/learning/learning_path_screen.dart';
+import 'package:wordup_daily/data/models/learning_unit.dart' show LearningUnitStep;
 import 'package:wordup_daily/features/onboarding/welcome_screen.dart';
 import 'package:wordup_daily/features/auth/auth_screen.dart';
 import 'package:wordup_daily/features/learning/study_session_plan.dart';
+
+import 'package:wordup_daily/data/models/vocabulary_word.dart';
+import 'package:wordup_daily/features/learning/unit_word_chips.dart';
 
 import 'fixtures.dart';
 
@@ -98,6 +102,38 @@ void main() {
     await shot(tester, 'home_small',
         const MainShell(location: '/home', child: HomeScreen()),
         size: const Size(1080, 2000));
+  });
+  testWidgets('stop card', (tester) async {
+    const names = ['entrepreneur', 'venture', 'investor', 'pitch', 'revenue',
+      'startup', 'funding', 'potentially', 'market', 'profit', 'risk',
+      'growth', 'customer', 'launch'];
+    final ids = [for (var i = 0; i < names.length; i++) 'x$i'];
+    final words = [
+      for (var i = 0; i < names.length; i++)
+        VocabularyWord(
+          id: ids[i], word: names[i], meaningTr: '', exampleEn: '',
+          exampleTr: '', pronunciation: null, partOfSpeech: '',
+          categoryId: 'c', categoryName: 'c', level: 'B2', isFavorite: false,
+          createdAt: DateTime(2026), updatedAt: DateTime(2026)),
+    ];
+    final card = LearningPathCurrentCard(
+      step: LearningUnitStep(
+        id: 'u', levelCode: 'B2', sequenceNo: 2, dialogueId: 'd',
+        titleEn: 'A startup idea', titleTr: 'Bir girişim fikri',
+        wordIds: ids, learnedWordIds: {ids[3], ids[7]},
+        wordsUnlocked: true, wordsComplete: false, dialogueUnlocked: false,
+        dialogueCompleted: false, hasDialogue: true, category: 'İş'),
+    );
+    await shot(
+        tester,
+        'stop_card',
+        Scaffold(
+            body: SafeArea(
+                child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16), child: card))),
+        overrides: [
+          wordsByIdsProvider.overrideWith((ref, key) async => words),
+        ]);
   });
   testWidgets('skeleton', (tester) async {
     await shot(
