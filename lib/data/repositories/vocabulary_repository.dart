@@ -984,9 +984,9 @@ class VocabularyRepository {
       final database = await _databaseHelper.db;
       final placeholders = List.filled(ids.length, '?').join(',');
       final rows = await database.rawQuery('''
-        SELECT w.*, c.name AS category_name
+        SELECT w.*, COALESCE(c.name, '') AS category_name
         FROM words w
-        JOIN categories c ON c.id = w.category_id
+        LEFT JOIN categories c ON c.id = w.category_id
         WHERE w.id IN ($placeholders) AND w.category_id != 'collocations'
       ''', ids);
       for (final row in rows) {
@@ -999,21 +999,16 @@ class VocabularyRepository {
     final missing = ids.where((id) => !found.containsKey(id)).toList();
     if (missing.isNotEmpty && _client != null) {
       try {
-        final byKey = await _client
-            .from('words')
-            .select('*, categories(name)')
-            .inFilter('catalog_key', missing);
-        final byId = await _client
+        // Path word ids are the remote words' ids (the table has no
+        // catalog_key column, so a filter on it failed the whole lookup).
+        final rows = await _client
             .from('words')
             .select('*, categories(name)')
             .inFilter('id', missing);
-        for (final row in [...byKey, ...byId]) {
+        for (final row in rows) {
           if (row['category_id'] == 'collocations') continue;
-          final word = _withExtras(_fromRemote(row, false));
-          final key = missing.contains(row['catalog_key']?.toString())
-              ? row['catalog_key'].toString()
-              : row['id'].toString();
-          found.putIfAbsent(key, () => word);
+          found.putIfAbsent(
+              row['id'].toString(), () => _withExtras(_fromRemote(row, false)));
         }
       } catch (_) {
         // Show what the device has.
@@ -1031,13 +1026,19 @@ class VocabularyRepository {
         var row = await _client
             .from('words')
             .select('*, categories(name)')
-            .eq('catalog_key', id)
-            .maybeSingle();
-        row ??= await _client
-            .from('words')
-            .select('*, categories(name)')
             .eq('id', id)
             .maybeSingle();
+        if (row == null) {
+          // Some databases have no catalog_key column; that must not hide
+          // the id lookup above.
+          try {
+            row = await _client
+                .from('words')
+                .select('*, categories(name)')
+                .eq('catalog_key', id)
+                .maybeSingle();
+          } catch (_) {}
+        }
         if (row != null) {
           if (row['category_id'] == 'collocations') return null;
           final userId = _client.auth.currentUser?.id;
