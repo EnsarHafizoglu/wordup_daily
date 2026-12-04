@@ -52,10 +52,11 @@ Future<void> shot(
   String name,
   Widget child, {
   bool dark = false,
+  Size size = const Size(1170, 2532),
   List<Override> overrides = const [],
   Duration settle = const Duration(milliseconds: 600),
 }) async {
-  tester.view.physicalSize = const Size(1170, 2532);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   debugDisableShadows = false;
@@ -92,6 +93,11 @@ void main() {
     await shot(tester, 'home_dark',
         const MainShell(location: '/home', child: HomeScreen()),
         dark: true);
+  });
+  testWidgets('home small', (tester) async {
+    await shot(tester, 'home_small',
+        const MainShell(location: '/home', child: HomeScreen()),
+        size: const Size(1080, 2000));
   });
   testWidgets('skeleton', (tester) async {
     await shot(

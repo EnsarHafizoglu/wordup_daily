@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/premium.dart';
-import '../../data/models/learning_unit.dart';
 import '../../data/repositories/daily_review_repository.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -79,157 +78,192 @@ class HomeScreen extends ConsumerWidget {
             : 'İyi akşamlar';
     final name = profile?.firstName.trim() ?? '';
     final userLevel = userLevelCode;
+    final step = pathStep;
+    final dialogueTitle = step == null
+        ? 'Diyalog yolculuğu'
+        : step.dialogueUnlocked
+            ? step.displayTitle
+            : '${step.displayTitle} · kilitli';
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
-            child: CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 24, 22, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: AppTheme.goldGradient,
+            // Ana sayfa tek bakışta: her şey bir ekrana sığar. Çok küçük
+            // ekranlarda taşmasın diye yalnızca o zaman kaydırılır.
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: AppTheme.goldGradient,
+                                  ),
+                                  borderRadius: BorderRadius.circular(11),
+                                  boxShadow: AppTheme.goldShadow,
                                 ),
-                                borderRadius: BorderRadius.circular(11),
-                                boxShadow: AppTheme.goldShadow,
+                                alignment: Alignment.center,
+                                child: Text('W',
+                                    style: AppTheme.display(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1,
+                                        color: AppTheme.onGold)),
                               ),
-                              alignment: Alignment.center,
-                              child: Text('W',
-                                  style: AppTheme.display(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1,
-                                      color: AppTheme.onGold)),
-                            ),
-                            const SizedBox(width: 11),
-                            Expanded(
-                              child: Text.rich(
-                                TextSpan(children: [
-                                  TextSpan(
-                                      text: 'WordUp ',
-                                      style: AppTheme.display(
-                                          fontSize: 19,
-                                          fontWeight: FontWeight.w700,
-                                          color: context.appOnSurface)),
-                                  TextSpan(
-                                      text: 'Daily',
-                                      style: AppTheme.display(
-                                          fontSize: 19,
-                                          fontWeight: FontWeight.w500,
-                                          color: context.heroAccent)),
-                                ]),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(children: [
+                                    TextSpan(
+                                        text: 'WordUp ',
+                                        style: AppTheme.display(
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w700,
+                                            color: context.appOnSurface)),
+                                    TextSpan(
+                                        text: 'Daily',
+                                        style: AppTheme.display(
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w500,
+                                            color: context.heroAccent)),
+                                  ]),
+                                ),
                               ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: context.appSurface,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                    color: AppTheme.accent
-                                        .withValues(alpha: .55)),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: context.appSurface,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                      color: AppTheme.accent
+                                          .withValues(alpha: .55)),
+                                ),
+                                child: Text(userLevel,
+                                    style: TextStyle(
+                                        color: context.heroAccent,
+                                        fontSize: 11,
+                                        letterSpacing: .6,
+                                        fontWeight: FontWeight.w800)),
                               ),
-                              child: Text(userLevel,
-                                  style: TextStyle(
-                                      color: context.heroAccent,
-                                      fontSize: 11,
-                                      letterSpacing: .6,
-                                      fontWeight: FontWeight.w800)),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                name.isEmpty
-                                    ? '$greeting 👋'
-                                    : '$greeting, $name',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          const Spacer(),
+                          Text(
+                            name.isEmpty ? greeting : '$greeting, $name',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
                             todayDone
                                 ? 'Bugünlük bitti, yarın yeni durak açılacak.'
-                                : pathStep == null
+                                : step == null
                                     ? 'Bugünün durağı hazırlanıyor.'
-                                    : 'Bugünün durağı: ${pathStep.displayTitle}',
+                                    : 'Bugünün durağı: ${step.displayTitle}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 color: context.appOnSurfaceVariant,
-                                fontSize: 13.5,
-                                height: 1.35)),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: _GoalHero(
-                      wordsLearned: todayDone || pathStep == null
-                          ? null
-                          : pathStep.learnedWordIds.length,
-                      wordsTotal: pathStep?.wordIds.length ?? 0,
-                      todayDone: todayDone,
-                      nextStep: nextStep,
-                      actionLabel: actionLabel,
-                      onStart: onStart,
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: _WeeklyStreakStrip(
-                      streakCount: streak?.count ?? 0,
-                      completedDays: streak?.studyDateKeys ?? const {},
-                      onOpenHistory: () => context.push('/history'),
-                      onSelectDate: (date) => context.push(
-                        '/history?date=${DailyReviewRepository.dateKey(date)}',
+                                fontSize: 13.5),
+                          ),
+                          const SizedBox(height: 16),
+                          const Spacer(),
+                          _GoalHero(
+                            wordsLearned: todayDone || step == null
+                                ? null
+                                : step.learnedWordIds.length,
+                            wordsTotal: step?.wordIds.length ?? 0,
+                            todayDone: todayDone,
+                            nextStep: nextStep,
+                            actionLabel: actionLabel,
+                            onStart: onStart,
+                          ),
+                          const SizedBox(height: 12),
+                          const Spacer(),
+                          _WeeklyStreakStrip(
+                            streakCount: streak?.count ?? 0,
+                            completedDays: streak?.studyDateKeys ?? const {},
+                            onOpenHistory: () => context.push('/history'),
+                            onSelectDate: (date) => context.push(
+                              '/history?date=${DailyReviewRepository.dateKey(date)}',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Spacer(),
+                          Row(children: [
+                            Expanded(
+                              child: _HomeTile(
+                                icon: Icons.translate_rounded,
+                                label: 'KELİMELER',
+                                title: 'Bugünün kelimeleri',
+                                onTap: () => context.go('/words?group=daily'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _HomeTile(
+                                icon: step != null && !step.dialogueUnlocked
+                                    ? Icons.lock_outline_rounded
+                                    : Icons.forum_outlined,
+                                label: 'DİYALOG',
+                                title: dialogueTitle,
+                                onTap: () {
+                                  if (step != null && step.dialogueUnlocked) {
+                                    context.push(
+                                        '/dialogues/${Uri.encodeComponent(step.dialogueId)}');
+                                  } else {
+                                    context.go('/dialogues');
+                                  }
+                                },
+                              ),
+                            ),
+                          ]),
+                          const SizedBox(height: 10),
+                          Row(children: [
+                            Expanded(
+                              child: _HomeTile(
+                                count: planAsync.isLoading || planAsync.hasError
+                                    ? '—'
+                                    : '$dueCount',
+                                label: 'TEKRAR',
+                                title: 'kelime bekliyor',
+                                onTap: () => context.go('/learn?mode=review'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _HomeTile(
+                                icon: Icons.extension_rounded,
+                                label: 'OYUN',
+                                title: 'Hafıza oyunu',
+                                onTap: () => context.go('/evening-test'),
+                              ),
+                            ),
+                          ]),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: _TodayContent(step: pathStep),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 25, 22, 28),
-                  sliver: SliverToBoxAdapter(
-                    child: _QuickAccess(
-                      reviewCount: planAsync.isLoading || planAsync.hasError
-                          ? null
-                          : dueCount,
-                      onReview: () => context.go('/learn?mode=review'),
-                      onMemory: () => context.go('/evening-test'),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -280,7 +314,7 @@ class _WeeklyStreakStrip extends StatelessWidget {
           onTap: onOpenHistory,
           borderRadius: BorderRadius.circular(AppTheme.radiusLg),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(
               children: [
                 Container(
@@ -498,7 +532,7 @@ class _GoalHero extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -538,9 +572,10 @@ class _GoalHero extends StatelessWidget {
                   progress: todayDone ? 1 : 0,
                   color: AppTheme.heroHighlight,
                 ),
-                const SizedBox(height: 16),
-                Container(height: 1, color: AppTheme.accent.withValues(alpha: .22)),
-                const SizedBox(height: 14),
+                const SizedBox(height: 13),
+                Container(
+                    height: 1, color: AppTheme.accent.withValues(alpha: .22)),
+                const SizedBox(height: 11),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -548,6 +583,8 @@ class _GoalHero extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(nextStep,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               color: soft,
                               fontSize: 12.5,
@@ -556,8 +593,9 @@ class _GoalHero extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 GoldButton(
+                  height: 50,
                   label: actionLabel,
                   onPressed: onStart,
                   icon: Icons.arrow_forward_rounded,
@@ -631,105 +669,19 @@ class _GoalMetric extends StatelessWidget {
   }
 }
 
-class _TodayContent extends StatelessWidget {
-  const _TodayContent({required this.step});
-
-  /// The learning-path stop to work on, if any.
-  final LearningUnitStep? step;
-
-  @override
-  Widget build(BuildContext context) {
-    final step = this.step;
-    final cards = <Widget>[
-      _ContentCard.notice(
-        label: 'KELİMELER',
-        title: 'Bugün çalıştığın kelimeler',
-        subtitle: '',
-        icon: Icons.translate_rounded,
-        onTap: () => context.go('/words?group=daily'),
-      ),
-      _ContentCard.notice(
-        label: 'DİYALOG',
-        title: step == null
-            ? 'Diyalog yolculuğuna göz at'
-            : step.dialogueUnlocked
-                ? 'Sıradaki: ${step.displayTitle}'
-                : '${step.displayTitle} · kilitli',
-        subtitle: step == null || step.dialogueUnlocked
-            ? ''
-            : '${step.unlearnedWordIds.length} kelime öğrenince açılır',
-        icon: step != null && !step.dialogueUnlocked
-            ? Icons.lock_outline_rounded
-            : Icons.forum_outlined,
-        onTap: () {
-          if (step != null && step.dialogueUnlocked) {
-            context.push('/dialogues/${Uri.encodeComponent(step.dialogueId)}');
-          } else {
-            context.go('/dialogues');
-          }
-        },
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Bugünün içeriği',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w800)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Column(
-          children: [
-            for (var index = 0; index < cards.length; index++) ...[
-              SizedBox(height: 64, child: cards[index]),
-              if (index != cards.length - 1) const SizedBox(height: 10),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ContentCard extends StatelessWidget {
-  const _ContentCard({
+class _HomeTile extends StatelessWidget {
+  const _HomeTile({
     required this.label,
     required this.title,
-    required this.subtitle,
-    required this.level,
-    required this.icon,
     required this.onTap,
+    this.icon,
+    this.count,
   });
-
-  factory _ContentCard.notice({
-    required String label,
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required VoidCallback onTap,
-    String? level,
-  }) =>
-      _ContentCard(
-        label: label,
-        title: title,
-        subtitle: subtitle,
-        level: level,
-        icon: icon,
-        onTap: onTap,
-      );
 
   final String label;
   final String title;
-  final String subtitle;
-  final String? level;
-  final IconData icon;
+  final IconData? icon;
+  final String? count;
   final VoidCallback onTap;
 
   @override
@@ -738,159 +690,54 @@ class _ContentCard extends StatelessWidget {
     return AppSurfaceCard(
       radius: AppTheme.radiusMd + 2,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-              ),
-              child: Icon(icon,
-                  size: 20,
-                  color: context.isDarkMode
-                      ? scheme.primary
-                      : AppTheme.accentDark),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: context.appOnSurfaceMuted,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: .8)),
-                      ),
-                      if (subtitle.isNotEmpty)
-                        Flexible(
-                          child: Text(subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: context.heroAccent,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700)),
-                        ),
-                      if (level != null)
-                        Text(level!,
-                            style: TextStyle(
-                                color: context.appOnSurfaceMuted,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800)),
-                    ],
-                  ),
-                  Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: context.appOnSurface,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700)),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded,
-                color: context.appOnSurfaceMuted, size: 22),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickAccess extends StatelessWidget {
-  const _QuickAccess({
-    required this.reviewCount,
-    required this.onReview,
-    required this.onMemory,
-  });
-
-  final int? reviewCount;
-  final VoidCallback onReview;
-  final VoidCallback onMemory;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-                child: _QuickItem(
-                    label: 'kelime tekrar\nbekliyor',
-                    count: reviewCount?.toString() ?? '—',
-                    onTap: onReview)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _QuickItem(
-                    label: 'Hafıza oyunu oyna',
-                    icon: Icons.extension_rounded,
-                    onTap: onMemory)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _QuickItem extends StatelessWidget {
-  const _QuickItem(
-      {required this.label, this.count, this.icon, required this.onTap});
-
-  final String label;
-  final String? count;
-  final IconData? icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSurfaceCard(
-      radius: AppTheme.radiusMd + 2,
-      onTap: onTap,
       child: SizedBox(
-        height: 68,
+        height: 74,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              if (icon == null) ...[
-                Text(count!,
-                    style: TextStyle(
-                        color: _accent(context),
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800)),
-                const SizedBox(width: 8),
-                Expanded(
-                    child: Text(label,
-                        style: TextStyle(
-                            color: context.appOnSurface,
-                            fontSize: 12,
-                            height: 1.2,
-                            fontWeight: FontWeight.w700))),
-              ] else ...[
-                Icon(icon, color: _accent(context), size: 22),
-                const SizedBox(width: 8),
-                Expanded(
-                    child: Text(label,
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                ),
+                child: count != null
+                    ? Text(count!,
+                        style: AppTheme.font(
+                            color: context.heroAccent,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800))
+                    : Icon(icon, size: 20, color: context.heroAccent),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
+                            color: context.appOnSurfaceMuted,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1)),
+                    const SizedBox(height: 2),
+                    Text(title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
                             color: context.appOnSurface,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700))),
-              ],
+                            fontSize: 13,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
