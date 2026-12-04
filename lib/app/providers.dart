@@ -205,7 +205,8 @@ final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
 });
 
 /// Words of the path stops the learner has reached: stops that are open or
-/// finished, plus any word already learned on a later stop. Today's words and
+/// finished. A word studied outside the path (for a B2 learner, a C1 word
+/// from a later stop) is left out. Today's words and
 /// reviews come only from these, so words of other levels never mix in.
 /// Null when there is no account (the path needs one).
 final reachedPathWordIdsProvider = FutureProvider<Set<String>?>((ref) async {
@@ -215,10 +216,7 @@ final reachedPathWordIdsProvider = FutureProvider<Set<String>?>((ref) async {
   if (path.requiresSignIn) return null;
   return {
     for (final step in path.steps)
-      if (step.wordsUnlocked || step.dialogueCompleted)
-        ...step.wordIds
-      else
-        ...step.learnedWordIds,
+      if (step.wordsUnlocked || step.dialogueCompleted) ...step.wordIds,
   };
 });
 
