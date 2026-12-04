@@ -175,7 +175,10 @@ class HomeScreen extends ConsumerWidget {
                             name.isEmpty ? greeting : '$greeting, $name',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.headlineMedium,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(fontSize: 20, height: 1.15),
                           ),
                           const SizedBox(height: 3),
                           Text(
