@@ -972,6 +972,59 @@ class VocabularyRepository {
     }
   }
 
+  /// Words for a learning-path stop, in the given order, with as few round
+  /// trips as possible: the device catalog first, then one batched request
+  /// for anything missing. Looking words up one by one made the stop card's
+  /// word chips pop in seconds after the card itself.
+  Future<List<VocabularyWord>> getWordsByIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final found = <String, VocabularyWord>{};
+    try {
+      await initialize();
+      final database = await _databaseHelper.db;
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await database.rawQuery('''
+        SELECT w.*, c.name AS category_name
+        FROM words w
+        JOIN categories c ON c.id = w.category_id
+        WHERE w.id IN ($placeholders) AND w.category_id != 'collocations'
+      ''', ids);
+      for (final row in rows) {
+        final word = _withExtras(VocabularyWord.fromMap(row));
+        found[word.id] = word;
+      }
+    } catch (_) {
+      // Fall through to the remote catalog.
+    }
+    final missing = ids.where((id) => !found.containsKey(id)).toList();
+    if (missing.isNotEmpty && _client != null) {
+      try {
+        final byKey = await _client
+            .from('words')
+            .select('*, categories(name)')
+            .inFilter('catalog_key', missing);
+        final byId = await _client
+            .from('words')
+            .select('*, categories(name)')
+            .inFilter('id', missing);
+        for (final row in [...byKey, ...byId]) {
+          if (row['category_id'] == 'collocations') continue;
+          final word = _withExtras(_fromRemote(row, false));
+          final key = missing.contains(row['catalog_key']?.toString())
+              ? row['catalog_key'].toString()
+              : row['id'].toString();
+          found.putIfAbsent(key, () => word);
+        }
+      } catch (_) {
+        // Show what the device has.
+      }
+    }
+    return [
+      for (final id in ids)
+        if (found[id] != null) found[id]!,
+    ];
+  }
+
   Future<VocabularyWord?> getWord(String id) async {
     if (_client != null) {
       try {

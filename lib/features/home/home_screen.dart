@@ -6,6 +6,7 @@ import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/premium.dart';
 import '../../data/repositories/daily_review_repository.dart';
+import '../learning/unit_word_chips.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -18,6 +19,10 @@ class HomeScreen extends ConsumerWidget {
     final pathAsync = ref.watch(learningPathProvider(userLevelCode));
     final pathStep = pathAsync.valueOrNull?.currentStep;
     final finishedForToday = pathAsync.valueOrNull?.finishedForToday ?? false;
+    // Load the stop's word chips now, so the Learn tab shows them at once.
+    if (pathStep != null && pathStep.wordIds.isNotEmpty) {
+      ref.watch(wordsByIdsProvider(pathStep.wordIds.join(',')));
+    }
     final dialoguesToday =
         ref.watch(todayDialogueCountProvider).valueOrNull ?? 0;
     final planAsync = ref.watch(dailyVocabularySessionPlanProvider);

@@ -158,7 +158,9 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
-  )..repeat();
+    // Sonsuz değil: yükleme uzarsa ~15 sn sonra sakin, sabit iskelette durur
+    // (pil ve testlerde pumpAndSettle için).
+  )..repeat(count: 10);
 
   @override
   void dispose() {
