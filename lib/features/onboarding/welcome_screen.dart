@@ -38,7 +38,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       eyebrow: 'UNUTMADAN TEKRAR',
       title: 'Öğrendiğin kelimeler aklında kalsın.',
       description:
-          'Zorlandığın kelimeler tekrar listene döner. Günlük hedefin ve ilerlemen tek yerde görünür.',
+          'Zorlandığın kelimeler tekrar listene döner. Günün durağı ve ilerlemen tek yerde görünür.',
       visual: _WelcomeVisual.revision,
     ),
     _WelcomeSlideData(
@@ -792,7 +792,7 @@ class _RevisionPreview extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Bugünkü hedef',
+              Text('Bugünün durağı',
                   style: TextStyle(
                       color: scheme.onSurface, fontWeight: FontWeight.w800)),
               Text('7 / 10 kelime',

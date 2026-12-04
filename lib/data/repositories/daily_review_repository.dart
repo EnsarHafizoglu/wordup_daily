@@ -77,6 +77,47 @@ class DailyReviewRepository {
         '${date.day.toString().padLeft(2, '0')}';
   }
 
+  /// A streak of consecutive days that each count as done, ending today or,
+  /// if today is not done yet, yesterday.
+  static DailyStreakSummary streakFromDays(
+    Set<String> goalCompletedDateKeys, {
+    Set<String>? studyDateKeys,
+    DateTime? at,
+  }) {
+    final now = at ?? DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final todayKey = dateKey(today);
+    final goalCompletedToday = goalCompletedDateKeys.contains(todayKey);
+    final latest = goalCompletedDateKeys.isEmpty
+        ? null
+        : DateTime.tryParse(
+            goalCompletedDateKeys.reduce((a, b) => a.compareTo(b) > 0 ? a : b));
+
+    var cursor = goalCompletedToday
+        ? today
+        : DateTime(today.year, today.month, today.day - 1);
+    if (!goalCompletedDateKeys.contains(dateKey(cursor))) {
+      return DailyStreakSummary(
+        count: 0,
+        goalCompletedToday: goalCompletedToday,
+        lastStudyDate: latest,
+        studyDateKeys: studyDateKeys ?? goalCompletedDateKeys,
+      );
+    }
+
+    var count = 0;
+    while (goalCompletedDateKeys.contains(dateKey(cursor))) {
+      count++;
+      cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
+    }
+    return DailyStreakSummary(
+      count: count,
+      goalCompletedToday: goalCompletedToday,
+      lastStudyDate: latest,
+      studyDateKeys: studyDateKeys ?? goalCompletedDateKeys,
+    );
+  }
+
   Future<void> syncWidgetExposures() async {
     try {
       final ids = await DailyWordWidgetService.todayShownWordIds;
@@ -166,37 +207,10 @@ class DailyReviewRepository {
         .where((date) => date.isNotEmpty)
         .followedBy(additionalGoalCompletedDateKeys)
         .toSet();
-    final now = at ?? DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final todayKey = dateKey(today);
-    final goalCompletedToday = goalCompletedDateKeys.contains(todayKey);
-    final latest = goalCompletedDateKeys.isEmpty
-        ? null
-        : DateTime.tryParse(
-            goalCompletedDateKeys.reduce((a, b) => a.compareTo(b) > 0 ? a : b));
-
-    var cursor = goalCompletedToday
-        ? today
-        : DateTime(today.year, today.month, today.day - 1);
-    if (!goalCompletedDateKeys.contains(dateKey(cursor))) {
-      return DailyStreakSummary(
-        count: 0,
-        goalCompletedToday: goalCompletedToday,
-        lastStudyDate: latest,
-        studyDateKeys: studyDateKeys,
-      );
-    }
-
-    var count = 0;
-    while (goalCompletedDateKeys.contains(dateKey(cursor))) {
-      count++;
-      cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
-    }
-    return DailyStreakSummary(
-      count: count,
-      goalCompletedToday: goalCompletedToday,
-      lastStudyDate: latest,
+    return streakFromDays(
+      goalCompletedDateKeys,
       studyDateKeys: studyDateKeys,
+      at: at,
     );
   }
 

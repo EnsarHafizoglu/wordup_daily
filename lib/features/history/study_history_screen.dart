@@ -78,7 +78,6 @@ class _StudyHistoryScreenState extends ConsumerState<StudyHistoryScreen> {
   Widget build(BuildContext context) {
     final datesAsync = ref.watch(studyHistoryDatesProvider);
     final streak = ref.watch(dailyStudyStreakProvider).valueOrNull?.count ?? 0;
-    final goal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ?? 10;
     final today = DateTime.now();
     final monthName = _monthNames[_visibleMonth.month - 1];
     final monthPrefix =
@@ -241,11 +240,6 @@ class _StudyHistoryScreenState extends ConsumerState<StudyHistoryScreen> {
                                       style: TextStyle(
                                           color: context.appOnSurfaceVariant,
                                           fontSize: 11)),
-                                  const Spacer(),
-                                  Text('Hedef: $goal kelime/gün',
-                                      style: TextStyle(
-                                          color: context.appOnSurfaceMuted,
-                                          fontSize: 10)),
                                 ],
                               ),
                             ],
@@ -340,7 +334,7 @@ class StudyHistoryDayScreen extends ConsumerWidget {
   }
 }
 
-enum _HistoryCategory { idioms, vocabulary, phrasalVerbs, dialogues }
+enum _HistoryCategory { vocabulary, phrasalVerbs, dialogues }
 
 class _HistoryDayContent extends StatefulWidget {
   const _HistoryDayContent({required this.data, required this.goal});
@@ -361,19 +355,17 @@ class _HistoryDayContentState extends State<_HistoryDayContent> {
         .where(
             (item) => item.word.contentType != LearningContentType.collocation)
         .toList();
-    final idioms = visibleWords
-        .where((item) => item.word.contentType == LearningContentType.idiom)
-        .toList();
+    // Idioms no longer have their own section; any studied ones are words.
     final vocabulary = visibleWords
-        .where(
-            (item) => item.word.contentType == LearningContentType.vocabulary)
+        .where((item) =>
+            item.word.contentType == LearningContentType.vocabulary ||
+            item.word.contentType == LearningContentType.idiom)
         .toList();
     final phrasalVerbs = visibleWords
         .where(
             (item) => item.word.contentType == LearningContentType.phrasalVerb)
         .toList();
     final categories = <_HistoryCategory, int>{
-      _HistoryCategory.idioms: idioms.length,
       _HistoryCategory.vocabulary: vocabulary.length,
       _HistoryCategory.phrasalVerbs: phrasalVerbs.length,
       _HistoryCategory.dialogues: widget.data.dialogues.length,
@@ -388,20 +380,6 @@ class _HistoryDayContentState extends State<_HistoryDayContent> {
         : null;
 
     final categoryDetails = switch (selectedCategory) {
-      _HistoryCategory.idioms => (
-          title: 'Deyimler',
-          icon: Icons.lightbulb_outline_rounded,
-          count: idioms.length,
-          children: [
-            for (final item in idioms)
-              _HistoryWordCard(
-                item: item,
-                onTap: () => context.push(
-                  '/learn?wordId=${Uri.encodeComponent(item.word.id)}&type=idiom',
-                ),
-              ),
-          ],
-        ),
       _HistoryCategory.vocabulary => (
           title: 'Kelimeler',
           icon: Icons.translate_rounded,
@@ -528,7 +506,6 @@ class _HistoryCategoryTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (label, icon) = switch (category) {
-      _HistoryCategory.idioms => ('Deyimler', Icons.lightbulb_outline_rounded),
       _HistoryCategory.vocabulary => ('Kelimeler', Icons.translate_rounded),
       _HistoryCategory.phrasalVerbs => (
           'Phrasal verbs',
@@ -871,11 +848,6 @@ class _DaySummary extends StatelessWidget {
                     color: context.appOnSurfaceMuted,
                     fontSize: 11,
                     fontWeight: FontWeight.w700)),
-          Text('${(items.length / goal).clamp(0.0, 1.0) * 100 ~/ 1}% hedef',
-              style: TextStyle(
-                  color: context.appOnSurfaceVariant,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700)),
         ],
       ),
     );

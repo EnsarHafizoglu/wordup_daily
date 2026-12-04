@@ -20,6 +20,7 @@ import '../../data/models/learning_content_type.dart';
 import '../../data/models/user_word_progress.dart';
 import '../../database/database_helper.dart';
 import 'answer_controls.dart';
+import 'learning_path_screen.dart';
 import 'study_session_plan.dart';
 
 part 'learning_lobby.dart';
@@ -226,16 +227,6 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       }
       final wordId = widget.initialWordId;
       if (wordId != null && wordId.isNotEmpty) {
-        final allowedIds = await ref
-            .read(learningPathRepositoryProvider)
-            .getStudyableWordIds(levelCap: _profileLevel);
-        if (!allowedIds.contains(wordId)) {
-          if (mounted) {
-            setState(() => _unitNotice =
-                'Bu kelime henüz öğrenme yolunda açık değil. Önceki adımı tamamla.');
-          }
-          return;
-        }
         final word =
             await ref.read(vocabularyRepositoryProvider).getWord(wordId);
         if (!mounted) return;
@@ -244,6 +235,22 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
             const SnackBar(content: Text('Kelime artık kullanılamıyor.')),
           );
           return;
+        }
+        // Words below the learner's level are not on the path and stay open.
+        const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+        final belowStart =
+            levels.indexOf(word.level) < levels.indexOf(_profileLevel);
+        if (!belowStart) {
+          final allowedIds = await ref
+              .read(learningPathRepositoryProvider)
+              .getStudyableWordIds(startLevel: _profileLevel);
+          if (!allowedIds.contains(wordId)) {
+            if (mounted) {
+              setState(() => _unitNotice =
+                  'Bu kelime henüz öğrenme yolunda açık değil. Önceki adımı tamamla.');
+            }
+            return;
+          }
         }
         await _persistNewSession([word], LearningMode.mixed);
         setState(() {
@@ -299,7 +306,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
   Future<void> _startLearningUnit(String unitId) async {
     final path = await ref
         .read(learningPathRepositoryProvider)
-        .getPath(levelCap: _profileLevel);
+        .getPath(startLevel: _profileLevel);
     if (path.requiresSignIn) {
       if (mounted) {
         setState(() => _unitNotice = 'Bu adımı açmak için hesabına giriş yap.');
@@ -329,6 +336,13 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       }
       return;
     }
+    if (step.waitsForTomorrow) {
+      if (mounted) {
+        setState(() => _unitNotice = 'Bugünün durağını bitirdin. '
+            'Bu durağın kelimeleri yarın açılacak.');
+      }
+      return;
+    }
     if (!step.wordsUnlocked) {
       if (mounted) {
         setState(() => _unitNotice =
@@ -345,9 +359,10 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
     }
 
     final unlearnedIds = step.unlearnedWordIds.toSet();
+    // A stop can include phrasal verbs and fixed expressions too, so do not
+    // narrow the query to plain vocabulary: every word of the stop counts.
     final words = await ref.read(vocabularyRepositoryProvider).getWords(
           level: step.levelCode,
-          contentType: LearningContentType.vocabulary,
           allowedWordIds: unlearnedIds,
         );
     if (!mounted) return;
@@ -369,7 +384,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       if (ids.isEmpty) return false;
       final studyableIds = (await ref
               .read(learningPathRepositoryProvider)
-              .getStudyableWordIds(levelCap: _profileLevel))
+              .getStudyableWordIds(startLevel: _profileLevel))
           .toSet();
       if (ids.any((id) => !studyableIds.contains(id))) return false;
       final words = await dailyReview.getWords(ids);
@@ -558,15 +573,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         final unseenWords = candidateLists[1];
         unseenWords.shuffle();
 
-        final dailyReview = DailyReviewRepository(DatabaseHelper());
-        final studiedToday = await dailyReview.getTodayStudyWordCount();
-        final dailyGoal =
-            ref.read(userProfileProvider).valueOrNull?.dailyGoal ??
-                (await SharedPreferences.getInstance()).getInt('daily_goal') ??
-                10;
-        final remainingGoal = dailyGoal - studiedToday;
-        final sessionLimit =
-            customLimit ?? (remainingGoal > 0 ? remainingGoal : 10);
+        // Free practice: a short session, no daily word target.
+        final sessionLimit = customLimit ?? 10;
 
         // Seçilen seans planı, başlangıç ekranındaki sayaçla aynı kaynaktan
         // üretilebilir; seviye dışına sessizce taşılmaz.
@@ -982,12 +990,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 
     // Oturum tamamlandı
     if (_session.isComplete) {
-      final featuredDialogue = widget.learningUnitId == null
-          ? ref.watch(dailyFeaturedProvider).valueOrNull
+      // After any session, point to the learning path's open dialogue.
+      final pathStep = widget.learningUnitId == null
+          ? ref
+              .watch(learningPathProvider(_profileLevel))
+              .valueOrNull
+              ?.currentStep
           : null;
       final nextDialogueId = _unitDialogueId ??
-          (featuredDialogue?.dialogueCompletedToday == false
-              ? featuredDialogue?.dialogue?.id
+          (pathStep != null && pathStep.dialogueUnlocked
+              ? pathStep.dialogueId
               : null);
       return _SessionCompleteScreen(
         session: _session,
@@ -1007,7 +1019,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                 ),
         dialogueActionLabel: _unitDialogueId != null
             ? 'Öğrenme yolu diyaloğuna geç'
-            : 'Günün diyaloğunu aç',
+            : 'Sıradaki diyaloğu aç',
       );
     }
 

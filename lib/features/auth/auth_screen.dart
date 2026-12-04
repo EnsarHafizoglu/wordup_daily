@@ -535,13 +535,17 @@ class _SignupEyebrow extends StatelessWidget {
         children: [
           Icon(Icons.auto_awesome_rounded, size: 15, color: color),
           const SizedBox(width: 7),
-          Text(
-            'WORDUP DAILY · SANA ÖZEL',
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              letterSpacing: 1,
-              fontWeight: FontWeight.w900,
+          Flexible(
+            child: Text(
+              'WORDUP DAILY · SANA ÖZEL',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                letterSpacing: 1,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
         ],

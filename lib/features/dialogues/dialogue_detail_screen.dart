@@ -10,6 +10,7 @@ import '../../data/models/dialogue.dart';
 import '../../data/models/learning_unit.dart';
 import '../../data/models/vocabulary_word.dart';
 import '../../data/repositories/learning_path_repository.dart';
+import '../learning/unit_word_chips.dart';
 import '../../core/services/speech_recognizer.dart';
 import '../../core/utils/pronunciation_match.dart';
 
@@ -37,7 +38,7 @@ Future<_DialogueScreenData> _loadScreenData(Ref ref, String id) async {
   try {
     unit = await ref
         .read(learningPathRepositoryProvider)
-        .stepForDialogue(dialogueId: id, levelCap: level);
+        .stepForDialogue(dialogueId: id, startLevel: level);
   } on LearningPathLockedException {
     return const _DialogueScreenData(locked: true);
   } catch (_) {
@@ -60,20 +61,6 @@ final _dialogueScreenProvider =
     FutureProvider.autoDispose.family<_DialogueScreenData, String>((ref, id) {
   ref.watch(userProfileProvider.select((p) => p.valueOrNull?.level));
   return _loadScreenData(ref, id);
-});
-
-final _unitWordsProvider = FutureProvider.autoDispose
-    .family<List<VocabularyWord>, String>((ref, joinedIds) async {
-  if (joinedIds.isEmpty) return const [];
-  final repo = ref.read(vocabularyRepositoryProvider);
-  final words = await Future.wait(joinedIds.split(',').map((id) async {
-    try {
-      return await repo.getWord(id);
-    } catch (_) {
-      return null;
-    }
-  }));
-  return words.whereType<VocabularyWord>().toList();
 });
 
 enum _Phase { intro, conversation, speaking, result }
@@ -167,13 +154,14 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
     final wasCompleted = dialogue.isCompleted;
     await ref.read(dialogueRepositoryProvider).markCompleted(dialogue.id);
     final level = ref.read(userProfileProvider).valueOrNull?.level ?? 'A1';
-    ref.invalidate(dailyFeaturedProvider);
+    ref.invalidate(todayDialogueCountProvider);
+    ref.invalidate(dailyStudyStreakProvider);
     ref.invalidate(learningPathProvider(level));
     LearningUnitStep? next;
     try {
       next = (await ref
               .read(learningPathRepositoryProvider)
-              .stepForDialogue(dialogueId: dialogue.id, levelCap: level))
+              .stepForDialogue(dialogueId: dialogue.id, startLevel: level))
           ?.next;
     } catch (_) {
       next = null;
@@ -502,6 +490,7 @@ class _MessageView extends StatelessWidget {
     this.secondaryLabel,
     this.onSecondary,
     this.accent,
+    this.extra,
   });
 
   final IconData icon;
@@ -512,6 +501,7 @@ class _MessageView extends StatelessWidget {
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
   final Color? accent;
+  final Widget? extra;
 
   @override
   Widget build(BuildContext context) {
@@ -547,6 +537,10 @@ class _MessageView extends StatelessWidget {
                       color: context.appOnSurfaceVariant,
                       fontSize: 14,
                       height: 1.5)),
+              if (extra != null) ...[
+                const SizedBox(height: 16),
+                extra!,
+              ],
               if (primaryLabel != null) ...[
                 const SizedBox(height: 22),
                 SizedBox(
@@ -579,15 +573,31 @@ class _LockedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final step = this.step;
+    if (step != null && step.waitsForTomorrow) {
+      return _MessageView(
+        icon: Icons.nightlight_round,
+        accent: AppTheme.accentDark,
+        title: 'Yarın açılacak',
+        message: 'Bugünün durağını bitirdin. Günde bir yeni durak açılıyor; '
+            '“${step.displayTitle}” yarın seni bekliyor.',
+        primaryLabel: 'Öğrenme yoluna dön',
+        onPrimary: () => context.go('/learn'),
+      );
+    }
     if (step != null && step.wordsUnlocked && step.canStudyWords) {
       final remaining = step.unlearnedWordIds.length;
       return _MessageView(
         icon: Icons.lock_outline_rounded,
         accent: AppTheme.accentDark,
         title: 'Önce kelimeleri öğren',
-        message: '“${step.displayTitle}” diyaloğu, içindeki kelimeleri '
-            'öğrendiğinde açılır. $remaining kelime kaldı '
-            '(${step.learnedWordIds.length}/${step.wordIds.length}).',
+        message: '“${step.displayTitle}” diyaloğu, içinde geçen kelimeleri '
+            'öğrendiğinde açılır. İşaretli olanları zaten biliyorsun; '
+            'kalan $remaining kelimeyi öğren:',
+        extra: UnitWordChips(
+          wordIds: step.wordIds,
+          learnedIds: step.learnedWordIds,
+          alignment: WrapAlignment.center,
+        ),
         primaryLabel: 'Kelimeleri öğren',
         onPrimary: () =>
             context.go('/learn?unitId=${Uri.encodeComponent(step.id)}'),
@@ -629,7 +639,7 @@ class _IntroView extends ConsumerWidget {
         dialogue.titleTr.isNotEmpty ? dialogue.titleTr : dialogue.titleEn;
     final wordIds = step?.wordIds ?? dialogue.linkedWordIds;
     final words =
-        ref.watch(_unitWordsProvider(wordIds.join(','))).valueOrNull ??
+        ref.watch(wordsByIdsProvider(wordIds.join(','))).valueOrNull ??
             const <VocabularyWord>[];
     final hasSpeaking = _practiceLines(dialogue.lines).isNotEmpty;
     return Column(
@@ -1270,7 +1280,13 @@ class _ResultView extends StatelessWidget {
     final String nextLabel;
     final VoidCallback onNext;
     String? nextDescription;
-    if (next != null && next.canStudyWords) {
+    final restUntilTomorrow = next != null && next.waitsForTomorrow;
+    if (restUntilTomorrow) {
+      nextLabel = 'Öğrenme yoluna dön';
+      nextDescription = 'Bugünlük bitti! Günde bir yeni durak açılıyor. '
+          '“${next.displayTitle}” yarın seni bekliyor.';
+      onNext = () => context.go('/learn');
+    } else if (next != null && next.canStudyWords) {
       nextLabel = 'Sıradaki kelimeleri öğren';
       nextDescription = '“${next.displayTitle}” diyaloğunu açmak için '
           '${next.unlearnedWordIds.length} yeni kelime öğren.';
@@ -1368,7 +1384,7 @@ class _ResultView extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      inPath && firstTime
+                      inPath && firstTime && !restUntilTomorrow
                           ? 'İlerlemen kaydedildi ve sıradaki durak açıldı.'
                           : 'İlerlemen kaydedildi.',
                       style: TextStyle(

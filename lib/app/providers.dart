@@ -2,7 +2,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../core/utils/daily_featured.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/word_repository.dart';
 import '../data/repositories/vocabulary_repository.dart';
@@ -11,7 +10,6 @@ import '../data/repositories/learning_path_repository.dart';
 import '../data/models/user_profile.dart';
 import '../data/models/learning_unit.dart';
 import '../data/models/learning_content_type.dart';
-import '../data/models/vocabulary_word.dart';
 import '../database/database_helper.dart';
 import '../data/repositories/daily_review_repository.dart';
 import '../features/learning/study_session_plan.dart';
@@ -147,26 +145,15 @@ final todayStudiedWordCountProvider = FutureProvider<int>((ref) async {
   }
 });
 
+/// The streak counts days on which the day's stop was finished: a learning
+/// path dialogue completed for the first time.
 final dailyStudyStreakProvider =
     FutureProvider<DailyStreakSummary>((ref) async {
-  final repository = DailyReviewRepository(DatabaseHelper());
-  final user = ref.watch(currentUserProvider) ??
-      ref.watch(supabaseClientProvider).auth.currentUser;
-  final dailyGoal = ref.watch(userProfileProvider).valueOrNull?.dailyGoal ?? 10;
-  var remoteGoalCompletedDates = <String>{};
-  if (user != null) {
-    try {
-      remoteGoalCompletedDates = await ref
-          .watch(wordRepositoryProvider)
-          .fetchGoalCompletedStudyDateKeys(user.id);
-    } catch (_) {
-      // Use the device history when remote activity is unavailable.
-    }
-  }
-  return repository.getStreakSummary(
-    dailyGoal: dailyGoal,
-    additionalGoalCompletedDateKeys: remoteGoalCompletedDates,
-  );
+  ref.watch(currentUserProvider);
+  final counts = await ref
+      .watch(dialogueRepositoryProvider)
+      .getCompletedDialogueDateCounts();
+  return DailyReviewRepository.streakFromDays(counts.keys.toSet());
 });
 
 final wordGroupCountsProvider = FutureProvider<Map<String, int>>((ref) async {
@@ -183,10 +170,8 @@ final dailyVocabularySessionPlanProvider =
   ref.watch(todayStudyWordsRevisionProvider);
   final profile = ref.watch(userProfileProvider).valueOrNull;
   final level = profile?.level ?? 'A1';
-  final goal = profile?.dailyGoal ?? 10;
-  final studied = await ref.watch(todayStudiedWordCountProvider.future);
-  final remaining = goal - studied;
-  final requestedCount = remaining > 0 ? remaining : 10;
+  // Extra practice comes in short sessions; there is no daily word target.
+  const requestedCount = 10;
   final repository = ref.watch(vocabularyRepositoryProvider);
   final results = await Future.wait([
     repository.getWords(
@@ -219,10 +204,14 @@ final learningPathRepositoryProvider = Provider<LearningPathRepository>((ref) {
   );
 });
 
-final learningPathProvider = FutureProvider.autoDispose
-    .family<LearningPathSnapshot, String>((ref, levelCap) {
+// Kept alive so the home plan and the dialogue tab show the path instantly;
+// it is refreshed whenever a word is studied or a dialogue is finished.
+final learningPathProvider =
+    FutureProvider.family<LearningPathSnapshot, String>((ref, startLevel) {
   ref.watch(todayStudyWordsRevisionProvider);
-  return ref.watch(learningPathRepositoryProvider).getPath(levelCap: levelCap);
+  return ref
+      .watch(learningPathRepositoryProvider)
+      .getPath(startLevel: startLevel);
 });
 
 final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {
@@ -232,30 +221,10 @@ final dialogueRepositoryProvider = Provider<DialogueRepository>((ref) {
   );
 });
 
-final dailyFeaturedProvider = FutureProvider<DailyFeaturedContent>((ref) async {
-  ref.watch(todayStudyWordsRevisionProvider);
-  final level = ref.watch(userProfileProvider).valueOrNull?.level ?? 'A1';
-  final repository = ref.watch(dialogueRepositoryProvider);
-  final results = await Future.wait<dynamic>([
-    ref.watch(vocabularyRepositoryProvider).getWords(maxLevel: level),
-    repository.getDailyDialogue(level: level),
-  ]);
-  final words = results[0] as List<VocabularyWord>;
-  final dialogue = results[1] as dynamic;
-  final featured = DailyFeatured.pick(
-    date: DateTime.now(),
-    userLevel: level,
-    words: words,
-    dialogues: const [],
-  );
-  final dialogueCompletedToday = dialogue == null
-      ? false
-      : await repository.isCompletedOnDate(dialogue.id, DateTime.now());
-  return DailyFeaturedContent(
-    word: featured.word,
-    dialogue: dialogue,
-    dialogueCompletedToday: dialogueCompletedToday,
-  );
+/// Dialogues finished for the first time today. Read from the device so the
+/// home plan shows it immediately, without waiting for the network.
+final todayDialogueCountProvider = FutureProvider<int>((ref) {
+  return ref.watch(dialogueRepositoryProvider).completedTodayCount();
 });
 
 /// Refreshes the vocabulary list after a study answer is saved locally.

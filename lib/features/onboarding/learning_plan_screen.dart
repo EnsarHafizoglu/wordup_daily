@@ -50,14 +50,14 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
   ];
 
   Future<void> _continue() async {
+    // The pace step (daily word count) is gone: the day's task is one stop.
     if (_step < 2) {
-      setState(() => _step++);
+      setState(() => _step = 2);
       return;
     }
     setState(() => _saving = true);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('learning_purpose', _purpose);
-    await prefs.setInt('daily_goal', _dailyGoal);
     await prefs.setBool('learning_plan_done', true);
     await prefs.setInt(
         MemoryGameReminderService.hourKey, _gameReminderTime.hour);
@@ -80,7 +80,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final progress = (_step + 1) / 3;
+    final shownStep = _step == 0 ? 1 : 2;
+    final progress = shownStep / 2;
     return Scaffold(
       backgroundColor: context.appBackground,
       body: SafeArea(
@@ -95,7 +96,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                   Row(children: [
                     IconButton(
                       onPressed:
-                          _step == 0 ? null : () => setState(() => _step--),
+                          _step == 0 ? null : () => setState(() => _step = 0),
                       icon: Icon(Icons.arrow_back_rounded),
                     ),
                     const SizedBox(width: 8),
@@ -110,7 +111,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                               Theme.of(context).colorScheme.primary)),
                     )),
                     const SizedBox(width: 14),
-                    Text('${_step + 1}/3',
+                    Text('$shownStep/2',
                         style: TextStyle(
                             color: context.appOnSurfaceMuted,
                             fontWeight: FontWeight.w700)),

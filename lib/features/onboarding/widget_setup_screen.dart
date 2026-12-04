@@ -181,7 +181,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              '$platformName widget’ı günün kelimesini ve günlük hedefini gösterir. Kartı kişiselleştir, kelimeyi değiştir ve İngilizce telaffuzu dinle. Kurulumu birkaç adımda tamamlayabilirsin.',
+              '$platformName widget’ı günün kelimesini ve ilerlemeni gösterir. Kartı kişiselleştir, kelimeyi değiştir ve İngilizce telaffuzu dinle. Kurulumu birkaç adımda tamamlayabilirsin.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: context.appOnSurfaceVariant,

@@ -9,6 +9,8 @@ import 'package:wordup_daily/core/theme/app_theme.dart';
 import 'package:wordup_daily/data/models/dialogue.dart';
 import 'package:wordup_daily/data/models/learning_unit.dart';
 import 'package:wordup_daily/data/models/user_profile.dart';
+import 'package:wordup_daily/data/models/vocabulary_word.dart';
+import 'package:wordup_daily/features/learning/unit_word_chips.dart';
 import 'package:wordup_daily/data/repositories/dialogue_repository.dart';
 import 'package:wordup_daily/data/repositories/learning_path_repository.dart';
 import 'package:wordup_daily/features/dialogues/dialogue_detail_screen.dart';
@@ -38,19 +40,35 @@ LearningUnitStep _step(
       hasDialogue: true,
     );
 
+VocabularyWord _word(String id, String word, String meaning) => VocabularyWord(
+      id: id,
+      word: word,
+      meaningTr: meaning,
+      exampleEn: '',
+      exampleTr: '',
+      pronunciation: null,
+      partOfSpeech: 'noun',
+      categoryId: 'c',
+      categoryName: 'c',
+      level: 'A1',
+      isFavorite: false,
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+
 class _FakePathRepo implements LearningPathRepository {
   _FakePathRepo(this.steps);
 
   List<LearningUnitStep> steps;
 
   @override
-  Future<LearningPathSnapshot> getPath({required String levelCap}) async =>
-      LearningPathSnapshot(levelCap: levelCap, steps: steps);
+  Future<LearningPathSnapshot> getPath({required String startLevel}) async =>
+      LearningPathSnapshot(startLevel: startLevel, steps: steps);
 
   @override
   Future<({LearningUnitStep step, LearningUnitStep? next})?> stepForDialogue({
     required String dialogueId,
-    required String levelCap,
+    required String startLevel,
   }) async {
     final index = steps.indexWhere((s) => s.dialogueId == dialogueId);
     if (index < 0) return null;
@@ -162,6 +180,9 @@ void main() {
   });
 
   testWidgets('learning path shows the one thing to do next', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
     final steps = [
       _step(1,
           completed: true, unlocked: true, wordsUnlocked: true, learned: 2),
@@ -170,14 +191,22 @@ void main() {
     ];
     await tester.pumpWidget(_app([
       learningPathProvider.overrideWith((ref, level) async =>
-          LearningPathSnapshot(levelCap: level, steps: steps)),
+          LearningPathSnapshot(startLevel: level, steps: steps)),
+      wordsByIdsProvider.overrideWith((ref, ids) async => [
+            _word('w1', 'coffee', 'kahve'),
+            _word('w2', 'small', 'küçük'),
+          ]),
     ], '/dialogues'));
-    await tester.pumpAndSettle();
+    // The map has looping animations, so pump frames instead of settling.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('ŞİMDİ SIRADA'), findsOneWidget);
-    expect(find.text('Kelimeleri öğren (1)'), findsOneWidget);
-    await tester.tap(find.text('Kelimeleri öğren (1)'));
-    await tester.pumpAndSettle();
+    expect(find.text('SEN BURADASIN'), findsOneWidget);
+    expect(find.text('1 kelime öğren'), findsOneWidget);
+    expect(find.text('Tamamlandı · tekrar oyna'), findsOneWidget);
+    await tester.tap(find.text('1 kelime öğren'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('unitId=unit-2'), findsOneWidget);
   });
 
@@ -196,7 +225,7 @@ void main() {
       dialogueRepositoryProvider.overrideWithValue(dialogues),
       speechRecognizerProvider.overrideWithValue(_FakeRecognizer()),
       learningPathProvider
-          .overrideWith((ref, level) => path.getPath(levelCap: level)),
+          .overrideWith((ref, level) => path.getPath(startLevel: level)),
     ], '/dialogues/1'));
     await tester.pumpAndSettle();
 
@@ -268,7 +297,7 @@ void main() {
       speechRecognizerProvider
           .overrideWithValue(_FakeRecognizer(available: false)),
       learningPathProvider
-          .overrideWith((ref, level) => path.getPath(levelCap: level)),
+          .overrideWith((ref, level) => path.getPath(startLevel: level)),
     ], '/dialogues/1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Diyaloğu başlat'));

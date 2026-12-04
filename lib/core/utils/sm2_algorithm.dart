@@ -64,7 +64,9 @@ class SM2Algorithm {
 
     final nextReviewAt = quality < 3
         ? (reviewedAt ?? DateTime.now()).toUtc()
-        : (reviewedAt ?? DateTime.now()).toUtc().add(Duration(days: newInterval));
+        : (reviewedAt ?? DateTime.now())
+            .toUtc()
+            .add(Duration(days: newInterval));
 
     return SM2Result(
       intervalDays: newInterval,

@@ -90,15 +90,6 @@ class ProfileScreen extends ConsumerWidget {
                                 context.push('/level-selection/edit'),
                           ),
                           const SizedBox(height: 14),
-                          const _ProfileSectionLabel('GÜNLÜK DÜZEN'),
-                          const SizedBox(height: 8),
-                          _DailyGoalCard(
-                            goal: profile.dailyGoal,
-                            completed: todayCount,
-                            onSave: (goal) =>
-                                _saveProfile(context, ref, dailyGoal: goal),
-                          ),
-                          const SizedBox(height: 14),
                           const _ProfileSectionLabel('HESAP'),
                           const SizedBox(height: 8),
                           _SettingsCard(children: [
@@ -654,9 +645,7 @@ class _ProfileHeader extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _ProfileStat(
-                    label: 'BUGÜN',
-                    value: '$todayCount/$dailyGoal',
-                    onDark: true),
+                    label: 'BUGÜN', value: '$todayCount kelime', onDark: true),
               ),
             ],
           ),
@@ -754,164 +743,6 @@ class _ProfileStat extends StatelessWidget {
           ),
         ),
       );
-}
-
-class _DailyGoalCard extends StatefulWidget {
-  const _DailyGoalCard({
-    required this.goal,
-    required this.completed,
-    required this.onSave,
-  });
-
-  final int goal;
-  final int completed;
-  final Future<bool> Function(int) onSave;
-
-  @override
-  State<_DailyGoalCard> createState() => _DailyGoalCardState();
-}
-
-class _DailyGoalCardState extends State<_DailyGoalCard> {
-  late int _draftGoal;
-  int? _savedGoalAwaitingRefresh;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _draftGoal = widget.goal;
-  }
-
-  @override
-  void didUpdateWidget(covariant _DailyGoalCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.goal != oldWidget.goal) {
-      if (_savedGoalAwaitingRefresh == widget.goal ||
-          oldWidget.goal == _draftGoal) {
-        _draftGoal = widget.goal;
-        _savedGoalAwaitingRefresh = null;
-      }
-    }
-  }
-
-  Future<void> _save() async {
-    final savedGoal = _savedGoalAwaitingRefresh ?? widget.goal;
-    if (_saving || _draftGoal == savedGoal) return;
-    final goalToSave = _draftGoal;
-    setState(() => _saving = true);
-    final saved = await widget.onSave(goalToSave);
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      if (saved) {
-        _draftGoal = goalToSave;
-        _savedGoalAwaitingRefresh = goalToSave;
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final savedGoal = _savedGoalAwaitingRefresh ?? widget.goal;
-    final dirty = _draftGoal != savedGoal;
-    final progress = (widget.completed / _draftGoal).clamp(0.0, 1.0).toDouble();
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: context.appOutline),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Günlük kelime hedefi',
-                        style: TextStyle(
-                            color: context.appOnSurface,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 14)),
-                    const SizedBox(height: 2),
-                    Text('Yaklaşık 5 dk / gün',
-                        style: TextStyle(
-                            color: context.appOnSurfaceVariant, fontSize: 10)),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                onPressed: _draftGoal <= 1 || _saving
-                    ? null
-                    : () => setState(() => _draftGoal--),
-                icon: const Icon(Icons.remove_rounded),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(42, 42),
-                  backgroundColor: context.appSurfaceVariant,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text('$_draftGoal',
-                    style: TextStyle(
-                        color: context.appOnSurface,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900)),
-              ),
-              IconButton.filled(
-                onPressed: _draftGoal >= 30 || _saving
-                    ? null
-                    : () => setState(() => _draftGoal++),
-                icon: const Icon(Icons.add_rounded),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(42, 42),
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 6,
-              backgroundColor: context.appSurfaceVariant,
-              valueColor: AlwaysStoppedAnimation(scheme.primary),
-            ),
-          ),
-          const SizedBox(height: 7),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text('Bugün ${widget.completed} kelime tamamlandı',
-                style: TextStyle(
-                    color: context.appOnSurfaceVariant, fontSize: 10)),
-          ),
-          if (dirty) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_rounded, size: 18),
-                label: Text(_saving ? 'Kaydediliyor' : 'Hedefi kaydet'),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 class _ThemeSetting extends StatelessWidget {
