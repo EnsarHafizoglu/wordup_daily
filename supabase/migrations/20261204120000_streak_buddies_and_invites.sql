@@ -195,9 +195,9 @@ as $function$
       and progress.is_completed
       and progress.completed_at is not null
     union
-    select freeze.day
-    from public.streak_freeze_uses freeze
-    where freeze.user_id = p_user;
+    select fz.day
+    from public.streak_freeze_uses fz
+    where fz.user_id = p_user;
 $function$;
 
 create or replace function public.joint_streak(
@@ -300,9 +300,9 @@ begin
         'streak_freezes', profile.streak_freezes,
         'freezes_used_now', used,
         'freeze_days', coalesce((
-            select jsonb_agg(freeze.day order by freeze.day)
-            from public.streak_freeze_uses freeze
-            where freeze.user_id = me
+            select jsonb_agg(fz.day order by fz.day)
+            from public.streak_freeze_uses fz
+            where fz.user_id = me
         ), '[]'::jsonb),
         'me_done_today', exists (
             select 1 from public.streak_days(me) d where d.day = my_today
