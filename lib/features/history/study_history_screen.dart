@@ -453,7 +453,9 @@ class _HistoryDayContentState extends State<_HistoryDayContent> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (isEmpty)
-            const _HistoryEmpty(message: 'Bu tarihte kayıtlı çalışma yok.')
+            const _HistoryEmpty(
+                message:
+                    'Bu tarihte çalışma yapılmamış. Takvimden başka bir güne dokunabilirsin.')
           else ...[
             if (visibleWords.isNotEmpty) ...[
               _DaySummary(items: visibleWords, goal: widget.goal),

@@ -160,7 +160,8 @@ class HomeScreen extends ConsumerWidget {
                       actionLabel: actionLabel,
                       onStart: () {
                         if (!goalComplete) {
-                          context.go('/learn');
+                          context.go(
+                              planCount > 0 ? '/learn?mode=plan' : '/learn');
                         } else if (dialoguePending) {
                           context.push(
                               '/dialogues/${Uri.encodeComponent(featured!.dialogue!.id)}');
@@ -240,7 +241,7 @@ class _WeeklyStreakStrip extends StatelessWidget {
     final today = DateTime.now();
     final monday =
         DateTime(today.year, today.month, today.day - today.weekday + 1);
-    const days = ['P', 'S', 'Ç', 'P', 'C', 'C', 'P'];
+    const days = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'];
     final accent = _accent(context);
     const streakAccent = _streakAccent;
     final todayCompleted = completedDays.contains(
@@ -371,7 +372,7 @@ class _WeeklyStreakStrip extends StatelessWidget {
                                                     ? streakAccent
                                                     : context
                                                         .appOnSurfaceVariant,
-                                                fontSize: 9,
+                                                fontSize: 8,
                                                 fontWeight: FontWeight.w700,
                                               ),
                                             ),
@@ -473,7 +474,7 @@ class _GoalHero extends StatelessWidget {
             icon: Icons.forum_outlined,
             label: 'DİYALOG',
             value: !hasDialogueTask
-                ? 'Bugün yok'
+                ? 'Hazır değil'
                 : dialogueCompleted
                     ? 'Tamamlandı'
                     : '0 / 1',
@@ -598,14 +599,18 @@ class _TodayContent extends StatelessWidget {
     final cards = <Widget>[
       _ContentCard.notice(
         label: 'KELİMELER',
-        title: 'Bugünün kelimelerini gör',
+        title: 'Bugün çalıştığın kelimeler',
         subtitle: '',
         icon: Icons.translate_rounded,
         onTap: () => context.go('/words?group=daily'),
       ),
       _ContentCard.notice(
         label: 'DİYALOG',
-        title: 'Bugünün diyaloğunu aç',
+        title: content?.dialogue == null
+            ? 'Diyaloglara göz at'
+            : content!.dialogueCompletedToday
+                ? 'Bugünün diyaloğu tamamlandı'
+                : 'Bugünün diyaloğunu aç',
         subtitle: '',
         icon: Icons.forum_outlined,
         onTap: () {
@@ -782,7 +787,7 @@ class _QuickAccess extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
                 child: _QuickItem(
-                    label: 'Hafıza oyunu',
+                    label: 'Hafıza oyunu oyna',
                     icon: Icons.extension_rounded,
                     onTap: onMemory)),
           ],

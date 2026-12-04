@@ -554,6 +554,12 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
                 style:
                     TextStyle(color: context.appOnSurfaceVariant, height: 1.4),
               ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () => context.go('/learn'),
+                icon: const Icon(Icons.school_rounded),
+                label: const Text('Kelime çalışmaya git'),
+              ),
             ]),
           ),
         ),

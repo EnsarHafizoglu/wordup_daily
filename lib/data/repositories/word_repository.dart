@@ -28,19 +28,29 @@ class WordRepository {
     }
 
     if (catalogKey != null && catalogKey.isNotEmpty) {
-      final byCatalogKey = await _client
-          .from('words')
-          .select('id')
-          .eq('catalog_key', catalogKey)
-          .limit(1)
-          .maybeSingle();
-      if (byCatalogKey != null) return byCatalogKey['id'] as String;
+      try {
+        final byCatalogKey = await _client
+            .from('words')
+            .select('id')
+            .eq('catalog_key', catalogKey)
+            .limit(1)
+            .maybeSingle();
+        if (byCatalogKey != null) return byCatalogKey['id'] as String;
+      } on PostgrestException {
+        // Bazı veritabanlarında catalog_key sütunu yok; kelimeyle eşleştir.
+      }
     }
 
+    // ilike joker karakterlerini (% ve _) düz metin olarak ara.
+    final pattern = word
+        .trim()
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
     final byWord = await _client
         .from('words')
         .select('id')
-        .ilike('word', word)
+        .ilike('word', pattern)
         .limit(1)
         .maybeSingle();
     return byWord?['id'] as String?;

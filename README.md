@@ -1,17 +1,22 @@
-# wordup_daily
+# WordUp Daily
 
-A new Flutter project.
+Kişiselleştirilmiş, günlük İngilizce kelime öğrenme uygulaması (Flutter + Supabase).
 
-## Getting Started
+## Çalıştırma
 
-This project is a starting point for a Flutter application.
+1. `.env.example` dosyasını `.env` olarak kopyalayıp Supabase adresini ve anahtarını yaz.
+2. `flutter pub get`
+3. `flutter run`
 
-A few resources to get you started if this is your first Flutter project:
+## Yapı
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- `lib/features/` ekranlar (ana sayfa, öğren, kelimeler, diyaloglar, profil)
+- `lib/features/learning/learning_screen.dart` öğrenme akışı; lobi, kart oturumu,
+  kart yüzleri ve oturum sonu ekranı aynı klasörde ayrı `part` dosyalarındadır.
+- `lib/data/` modeller ve depolar (yerel SQLite + Supabase eşitlemesi)
+- `assets/fonts/` gömülü Plus Jakarta Sans yazı tipi (OFL lisansı)
+- `supabase/` veritabanı şeması ve göçler
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Test
+
+`flutter test`

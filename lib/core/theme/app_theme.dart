@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// WordUp Daily tasarım sistemi.
 ///
@@ -8,6 +7,10 @@ import 'package:google_fonts/google_fonts.dart';
 /// sabit renk yazmak yerine bu değerleri kullanmalıdır.
 class AppTheme {
   AppTheme._();
+
+  /// Uygulamaya gömülü marka yazı tipi (assets/fonts). Çalışma anında
+  /// internetten indirilmediği için ilk açılışta metinler hemen doğru görünür.
+  static const fontFamily = 'PlusJakartaSans';
 
   // ── Marka: kraliyet indigo ────────────────────────────────────────────
   static const Color primaryLight = Color(0xFFECEEFE);
@@ -134,7 +137,8 @@ class AppTheme {
     double? height,
     Color? color,
   }) =>
-      GoogleFonts.plusJakartaSans(
+      TextStyle(
+        fontFamily: fontFamily,
         fontSize: fontSize,
         fontWeight: fontWeight,
         letterSpacing: letterSpacing,
@@ -143,7 +147,8 @@ class AppTheme {
       );
 
   static TextTheme _textTheme(TextTheme base, Color strong, Color soft) {
-    final t = GoogleFonts.plusJakartaSansTextTheme(base)
+    final t = base
+        .apply(fontFamily: fontFamily)
         .apply(bodyColor: strong, displayColor: strong);
     return t.copyWith(
       displayLarge: t.displayLarge?.copyWith(
@@ -191,8 +196,11 @@ class AppTheme {
         ? ThemeData.dark(useMaterial3: true)
         : ThemeData.light(useMaterial3: true);
     final textTheme = _textTheme(base.textTheme, strongText, softText);
-    final buttonText = GoogleFonts.plusJakartaSans(
-        fontWeight: FontWeight.w700, fontSize: 15, letterSpacing: .1);
+    final buttonText = TextStyle(
+        fontFamily: fontFamily,
+        fontWeight: FontWeight.w700,
+        fontSize: 15,
+        letterSpacing: .1);
     final buttonShape =
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd));
 
@@ -208,7 +216,8 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.plusJakartaSans(
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
           fontSize: 19,
           fontWeight: FontWeight.w800,
           letterSpacing: -.4,
@@ -251,8 +260,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radiusMd),
           borderSide: BorderSide(color: scheme.error, width: 1.8),
         ),
-        hintStyle: GoogleFonts.plusJakartaSans(color: mutedText),
-        labelStyle: GoogleFonts.plusJakartaSans(color: softText),
+        hintStyle: TextStyle(fontFamily: fontFamily, color: mutedText),
+        labelStyle: TextStyle(fontFamily: fontFamily, color: softText),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -297,8 +306,10 @@ class AppTheme {
         backgroundColor: inputFill,
         side: BorderSide(color: outline),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(40)),
-        labelStyle: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.w600, color: strongText),
+        labelStyle: TextStyle(
+            fontFamily: fontFamily,
+            fontWeight: FontWeight.w600,
+            color: strongText),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surface,
@@ -336,16 +347,16 @@ class AppTheme {
         indicatorColor: navIndicator,
         indicatorShape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMd)),
-        labelTextStyle: WidgetStateProperty.resolveWith(
-            (states) => GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: states.contains(WidgetState.selected)
-                      ? FontWeight.w800
-                      : FontWeight.w600,
-                  color: states.contains(WidgetState.selected)
-                      ? scheme.primary
-                      : mutedText,
-                )),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+              fontFamily: fontFamily,
+              fontSize: 12,
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w800
+                  : FontWeight.w600,
+              color: states.contains(WidgetState.selected)
+                  ? scheme.primary
+                  : mutedText,
+            )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
                   ? scheme.primary
@@ -356,8 +367,10 @@ class AppTheme {
       dividerTheme: DividerThemeData(color: outline, thickness: 1),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: snackBg,
-        contentTextStyle: GoogleFonts.plusJakartaSans(
-            color: Colors.white, fontWeight: FontWeight.w600),
+        contentTextStyle: TextStyle(
+            fontFamily: fontFamily,
+            color: Colors.white,
+            fontWeight: FontWeight.w600),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMd)),

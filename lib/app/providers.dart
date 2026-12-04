@@ -258,12 +258,6 @@ final dailyFeaturedProvider = FutureProvider<DailyFeaturedContent>((ref) async {
   );
 });
 
-final unfinishedStudySessionProvider =
-    FutureProvider.autoDispose<Map<String, dynamic>?>((ref) async {
-  ref.watch(todayStudyWordsRevisionProvider);
-  return DailyReviewRepository(DatabaseHelper()).latestUnfinishedSession();
-});
-
 /// Refreshes the vocabulary list after a study answer is saved locally.
 final todayStudyWordsRevisionProvider = StateProvider<int>((ref) => 0);
 

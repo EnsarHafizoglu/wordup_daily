@@ -348,6 +348,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
                 startInReview: state.uri.queryParameters['mode'] == 'review',
                 resumeSession: state.uri.queryParameters['resume'] == 'true',
+                startDailyPlan: state.uri.queryParameters['mode'] == 'plan',
                 learningUnitId: state.uri.queryParameters['unitId'],
               ),
             ),
