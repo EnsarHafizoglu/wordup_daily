@@ -194,6 +194,8 @@ class AppTheme {
         letterSpacing: letterSpacing ?? -.2,
         height: height,
         color: color,
+        // Playfair's default old-style figures look uneven in scores.
+        fontFeatures: const [FontFeature.liningFigures()],
       );
 
   /// Marka yazı tipiyle metin stili (ButtonStyle.textStyle gibi tema

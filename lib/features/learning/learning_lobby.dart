@@ -329,8 +329,8 @@ class _GoalMapBadge extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: context.appSurface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: AppTheme.accent.withValues(alpha: .35)),
+                  border:
+                      Border.all(color: AppTheme.accent.withValues(alpha: .35)),
                   boxShadow: const [
                     BoxShadow(
                       color: Color(0x1F6B5320),
@@ -486,7 +486,7 @@ class _LobbyScreen extends ConsumerWidget {
                   ref.invalidate(learningPathProvider(level)),
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -521,49 +521,43 @@ class _LobbyScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 14),
                     _TodayPathSection(level: level),
-                    const SizedBox(height: 18),
-                    _StudyCategoryTile(
-                      width: double.infinity,
-                      height: 82,
-                      icon: Icons.replay_rounded,
-                      title: 'Tekrar',
-                      subtitle: 'Öğrendiğin kelimeleri unutma',
-                      accent: AppTheme.coral,
-                      onTap: () => context.go('/learn?mode=review'),
-                    ),
-                    if (!finishedForToday) ...[
-                      const SizedBox(height: 22),
-                      Text('EK ÇALIŞMA',
-                          style: TextStyle(
-                              color: context.appOnSurfaceMuted,
-                              fontSize: 11,
-                              letterSpacing: 1.1,
-                              fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Öğrenme yolunun dışında, seviyendeki kelimelerle serbest çalış.',
-                        style: TextStyle(
-                            color: context.appOnSurfaceVariant,
-                            fontSize: 12,
-                            height: 1.35),
+                    const SizedBox(height: 12),
+                    // Review and free practice side by side, so the whole
+                    // Learn tab fits on one screen.
+                    Row(children: [
+                      Expanded(
+                        child: _StudyCategoryTile(
+                          width: double.infinity,
+                          height: 74,
+                          icon: Icons.replay_rounded,
+                          title: 'Tekrar',
+                          subtitle: 'Unutma',
+                          accent: AppTheme.coral,
+                          onTap: () => context.go('/learn?mode=review'),
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      _StudyCategoryTile(
-                        width: double.infinity,
-                        height: 70,
-                        icon: Icons.translate_rounded,
-                        title: 'Serbest kelime çalışması',
-                        subtitle: planAsync.isLoading
-                            ? 'Kelimeler hazırlanıyor…'
-                            : sessionSize == 0
-                                ? 'Bu seviyede yeni kelime kalmadı'
-                                : '$sessionSize kelimelik kısa seans',
-                        accent: context.appOnSurfaceMuted,
-                        onTap: planAsync.isLoading || sessionSize == 0
-                            ? null
-                            : () => onStart(LearningMode.newWords, plan: plan),
-                      ),
-                    ],
+                      if (!finishedForToday) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _StudyCategoryTile(
+                            width: double.infinity,
+                            height: 74,
+                            icon: Icons.translate_rounded,
+                            title: 'Serbest çalış',
+                            subtitle: planAsync.isLoading
+                                ? 'Hazırlanıyor…'
+                                : sessionSize == 0
+                                    ? 'Yeni kelime yok'
+                                    : '$sessionSize kelime',
+                            accent: AppTheme.accent,
+                            onTap: planAsync.isLoading || sessionSize == 0
+                                ? null
+                                : () =>
+                                    onStart(LearningMode.newWords, plan: plan),
+                          ),
+                        ),
+                      ],
+                    ]),
                   ],
                 ),
               ),
@@ -618,9 +612,6 @@ class _TodayPathSection extends ConsumerWidget {
         }
         final steps = snapshot.visibleSteps;
         final current = snapshot.currentStep;
-        final currentIndex =
-            current == null ? steps.length : steps.indexOf(current);
-        final upcoming = steps.skip(currentIndex + 1).take(3).toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -630,23 +621,11 @@ class _TodayPathSection extends ConsumerWidget {
               LearningPathTodayDoneCard(next: current)
             else
               LearningPathCurrentCard(step: current),
-            if (upcoming.isNotEmpty) ...[
-              const SizedBox(height: 18),
-              label('SIRADAKİ DURAKLAR'),
-              const SizedBox(height: 6),
-              for (var i = 0; i < upcoming.length; i++)
-                LearningPathStopRow(
-                  step: upcoming[i],
-                  number: upcoming[i].sequenceNo,
-                  isCurrent: false,
-                  isFirst: i == 0,
-                  isLast: i == upcoming.length - 1,
-                ),
-            ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             LearningPathMapButton(
               completed: snapshot.completedCount,
               total: steps.length,
+              compact: true,
             ),
           ],
         );
@@ -808,21 +787,23 @@ class _StudyCategoryTile extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Container(
-                          width: 31,
-                          height: 31,
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: .12),
-                            shape: BoxShape.circle,
+                        if (height >= 80) ...[
+                          const SizedBox(width: 10),
+                          Container(
+                            width: 31,
+                            height: 31,
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: .12),
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.arrow_outward_rounded,
+                              size: 16,
+                              color: accent,
+                            ),
                           ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.arrow_outward_rounded,
-                            size: 16,
-                            color: accent,
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -835,3 +816,8 @@ class _StudyCategoryTile extends StatelessWidget {
     );
   }
 }
+
+/// The Learn tab's lobby, for design previews only.
+@visibleForTesting
+Widget debugLobbyPreview(String level) =>
+    _LobbyScreen(level: level, onStart: (mode, {plan, limit}) {});

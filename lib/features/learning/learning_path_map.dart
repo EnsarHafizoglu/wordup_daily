@@ -881,20 +881,23 @@ class LearningPathMapButton extends StatelessWidget {
     super.key,
     required this.completed,
     required this.total,
+    this.compact = false,
   });
 
   final int completed;
   final int total;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    _mapDark = context.isDarkMode;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
         onTap: () => context.push('/dialogues'),
         child: Ink(
-          height: 112,
+          height: compact ? 76 : 112,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             gradient: LinearGradient(
@@ -918,7 +921,7 @@ class LearningPathMapButton extends StatelessWidget {
               left: 0,
               top: 0,
               bottom: 0,
-              width: 128,
+              width: compact ? 96 : 128,
               child: CustomPaint(
                 painter: _MiniTrailPainter(
                   progress: total == 0 ? 0 : completed / total,
@@ -926,9 +929,10 @@ class LearningPathMapButton extends StatelessWidget {
               ),
             ),
             Positioned.fill(
-              left: 132,
+              left: compact ? 100 : 132,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 14, 14, 14),
+                padding: EdgeInsets.fromLTRB(0, compact ? 8 : 14, 14,
+                    compact ? 8 : 14),
                 child: Row(children: [
                   Expanded(
                     child: Column(
@@ -936,10 +940,8 @@ class LearningPathMapButton extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Yol haritanı aç',
-                            style: TextStyle(
-                                color: _mapInk(),
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800)),
+                            style: AppTheme.display(
+                                color: _mapInk(), fontSize: compact ? 17 : 19)),
                         const SizedBox(height: 4),
                         Text('$completed / $total durak · zirveye yolculuk',
                             maxLines: 1,

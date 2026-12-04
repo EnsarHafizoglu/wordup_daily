@@ -16,13 +16,15 @@ import 'package:wordup_daily/data/models/user_profile.dart';
 import 'package:wordup_daily/data/repositories/daily_review_repository.dart';
 import 'package:wordup_daily/features/home/home_screen.dart';
 import 'package:wordup_daily/features/learning/learning_path_screen.dart';
-import 'package:wordup_daily/data/models/learning_unit.dart' show LearningUnitStep;
+import 'package:wordup_daily/data/models/learning_unit.dart';
 import 'package:wordup_daily/features/onboarding/welcome_screen.dart';
 import 'package:wordup_daily/features/auth/auth_screen.dart';
 import 'package:wordup_daily/features/learning/study_session_plan.dart';
 
 import 'package:wordup_daily/data/models/vocabulary_word.dart';
 import 'package:wordup_daily/features/learning/unit_word_chips.dart';
+
+import 'package:wordup_daily/features/learning/learning_screen.dart';
 
 import 'fixtures.dart';
 
@@ -103,6 +105,45 @@ void main() {
         const MainShell(location: '/home', child: HomeScreen()),
         size: const Size(1080, 2000));
   });
+  testWidgets('session complete', (tester) async {
+    final words = sampleWords();
+    await shot(tester, 'session_complete',
+        debugSessionCompletePreview(
+            words: words, failedIds: {words[2].id, words[5].id}),
+        settle: const Duration(milliseconds: 1500));
+    await shot(tester, 'session_complete_dark',
+        debugSessionCompletePreview(words: words.take(10).toList()),
+        dark: true, settle: const Duration(milliseconds: 1500));
+    await shot(tester, 'session_complete_small',
+        debugSessionCompletePreview(
+            words: words, failedIds: {for (final w in words.take(9)) w.id},
+            withDialogue: false),
+        size: const Size(1080, 2000),
+        settle: const Duration(milliseconds: 1500));
+  });
+  testWidgets('lobby', (tester) async {
+    final words = sampleWords();
+    final ids = [for (final w in words) w.id];
+    final lobbyPath = LearningPathSnapshot(startLevel: 'B1', steps: [
+      LearningUnitStep(
+        id: 'u', levelCode: 'B1', sequenceNo: 2, dialogueId: 'd',
+        titleEn: 'A startup idea', titleTr: 'Bir girişim fikri',
+        wordIds: ids, learnedWordIds: {ids[3], ids[7]},
+        wordsUnlocked: true, wordsComplete: false, dialogueUnlocked: false,
+        dialogueCompleted: false, hasDialogue: true, category: 'İş'),
+    ]);
+    final ov = <Override>[
+      learningPathProvider.overrideWith((ref, level) async => lobbyPath),
+      wordsByIdsProvider.overrideWith((ref, key) async => words),
+      todayStudiedWordCountProvider.overrideWith((ref) async => 0),
+    ];
+    await shot(tester, 'lobby',
+        MainShell(location: '/learn', child: debugLobbyPreview('B1')),
+        overrides: ov);
+    await shot(tester, 'lobby_small',
+        MainShell(location: '/learn', child: debugLobbyPreview('B1')),
+        overrides: ov, size: const Size(1080, 2000));
+  });
   testWidgets('stop card', (tester) async {
     const names = ['entrepreneur', 'venture', 'investor', 'pitch', 'revenue',
       'startup', 'funding', 'potentially', 'market', 'profit', 'risk',
@@ -167,5 +208,19 @@ void main() {
     DailyStreakSummary,
     StudySessionPlan,
     userProfileProvider
+  ];
+}
+
+List<VocabularyWord> sampleWords() {
+  const names = ['entrepreneur', 'venture', 'investor', 'pitch', 'revenue',
+    'startup', 'funding', 'potentially', 'market', 'profit', 'risk',
+    'growth', 'customer', 'launch'];
+  return [
+    for (var i = 0; i < names.length; i++)
+      VocabularyWord(
+          id: 's$i', word: names[i], meaningTr: '', exampleEn: '',
+          exampleTr: '', pronunciation: null, partOfSpeech: '',
+          categoryId: 'c', categoryName: 'c', level: 'B2', isFavorite: false,
+          createdAt: DateTime(2026), updatedAt: DateTime(2026)),
   ];
 }
