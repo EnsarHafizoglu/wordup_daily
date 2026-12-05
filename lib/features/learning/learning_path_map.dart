@@ -2,9 +2,9 @@ part of 'learning_path_screen.dart';
 
 // ── Learning path map ───────────────────────────────────────────────────────
 //
-// The path is drawn as a winding trail on a night-time map. Every level is a
-// region with its own tint and emblem, stops are nodes on the trail, and the
-// learner's stop carries a pulsing "you are here" marker.
+// The path is drawn as a winding asphalt road. Every level is a region with
+// its own tint and emblem, stops sit on the road, and the learner's car
+// drives up to the current stop.
 
 const double _kNodeExtent = 128;
 const double _kRegionExtent = 150;
@@ -67,10 +67,18 @@ sealed class _MapEntry {
 }
 
 class _RegionEntry extends _MapEntry {
-  const _RegionEntry(this.level, this.done, this.total);
+  const _RegionEntry(this.level, this.done, this.total,
+      {required this.roadX, required this.roadStarts, required this.travelled});
   final String level;
   final int done;
   final int total;
+
+  /// Where the road crosses this banner, as a fraction of the width.
+  final double roadX;
+
+  /// The road begins in this banner (the very first region).
+  final bool roadStarts;
+  final bool travelled;
   @override
   double get extent => _kRegionExtent;
 }
@@ -86,7 +94,9 @@ class _StopEntry extends _MapEntry {
 }
 
 class _EndEntry extends _MapEntry {
-  const _EndEntry();
+  const _EndEntry({required this.roadX, required this.travelled});
+  final double? roadX;
+  final bool travelled;
   @override
   double get extent => _kEndExtent;
 }
@@ -140,6 +150,9 @@ class _LearningPathMapState extends State<_LearningPathMap> {
           step.levelCode,
           region.where((s) => s.dialogueCompleted).length,
           region.length,
+          roadX: i == 0 ? _trailX(0) : (_trailX(i - 1) + _trailX(i)) / 2,
+          roadStarts: i == 0,
+          travelled: _isTravelled(step, current),
         ));
         offset += _kRegionExtent;
       }
@@ -147,9 +160,15 @@ class _LearningPathMapState extends State<_LearningPathMap> {
       entries.add(_StopEntry(step, i, i == 0, i == steps.length - 1));
       offset += _kNodeExtent;
     }
-    entries.add(const _EndEntry());
+    entries.add(_EndEntry(
+      roadX: steps.isEmpty ? null : (_trailX(steps.length - 1) + .5) / 2,
+      travelled: current == null && steps.isNotEmpty,
+    ));
     _entries = entries;
   }
+
+  static bool _isTravelled(LearningUnitStep step, LearningUnitStep? current) =>
+      _stateOf(step) == _StopState.done || step.id == current?.id;
 
   void _jumpToCurrent({bool animate = false}) {
     final target = _currentOffset;
@@ -202,7 +221,11 @@ class _LearningPathMapState extends State<_LearningPathMap> {
                           entry: entry,
                           isCurrent: entry.step.id == current?.id,
                         ),
-                      _EndEntry() => _TrailEnd(allDone: current == null),
+                      _EndEntry() => _TrailEnd(
+                          allDone: current == null,
+                          roadX: entry.roadX,
+                          travelled: entry.travelled,
+                        ),
                     },
                   );
                 },
@@ -347,6 +370,15 @@ class _RegionBanner extends StatelessWidget {
             bottom: -24,
             child: Icon(icon, size: 150, color: color.withValues(alpha: .13)),
           ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _StraightRoadPainter(
+                x: entry.roadX,
+                fromCenter: entry.roadStarts,
+                travelled: entry.travelled,
+              ),
+            ),
+          ),
           Center(
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 24),
@@ -415,8 +447,10 @@ class _TrailStop extends StatelessWidget {
     final step = entry.step;
     final state = _stateOf(step);
     final x = _trailX(entry.index);
-    final prevX = _trailX(entry.index - 1);
-    final nextX = _trailX(entry.index + 1);
+    // The first stop's road comes straight down from the region sign; the
+    // last stop's road heads on to the finish line.
+    final prevX = entry.isFirst ? x : _trailX(entry.index - 1);
+    final nextX = entry.isLast ? .5 : _trailX(entry.index + 1);
     final walked = state == _StopState.done;
     return ColoredBox(
       color: _regionTint(step.levelCode),
@@ -436,8 +470,8 @@ class _TrailStop extends StatelessWidget {
                 painter: _TrailPainter(
                   seed: entry.index,
                   x: x,
-                  prevX: entry.isFirst ? null : prevX,
-                  nextX: entry.isLast ? null : nextX,
+                  prevX: prevX,
+                  nextX: nextX,
                   walkedIn: walked || isCurrent,
                   walkedOut: walked,
                 ),
@@ -456,6 +490,14 @@ class _TrailStop extends StatelessWidget {
                 ),
               ),
             ),
+            if (isCurrent)
+              _RoadCar(
+                road: _roadCurve(
+                  Offset(width * (prevX + x) / 2, 0),
+                  Offset(cx, _kNodeExtent / 2),
+                ),
+                stopAt: nodeSize / 2 + 26,
+              ),
             if (labelWidth > 70)
               Positioned(
                 left: labelOnRight ? cx + nodeSize / 2 + 14 : null,
@@ -504,62 +546,21 @@ class _TrailPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Scattered stars give the map its night-sky feel.
-    final random = math.Random(seed * 7919 + 17);
-    final star = Paint()..color = Colors.white;
-    for (var i = 0; i < 6; i++) {
-      final sx = random.nextDouble() * size.width;
-      final sy = random.nextDouble() * size.height;
-      if ((sx / size.width - x).abs() < .12) continue;
-      star.color =
-          (_mapDark ? Colors.white : AppTheme.accentDark)
-              .withValues(alpha: .05 + random.nextDouble() * .12);
-      canvas.drawCircle(Offset(sx, sy), .8 + random.nextDouble() * 1.4, star);
-    }
-
+    _paintScenery(canvas, size, seed, x);
     final center = Offset(size.width * x, size.height / 2);
-    void segment(Offset from, Offset to, bool walked) {
-      final path = Path()
-        ..moveTo(from.dx, from.dy)
-        ..cubicTo(from.dx, (from.dy + to.dy) / 2, to.dx, (from.dy + to.dy) / 2,
-            to.dx, to.dy);
-      // A wide soft band under the trail, like a worn dirt path.
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = (walked ? _mapGold : _mapInk())
-              .withValues(alpha: walked ? .18 : .05)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 22
-          ..strokeCap = StrokeCap.butt,
-      );
-      final line = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = walked ? 5 : 3
-        ..strokeCap = StrokeCap.round
-        ..color = walked ? _mapGold : _mapInk(.28);
-      if (walked) {
-        canvas.drawPath(path, line);
-        return;
-      }
-      // Paths not walked yet are dotted.
-      for (final metric in path.computeMetrics()) {
-        for (double d = 0; d < metric.length; d += 13) {
-          final pos = metric.getTangentForOffset(d)?.position;
-          if (pos != null)
-            canvas.drawCircle(pos, 2.2, line..style = PaintingStyle.fill);
-        }
-      }
-    }
-
     final prev = prevX;
     if (prev != null) {
-      segment(Offset(size.width * (prev + x) / 2, 0), center, walkedIn);
+      _paintRoad(
+          canvas, _roadCurve(Offset(size.width * (prev + x) / 2, 0), center),
+          travelled: walkedIn);
     }
     final next = nextX;
     if (next != null) {
-      segment(
-          center, Offset(size.width * (x + next) / 2, size.height), walkedOut);
+      _paintRoad(
+          canvas,
+          _roadCurve(
+              center, Offset(size.width * (x + next) / 2, size.height)),
+          travelled: walkedOut);
     }
   }
 
@@ -712,7 +713,7 @@ class _PulsingHaloState extends State<_PulsingHalo>
           ),
           widget.child,
           Positioned(
-            top: -30,
+            bottom: -30,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
@@ -821,9 +822,15 @@ class _TrailLabel extends StatelessWidget {
 }
 
 class _TrailEnd extends StatelessWidget {
-  const _TrailEnd({required this.allDone});
+  const _TrailEnd({
+    required this.allDone,
+    required this.roadX,
+    required this.travelled,
+  });
 
   final bool allDone;
+  final double? roadX;
+  final bool travelled;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -834,7 +841,15 @@ class _TrailEnd extends StatelessWidget {
             colors: [_mapEndTint, _mapBase],
           ),
         ),
-        child: Center(
+        child: Stack(children: [
+          if (roadX != null)
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _FinishRoadPainter(
+                    fromX: roadX!, travelled: travelled),
+              ),
+            ),
+          Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
               width: 78,
@@ -854,11 +869,11 @@ class _TrailEnd extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Icon(Icons.emoji_events_rounded,
+              child: Icon(Icons.sports_score_rounded,
                   size: 38, color: allDone ? AppTheme.primaryDark : _mapGold),
             ),
             const SizedBox(height: 10),
-            Text(allDone ? 'Zirvedesin!' : 'Zirve',
+            Text(allDone ? 'Varış noktasındasın!' : 'Varış noktası',
                 style: TextStyle(
                     color: _mapInk(),
                     fontSize: 18,
@@ -867,12 +882,76 @@ class _TrailEnd extends StatelessWidget {
             Text(
                 allDone
                     ? 'Tüm durakları tamamladın.'
-                    : 'Yolun sonunda seni bu kupa bekliyor.',
+                    : 'Yolun sonunda seni bitiş çizgisi bekliyor.',
                 style: TextStyle(
                     color: _mapInk(.6), fontSize: 12)),
           ]),
         ),
+        ]),
       );
+}
+
+/// A straight stretch of road under a region sign.
+class _StraightRoadPainter extends CustomPainter {
+  const _StraightRoadPainter({
+    required this.x,
+    required this.fromCenter,
+    required this.travelled,
+  });
+
+  final double x;
+  final bool fromCenter;
+  final bool travelled;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dx = size.width * x;
+    _paintRoad(
+      canvas,
+      Path()
+        ..moveTo(dx, fromCenter ? size.height / 2 : 0)
+        ..lineTo(dx, size.height),
+      travelled: travelled,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _StraightRoadPainter old) =>
+      old.x != x || old.fromCenter != fromCenter || old.travelled != travelled;
+}
+
+/// The last stretch of road, ending in a chequered finish line.
+class _FinishRoadPainter extends CustomPainter {
+  const _FinishRoadPainter({required this.fromX, required this.travelled});
+
+  final double fromX;
+  final bool travelled;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final end = Offset(size.width / 2, size.height / 2 - 52);
+    _paintRoad(canvas, _roadCurve(Offset(size.width * fromX, 0), end),
+        travelled: travelled);
+    // Chequered finish line across the road.
+    const cells = 6;
+    const cell = _kRoadWidth / cells;
+    for (var row = 0; row < 2; row++) {
+      for (var i = 0; i < cells; i++) {
+        canvas.drawRect(
+          Rect.fromLTWH(end.dx - _kRoadWidth / 2 + i * cell,
+              end.dy - cell * 2 + row * cell, cell, cell),
+          Paint()
+            ..color = (i + row).isEven
+                ? Colors.white
+                : const Color(0xFF1E1C19),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FinishRoadPainter old) =>
+      old.fromX != fromX || old.travelled != travelled;
 }
 
 /// A large, inviting entry to the map, shown on the Learn tab.
@@ -998,26 +1077,32 @@ class _MiniTrailPainter extends CustomPainter {
       path.cubicTo(
           a.dx, (a.dy + b.dy) / 2, b.dx, (a.dy + b.dy) / 2, b.dx, b.dy);
     }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..color = AppTheme.purple(_mapDark).withValues(alpha: .6),
-    );
+    _paintRoad(canvas, path, travelled: false, width: 12);
     final reached = (progress * points.length).ceil().clamp(1, points.length);
-    for (var i = 0; i < points.length; i++) {
+    for (var i = 0; i < points.length - 1; i++) {
       final done = i < reached;
-      canvas.drawCircle(points[i], i == points.length - 1 ? 8 : 6,
-          Paint()..color = done ? AppTheme.purple(_mapDark) : (_mapDark ? const Color(0xFF3A352B) : const Color(0xFFDCD2BE)));
+      canvas.drawCircle(points[i], 5,
+          Paint()..color = done ? AppTheme.purple(_mapDark) : Colors.white);
       canvas.drawCircle(
           points[i],
-          i == points.length - 1 ? 8 : 6,
+          5,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2
             ..color = AppTheme.purple(_mapDark));
+    }
+    // A tiny car on the road, at the learner's progress.
+    final metric = path.computeMetrics().first;
+    final t = metric.getTangentForOffset(
+        metric.length * (.12 + .7 * progress.clamp(0.0, 1.0)));
+    if (t != null) {
+      canvas.save();
+      canvas.translate(t.position.dx, t.position.dy);
+      canvas.rotate(math.atan2(t.vector.dy, t.vector.dx) + math.pi / 2);
+      const car = Size(10, 17);
+      canvas.translate(-car.width / 2, -car.height / 2);
+      const _CarPainter(body: _carColor).paint(canvas, car);
+      canvas.restore();
     }
     final flag = points.last;
     canvas.drawLine(
@@ -1039,4 +1124,241 @@ class _MiniTrailPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MiniTrailPainter old) =>
       old.progress != progress;
+}
+
+// ── Road drawing ────────────────────────────────────────────────────────────
+
+const double _kRoadWidth = 34;
+
+Color get _roadAsphalt =>
+    _mapDark ? const Color(0xFF2E2C29) : const Color(0xFF4B4844);
+Color get _roadShoulder =>
+    _mapDark ? const Color(0xFF3F3A31) : const Color(0xFFD8CFBD);
+Color get _roadEdge => Colors.white.withValues(alpha: _mapDark ? .32 : .55);
+const Color _roadGoldLine = Color(0xFFE6C576);
+
+/// The curve between two points of the road, shared by the painters and the
+/// car so the car stays exactly on the asphalt.
+Path _roadCurve(Offset from, Offset to) => Path()
+  ..moveTo(from.dx, from.dy)
+  ..cubicTo(from.dx, (from.dy + to.dy) / 2, to.dx, (from.dy + to.dy) / 2,
+      to.dx, to.dy);
+
+/// Paints a stretch of asphalt road with shoulders, edge lines and a dashed
+/// centre line. Travelled stretches get a golden centre line and glow.
+void _paintRoad(Canvas canvas, Path path,
+    {required bool travelled, double width = _kRoadWidth}) {
+  Paint stroke(Color color, double w) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w
+    ..strokeCap = StrokeCap.butt
+    ..color = color;
+  if (travelled) {
+    canvas.drawPath(
+        path, stroke(_roadGoldLine.withValues(alpha: .20), width + 22));
+  }
+  canvas.drawPath(path, stroke(_roadShoulder, width + 10));
+  canvas.drawPath(path, stroke(_roadAsphalt, width));
+  canvas.drawPath(path, stroke(_roadEdge, width - 5));
+  canvas.drawPath(path, stroke(_roadAsphalt, width - 8));
+  final dash = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width * .08
+    ..strokeCap = StrokeCap.round
+    ..color = travelled
+        ? _roadGoldLine
+        : Colors.white.withValues(alpha: _mapDark ? .45 : .8);
+  for (final metric in path.computeMetrics()) {
+    final step = width * .62;
+    for (double d = step * .3; d < metric.length; d += step) {
+      canvas.drawPath(
+          metric.extractPath(d, math.min(d + step * .5, metric.length)), dash);
+    }
+  }
+}
+
+/// Roadside scenery: small trees (and stars at night) away from the road.
+void _paintScenery(Canvas canvas, Size size, int seed, double roadX) {
+  final random = math.Random(seed * 7919 + 17);
+  if (_mapDark) {
+    final star = Paint();
+    for (var i = 0; i < 6; i++) {
+      final sx = random.nextDouble() * size.width;
+      final sy = random.nextDouble() * size.height;
+      if ((sx / size.width - roadX).abs() < .14) continue;
+      star.color =
+          Colors.white.withValues(alpha: .05 + random.nextDouble() * .12);
+      canvas.drawCircle(Offset(sx, sy), .8 + random.nextDouble() * 1.4, star);
+    }
+  }
+  final canopy = Paint()
+    ..color = _mapDark ? const Color(0xFF2A3329) : const Color(0xFFC5C8B0);
+  final canopyHi = Paint()
+    ..color = _mapDark ? const Color(0xFF34402F) : const Color(0xFFD5D7C2);
+  final trunk = Paint()
+    ..color = _mapDark ? const Color(0xFF3B3328) : const Color(0xFFB7A68A);
+  for (var i = 0; i < 3; i++) {
+    final fx = random.nextDouble();
+    final sy = 14 + random.nextDouble() * (size.height - 28);
+    if ((fx - roadX).abs() < .2) continue;
+    final base = Offset(fx * size.width, sy);
+    final r = 7 + random.nextDouble() * 6;
+    canvas.drawRect(
+        Rect.fromCenter(center: base.translate(0, r * .9), width: 3, height: r),
+        trunk);
+    canvas.drawCircle(base, r, canopy);
+    canvas.drawCircle(base.translate(-r * .3, -r * .3), r * .55, canopyHi);
+  }
+}
+
+/// A small top-down car. Points up; rotate to drive in other directions.
+class _CarPainter extends CustomPainter {
+  const _CarPainter({required this.body});
+
+  final Color body;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    // Soft shadow on the asphalt.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * .06, h * .1, w * .94, h * .94),
+          Radius.circular(w * .4)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: .35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    // Wheels.
+    final wheel = Paint()..color = const Color(0xFF1B1A18);
+    for (final y in [h * .2, h * .7]) {
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(0, y, w * .18, h * .18), const Radius.circular(2)),
+          wheel);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(w * .82, y, w * .18, h * .18),
+              const Radius.circular(2)),
+          wheel);
+    }
+    // Body.
+    final bodyRect = RRect.fromRectAndCorners(
+      Rect.fromLTWH(w * .08, 0, w * .84, h),
+      topLeft: Radius.circular(w * .42),
+      topRight: Radius.circular(w * .42),
+      bottomLeft: Radius.circular(w * .28),
+      bottomRight: Radius.circular(w * .28),
+    );
+    canvas.drawRRect(
+      bodyRect,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [Color.lerp(body, Colors.white, .25)!, body],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ).createShader(bodyRect.outerRect),
+    );
+    // Windscreen, roof and rear window.
+    final glass = Paint()..color = const Color(0xFF26303B);
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * .22, h * .34)
+        ..quadraticBezierTo(w * .5, h * .22, w * .78, h * .34)
+        ..lineTo(w * .72, h * .44)
+        ..lineTo(w * .28, h * .44)
+        ..close(),
+      glass,
+    );
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(w * .26, h * .46, w * .48, h * .26),
+            Radius.circular(w * .12)),
+        Paint()..color = Color.lerp(body, Colors.black, .12)!);
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * .28, h * .76)
+        ..lineTo(w * .72, h * .76)
+        ..lineTo(w * .76, h * .86)
+        ..quadraticBezierTo(w * .5, h * .9, w * .24, h * .86)
+        ..close(),
+      glass,
+    );
+    // Headlights and tail lights.
+    final head = Paint()..color = const Color(0xFFFFF1C2);
+    canvas.drawCircle(Offset(w * .28, h * .06), w * .08, head);
+    canvas.drawCircle(Offset(w * .72, h * .06), w * .08, head);
+    final tail = Paint()..color = const Color(0xFFB3261E);
+    canvas.drawRect(Rect.fromLTWH(w * .18, h * .955, w * .16, h * .035), tail);
+    canvas.drawRect(Rect.fromLTWH(w * .66, h * .955, w * .16, h * .035), tail);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CarPainter old) => old.body != body;
+}
+
+const Color _carColor = Color(0xFFD9573C);
+
+/// The learner's car: drives in along the road to the current stop, then
+/// idles with a gentle engine wobble.
+class _RoadCar extends StatefulWidget {
+  const _RoadCar({required this.road, required this.stopAt});
+
+  /// The road leading into the current stop.
+  final Path road;
+
+  /// Distance from the end of [road] at which the car parks.
+  final double stopAt;
+
+  @override
+  State<_RoadCar> createState() => _RoadCarState();
+}
+
+class _RoadCarState extends State<_RoadCar> with TickerProviderStateMixin {
+  late final AnimationController _drive = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  )..forward();
+  late final AnimationController _idle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  )..repeat(reverse: true, count: 40);
+  late final Animation<double> _progress =
+      CurvedAnimation(parent: _drive, curve: Curves.easeOutCubic);
+
+  static const _carSize = Size(24, 41);
+
+  @override
+  void dispose() {
+    _drive.dispose();
+    _idle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final metric = widget.road.computeMetrics().first;
+    final end = math.max(0.0, metric.length - widget.stopAt);
+    return AnimatedBuilder(
+      animation: Listenable.merge([_progress, _idle]),
+      builder: (context, _) {
+        final tangent = metric.getTangentForOffset(end * _progress.value);
+        if (tangent == null) return const SizedBox.shrink();
+        final pos = tangent.position;
+        final wobble = _drive.isCompleted ? (_idle.value - .5) * .8 : 0.0;
+        final angle =
+            math.atan2(tangent.vector.dy, tangent.vector.dx) + math.pi / 2;
+        return Positioned(
+          left: pos.dx - _carSize.width / 2,
+          top: pos.dy - _carSize.height / 2 + wobble,
+          child: Transform.rotate(
+            angle: angle,
+            child: CustomPaint(
+              size: _carSize,
+              painter: const _CarPainter(body: _carColor),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
