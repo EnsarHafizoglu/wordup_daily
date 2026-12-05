@@ -124,10 +124,6 @@ class SocialAuthFlow {
 
   /// Google/Apple ile oturum açıldıktan sonra: kayıtlı hesapsa kurulum
   /// atlanır ve ilerleme indirilir, değilse kullanıcı adı istenir.
-  ///
-  /// Giriş yeni, boş bir hesap açtıysa önce sorulur: kişi daha önce diğer
-  /// yolla (Google ↔ Apple) girmiş olabilir. Öyleyse boş hesap silinir ve
-  /// eski hesaba geçilir; böylece ilerleme iki hesaba bölünmez.
   Future<SocialFlowResult> afterSignIn() async {
     final user = _repo.currentUser;
     if (user == null) return SocialFlowResult.none;
@@ -136,29 +132,6 @@ class SocialAuthFlow {
       profile = await _repo.fetchProfile(user.id);
     } catch (_) {}
     if (profile?.username == null) {
-      final used = _repo.linkedProviders;
-      final other = used.length == 1
-          ? availableSocialProviders.where((p) => p != used.first).firstOrNull
-          : null;
-      if (other != null && !user.isAnonymous && _repo.isFreshAccount) {
-        final useOther = await _askFirstTime(used.first, other);
-        if (useOther == true) {
-          await _repo.discardFreshAccount();
-          ref.invalidate(userProfileProvider);
-          final result = await run(other);
-          if (result == SocialFlowResult.returning) {
-            _toast('Tekrar hoş geldin! ${used.first.label} ile de girmek '
-                'için Profilim > Hesap bölümünden bağlayabilirsin.');
-          }
-          return result;
-        }
-        if (useOther == null) {
-          // Vazgeçti: boş hesap açık kalmasın.
-          await _repo.discardFreshAccount();
-          ref.invalidate(userProfileProvider);
-          return SocialFlowResult.none;
-        }
-      }
       suggestedName ??= _metadataName(user);
       return SocialFlowResult.needsUsername;
     }
@@ -172,38 +145,6 @@ class SocialAuthFlow {
     final meta = user.userMetadata ?? const {};
     final name = (meta['full_name'] ?? meta['name']) as String?;
     return name == null || name.trim().isEmpty ? null : name.trim();
-  }
-
-  /// true: daha önce [other] ile girmiştim; false: yeni hesap aç;
-  /// null: vazgeç.
-  Future<bool?> _askFirstTime(SocialProvider used, SocialProvider other) {
-    if (!context.mounted) return Future.value(false);
-    return showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Wordrive\'da ilk kez mi giriş yapıyorsun?'),
-        content:
-            Text('Bu ${used.label} hesabıyla açılmış bir Wordrive hesabı yok. '
-                'Daha önce ${other.label} ile giriş yaptıysan o hesaba geç: '
-                'serin ve kelimelerin orada. Yeni hesap açarsan ilerlemen '
-                'iki ayrı hesaba bölünür.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Vazgeç'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Yeni hesap aç'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('${other.label} ile gir'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<bool?> _confirmSwitch(SocialProvider provider) => showDialog<bool>(
