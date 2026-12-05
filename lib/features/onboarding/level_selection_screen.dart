@@ -204,7 +204,7 @@ class _LevelSelectionScreenState extends ConsumerState<LevelSelectionScreen> {
                         Text(
                           widget.isEditing
                               ? 'SEVİYENİ DEĞİŞTİR'
-                              : 'WORDUP DAILY',
+                              : 'WORDRIVE',
                           style: Theme.of(context)
                               .textTheme
                               .labelSmall

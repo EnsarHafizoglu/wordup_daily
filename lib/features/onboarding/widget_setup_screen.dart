@@ -72,7 +72,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                       color: Theme.of(context).colorScheme.primary, size: 22),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text('WORDUP WIDGET',
+                    child: Text('WORDRIVE WIDGET',
                         style: TextStyle(
                             color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w800,
@@ -96,16 +96,16 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                     title: 'Widget listesini aç',
                     body: _isIOS
                         ? 'Ana ekranda boş bir alana basılı tut. Simgeler hareket edince Düzenle’ye, ardından Widget Ekle’ye dokun.'
-                        : 'Ana ekranda boş bir alana basılı tut ve Widget’lar seçeneğine dokun. WordUp Daily altında Günün Kelimesi, Durak Kartı ve Durak Defteri tasarımlarını bulursun.',
+                        : 'Ana ekranda boş bir alana basılı tut ve Widget’lar seçeneğine dokun. Wordrive altında Günün Kelimesi, Durak Kartı ve Durak Defteri tasarımlarını bulursun.',
                     icon: _isIOS
                         ? Icons.edit_note_rounded
                         : Icons.widgets_rounded,
                   ),
                   _stepsPage(
                     number: '02',
-                    title: 'WordUp’ı ekle ve öğren',
+                    title: 'Wordrive’ı ekle ve öğren',
                     body: _isIOS
-                        ? 'WordUp’ı bul ve dört tasarımdan birini seç: minimal kelime, örnek cümle, günlük ilerleme veya aktif hatırlama. Ekle’ye dokun. iOS 17 ve üzeri sürümlerde karttan dinleyebilir ve kelimeyi değiştirebilirsin.'
+                        ? 'Wordrive’ı bul ve dört tasarımdan birini seç: minimal kelime, örnek cümle, günlük ilerleme veya aktif hatırlama. Ekle’ye dokun. iOS 17 ve üzeri sürümlerde karttan dinleyebilir ve kelimeyi değiştirebilirsin.'
                         : 'Seçtiğin tasarımı ana ekranda istediğin yere sürükle. Widget yalnızca günün durağındaki kelimeleri sırayla gösterir; telaffuzu dinleyebilir, okla sonraki kelimeye geçebilirsin.',
                     icon: Icons.touch_app_rounded,
                   ),
@@ -270,7 +270,7 @@ class _WidgetPreview extends StatelessWidget {
                   children: [
                     Icon(Icons.circle, size: 6, color: AppTheme.accent),
                     SizedBox(width: 5),
-                    Text('WORDUP  ·  GÜNÜN DURAĞI',
+                    Text('WORDRIVE  ·  GÜNÜN DURAĞI',
                         style: TextStyle(
                             color: context.appOnSurfaceVariant,
                             fontSize: 8,

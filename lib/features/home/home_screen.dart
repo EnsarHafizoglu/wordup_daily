@@ -136,17 +136,17 @@ class HomeScreen extends ConsumerWidget {
                                 child: Text.rich(
                                   TextSpan(children: [
                                     TextSpan(
-                                        text: 'WordUp ',
+                                        text: 'Word',
                                         style: AppTheme.display(
                                             fontSize: 19,
                                             fontWeight: FontWeight.w700,
                                             color: context.appOnSurface)),
                                     TextSpan(
-                                        text: 'Daily',
+                                        text: 'rive',
                                         style: AppTheme.display(
                                             fontSize: 19,
-                                            fontWeight: FontWeight.w500,
-                                            color: context.heroAccent)),
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.brandAccent(context.isDarkMode))),
                                   ]),
                                 ),
                               ),
@@ -162,7 +162,7 @@ class HomeScreen extends ConsumerWidget {
                                 ),
                                 child: Text(userLevel,
                                     style: TextStyle(
-                                        color: context.heroAccent,
+                                        color: _accent(context),
                                         fontSize: 11,
                                         letterSpacing: .6,
                                         fontWeight: FontWeight.w800)),
@@ -226,6 +226,7 @@ class HomeScreen extends ConsumerWidget {
                           Row(children: [
                             Expanded(
                               child: _HomeTile(
+                                tone: _TileTone.words,
                                 icon: Icons.translate_rounded,
                                 label: 'KELİMELER',
                                 title: 'Bugünün kelimeleri',
@@ -235,6 +236,7 @@ class HomeScreen extends ConsumerWidget {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _HomeTile(
+                                tone: _TileTone.dialogue,
                                 icon: step != null && !step.dialogueUnlocked
                                     ? Icons.lock_outline_rounded
                                     : Icons.forum_outlined,
@@ -502,7 +504,7 @@ class _WeeklyStreakStrip extends StatelessWidget {
                 thickness: 1,
                 indent: 12,
                 endIndent: 12,
-                color: AppTheme.accent.withValues(alpha: .22),
+                color: context.appOutline,
               ),
               footer!,
             ],
@@ -543,7 +545,7 @@ class _GoalHero extends StatelessWidget {
     final dialogueReady = !todayDone && wordProgress >= 1;
     final progress = todayDone ? 1.0 : wordProgress * .5;
     final soft = context.heroFgSoft;
-    final accent = context.heroAccent;
+    final accent = AppTheme.brandAccent(context.isDarkMode);
     return Container(
       decoration: context.heroDecoration(),
       clipBehavior: Clip.antiAlias,
@@ -560,8 +562,7 @@ class _GoalHero extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                      color: AppTheme.accent
-                          .withValues(alpha: isDark ? .14 : .22)),
+                      color: accent.withValues(alpha: isDark ? .08 : .07)),
                 ),
               ),
             ),
@@ -576,8 +577,7 @@ class _GoalHero extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                      color: AppTheme.accent
-                          .withValues(alpha: isDark ? .10 : .16)),
+                      color: accent.withValues(alpha: isDark ? .06 : .05)),
                 ),
               ),
             ),
@@ -590,7 +590,8 @@ class _GoalHero extends StatelessWidget {
                 Row(
                   children: [
                     GoldEyebrow(
-                        todayDone ? 'BUGÜNLÜK BİTTİ' : 'BUGÜNÜN DURAĞI'),
+                        todayDone ? 'BUGÜNLÜK BİTTİ' : 'BUGÜNÜN DURAĞI',
+                        color: accent),
                     const Spacer(),
                     Text('${(progress * 100).round()}%',
                         style: AppTheme.display(
@@ -609,7 +610,7 @@ class _GoalHero extends StatelessWidget {
                           ? '-'
                           : '$learned / $wordsTotal',
                   progress: wordProgress,
-                  color: AppTheme.heroSuccess,
+                  color: AppTheme.progress(isDark),
                 ),
                 const SizedBox(height: 11),
                 _GoalMetric(
@@ -621,11 +622,11 @@ class _GoalHero extends StatelessWidget {
                           ? 'Hazır'
                           : 'Kilitli',
                   progress: todayDone ? 1 : 0,
-                  color: AppTheme.heroHighlight,
+                  color: AppTheme.dialogue(isDark),
                 ),
                 const SizedBox(height: 13),
                 Container(
-                    height: 1, color: AppTheme.accent.withValues(alpha: .22)),
+                    height: 1, color: context.appOutline),
                 const SizedBox(height: 11),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,6 +647,7 @@ class _GoalHero extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 GoldButton(
+                  brand: true,
                   height: 50,
                   label: actionLabel,
                   onPressed: onStart,
@@ -679,7 +681,7 @@ class _GoalMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: context.heroAccent, size: 16),
+        Icon(icon, color: AppTheme.brandAccent(context.isDarkMode), size: 16),
         const SizedBox(width: 7),
         SizedBox(
           width: 62,
@@ -720,6 +722,9 @@ class _GoalMetric extends StatelessWidget {
   }
 }
 
+/// Ana sayfa kutucuklarının renk tonu: kelimeler yeşil, diyalog lacivert.
+enum _TileTone { neutral, words, dialogue }
+
 class _HomeTile extends StatelessWidget {
   const _HomeTile({
     required this.label,
@@ -727,6 +732,7 @@ class _HomeTile extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.count,
+    this.tone = _TileTone.neutral,
   });
 
   final String label;
@@ -734,13 +740,39 @@ class _HomeTile extends StatelessWidget {
   final IconData? icon;
   final String? count;
   final VoidCallback onTap;
+  final _TileTone tone;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = context.isDarkMode;
+    final (Color? fill, Color iconBg, Color iconFg, Color labelColor) =
+        switch (tone) {
+      _TileTone.words => (
+          null,
+          isDark ? AppTheme.mintContainer : AppTheme.brandGreenLight,
+          AppTheme.brandAccent(context.isDarkMode),
+          AppTheme.brandAccent(context.isDarkMode),
+        ),
+      _TileTone.dialogue => (
+          isDark ? AppTheme.navySurface : AppTheme.navyLight,
+          isDark
+              ? Colors.white.withValues(alpha: .08)
+              : Colors.white.withValues(alpha: .75),
+          AppTheme.dialogue(isDark),
+          AppTheme.dialogue(isDark),
+        ),
+      _TileTone.neutral => (
+          null,
+          scheme.surfaceContainerLow,
+          context.appOnSurfaceVariant,
+          context.appOnSurfaceMuted,
+        ),
+    };
     return AppSurfaceCard(
       radius: AppTheme.radiusMd + 2,
       onTap: onTap,
+      color: fill,
       child: SizedBox(
         height: 64,
         child: Padding(
@@ -752,16 +784,16 @@ class _HomeTile extends StatelessWidget {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
+                  color: iconBg,
                   borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                 ),
                 child: count != null
                     ? Text(count!,
                         style: AppTheme.font(
-                            color: context.heroAccent,
+                            color: iconFg,
                             fontSize: 19,
                             fontWeight: FontWeight.w800))
-                    : Icon(icon, size: 20, color: context.heroAccent),
+                    : Icon(icon, size: 20, color: iconFg),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -773,7 +805,7 @@ class _HomeTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: context.appOnSurfaceMuted,
+                            color: labelColor,
                             fontSize: 9,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1)),

@@ -21,7 +21,7 @@ void main() {
         GoRoute(
           path: '/test',
           builder: (context, state) => const Scaffold(
-            body: Text('WordUp Daily test'),
+            body: Text('Wordrive test'),
           ),
         ),
       ],
@@ -34,6 +34,6 @@ void main() {
       ),
     );
 
-    expect(find.text('WordUp Daily test'), findsOneWidget);
+    expect(find.text('Wordrive test'), findsOneWidget);
   });
 }

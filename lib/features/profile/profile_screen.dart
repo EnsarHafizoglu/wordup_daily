@@ -221,7 +221,7 @@ class ProfileScreen extends ConsumerWidget {
                           const SizedBox(height: 18),
                           Center(
                             child: Text(
-                              'WordUp Daily · $_appVersionLabel',
+                              'Wordrive · $_appVersionLabel',
                               style: TextStyle(
                                 color: context.appOnSurfaceMuted,
                                 fontSize: 11,

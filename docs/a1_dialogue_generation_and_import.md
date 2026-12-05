@@ -34,7 +34,7 @@ partiye göre değiştir. Her partide önce mevcut anahtar listesini sohbete ekl
 üretici aynı diyalogları tekrarlamasın.
 
 ```text
-WordUp Daily uygulaması için A1 seviyesinde İngilizce diyalog içerik editörüsün.
+Wordrive uygulaması için A1 seviyesinde İngilizce diyalog içerik editörüsün.
 
 İŞ
 - Bu parti için tam [PARTI_ADEDI] yeni diyalog üret.

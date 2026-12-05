@@ -70,7 +70,7 @@ struct WordUpProvider: TimelineProvider {
         return WordUpEntry(
             date: .now,
             wordId: word?["id"] as? String ?? "",
-            word: word?["word"] as? String ?? "WordUp Daily",
+            word: word?["word"] as? String ?? "Wordrive",
             meaning: word?["meaning_tr"] as? String ?? "Günün kelimesi",
             level: word?["level"] as? String ?? "A1",
             pronunciation: word?["pronunciation"] as? String ?? "",
@@ -189,7 +189,7 @@ struct WordUpWidgetView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 5) {
                 Circle().fill(Palette.olive).frame(width: 5, height: 5)
-                Text("WORDUP")
+                Text("WORDRIVE")
                     .font(.system(size: 8, weight: .bold, design: .rounded)).tracking(0.5)
                     .foregroundStyle(Palette.muted)
                 Spacer()
@@ -291,7 +291,7 @@ struct WordUpWidgetView: View {
             }
             ProgressView(value: min(Double(entry.studyCount) / Double(entry.dailyGoal), 1)).tint(Palette.olive)
             HStack {
-                Text("●  WORDUP DAILY").font(.system(size: 8, weight: .bold)).tracking(0.4).foregroundStyle(Palette.olive)
+                Text("●  WORDRIVE").font(.system(size: 8, weight: .bold)).tracking(0.4).foregroundStyle(Palette.olive)
                 Spacer()
                 nextButton(iconOnly: false)
             }

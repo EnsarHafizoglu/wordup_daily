@@ -61,7 +61,7 @@ class _HomeBuddyCardState extends ConsumerState<HomeBuddyCard> {
   @override
   Widget build(BuildContext context) {
     final social = ref.watch(socialProvider).valueOrNull;
-    final accent = context.heroAccent;
+    final accent = AppTheme.brandAccent(context.isDarkMode);
 
     // 1) Gelen dürtme en önemlisi.
     if (social != null && social.nudges.isNotEmpty) {
@@ -185,7 +185,7 @@ class _Shell extends StatelessWidget {
           BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg));
       return Material(
         color: highlighted
-            ? AppTheme.accent.withValues(alpha: .12)
+            ? AppTheme.brandAccent(context.isDarkMode).withValues(alpha: .10)
             : Colors.transparent,
         borderRadius: bottom,
         child: InkWell(
@@ -204,7 +204,7 @@ class _Shell extends StatelessWidget {
           : BoxDecoration(
               borderRadius: radius,
               color: context.appSurface,
-              border: Border.all(color: AppTheme.accent.withValues(alpha: .32)),
+              border: Border.all(color: context.appOutline),
               boxShadow: context.appCardShadow,
             ),
       child: Material(
@@ -235,7 +235,7 @@ class _Shell extends StatelessWidget {
                 Text(eyebrow,
                     maxLines: 1,
                     style: TextStyle(
-                        color: context.heroAccent,
+                        color: AppTheme.brandAccent(context.isDarkMode),
                         fontSize: 8.5,
                         letterSpacing: 1.2,
                         fontWeight: FontWeight.w900)),
@@ -272,15 +272,10 @@ class _Badge extends StatelessWidget {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: AppTheme.goldGradient,
-          ),
+          color: context.isDarkMode ? AppTheme.plumOnDark : AppTheme.plum,
           borderRadius: BorderRadius.circular(12),
-          boxShadow: AppTheme.goldShadow,
         ),
-        child: Icon(icon, color: AppTheme.onGold, size: 19),
+        child: Icon(icon, color: Colors.white, size: 19),
       );
 }
 
@@ -331,15 +326,19 @@ class _NudgeChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
-              gradient: const LinearGradient(colors: AppTheme.goldGradient),
-              boxShadow: onTap == null ? null : AppTheme.goldShadow,
+              gradient: LinearGradient(
+                  colors: AppTheme.ctaGradient(context.isDarkMode)),
+              boxShadow: onTap == null
+                  ? null
+                  : AppTheme.ctaShadow(context.isDarkMode),
             ),
             child: busy
-                ? const SizedBox(
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: AppTheme.onGold),
+                        strokeWidth: 2,
+                        color: AppTheme.onCta(context.isDarkMode)),
                   )
                 : Row(
                     mainAxisSize: MainAxisSize.min,
@@ -349,13 +348,13 @@ class _NudgeChip extends StatelessWidget {
                               ? Icons.check_rounded
                               : Icons.back_hand_rounded,
                           size: 14,
-                          color: AppTheme.onGold),
+                          color: AppTheme.onCta(context.isDarkMode)),
                       const SizedBox(width: 5),
                       Text(label,
                           style: AppTheme.font(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.onGold)),
+                              color: AppTheme.onCta(context.isDarkMode))),
                     ],
                   ),
           ),

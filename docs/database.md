@@ -1,6 +1,6 @@
-# WordUp Daily — Veritabanı Mimarisi ve Dokümantasyonu (Aşama 2)
+# Wordrive — Veritabanı Mimarisi ve Dokümantasyonu (Aşama 2)
 
-Bu doküman, WordUp Daily projesinin PostgreSQL / Supabase veritabanı şemasını, güvenlik kurallarını (RLS), yönetici modelini ve doğrulama senaryolarını detaylandırır.
+Bu doküman, Wordrive projesinin PostgreSQL / Supabase veritabanı şemasını, güvenlik kurallarını (RLS), yönetici modelini ve doğrulama senaryolarını detaylandırır.
 
 ---
 

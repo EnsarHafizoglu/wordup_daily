@@ -7,7 +7,7 @@ class AppConstants {
   static String get supabaseUrl => dotenv.env['SUPABASE_URL']!;
   static String get supabaseAnonKey => dotenv.env['SUPABASE_ANON_KEY']!;
 
-  static const String appName = 'WordUp Daily';
+  static const String appName = 'Wordrive';
 
   /// Davet mesajındaki indirme linki. Uygulama mağazada farklı bir adresle
   /// yayımlanırsa .env dosyasına DOWNLOAD_URL=... yazmak yeterli.

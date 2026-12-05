@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// WordUp Daily tasarım sistemi.
+/// Wordrive tasarım sistemi.
 ///
-/// Aydınlık, ferah ve premium bir görünüm için tek kaynak: renkler,
+/// Krem zemin, koyu yeşil eylem rengi ve altın vurgular. Tek kaynak: renkler,
 /// degradeler, gölgeler ve köşe yarıçapları burada tanımlanır. Ekranlar
 /// sabit renk yazmak yerine bu değerleri kullanmalıdır.
 class AppTheme {
@@ -15,12 +15,41 @@ class AppTheme {
   /// Başlıklar için zarif serif yazı tipi (Playfair Display).
   static const displayFontFamily = 'PlayfairDisplay';
 
-  // ── Mürekkep (metin ve az kullanılan koyu vurgu) ─────────────────────
-  // Siyah artık büyük yüzeylerde değil; yalnızca metinde ve ince detaylarda.
+  // ── Altın birincil (ana sayfa dışındaki ekranların vurgu rengi) ───────
   static const Color primaryLight = Color(0xFFF6EEDC);
   static const Color primary = Color(0xFF9C7A36);
   static const Color primaryDark = Color(0xFF1E1A15);
+
+  // ── Marka yeşili (ana sayfa ve alt menü) ──────────────────────────────
+  // Yeşil bilinçli olarak az kullanılır: ana sayfadaki ana eylem, ilerleme
+  // ve alt menüdeki seçili sekme. Diğer ekranlar altın ve nötr tonlarda.
+  static const Color brandGreen = Color(0xFF2E7D5B);
+  static const Color brandGreenLight = Color(0xFFE3F0E8);
+  static const Color brandGreenDeep = Color(0xFF22654A);
   static const Color ink = Color(0xFF1E1A15);
+
+  /// Koyu temadaki nane yeşili ve üzerindeki metin.
+  static const Color mint = Color(0xFF62B791);
+  static const Color onMint = Color(0xFF0C2A1D);
+  static const Color mintContainer = Color(0xFF1D3A2D);
+
+  // ── Lacivert (diyalog vurgusu) ────────────────────────────────────────
+  static const Color navy = Color(0xFF2B4A6B);
+  static const Color navyLight = Color(0xFFE2ECF6);
+  static const Color sky = Color(0xFF93B4DA);
+  static const Color navySurface = Color(0xFF23314A);
+
+  // ── Mor (yol haritası) ────────────────────────────────────────────────
+  static Color purple(bool isDark) =>
+      isDark ? const Color(0xFFA996DE) : const Color(0xFF6A4FA3);
+  static Color onPurple(bool isDark) =>
+      isDark ? const Color(0xFF1C1530) : Colors.white;
+  static Color purpleTint(bool isDark) =>
+      isDark ? const Color(0xFF231E33) : const Color(0xFFEFEAF8);
+
+  // ── Erik (sosyal / arkadaş vurgusu) ───────────────────────────────────
+  static const Color plum = Color(0xFF7A4A6C);
+  static const Color plumOnDark = Color(0xFF5E3A54);
 
   // ── Altın ─────────────────────────────────────────────────────────────
   static const Color accentLight = Color(0xFFF7EFDC);
@@ -37,6 +66,26 @@ class AppTheme {
     Color(0xFFB08A3E),
   ];
 
+  /// Ana sayfadaki yeşil eylem düğmesinin degradesi: açıkta koyu yeşil,
+  /// koyuda nane.
+  static List<Color> ctaGradient(bool isDark) => isDark
+      ? const [Color(0xFF6EC29C), Color(0xFF5DB08C)]
+      : const [Color(0xFF358A64), Color(0xFF2E7D5B), Color(0xFF286F51)];
+
+  /// Ana eylem düğmesinin üzerindeki metin rengi.
+  static Color onCta(bool isDark) => isDark ? onMint : Colors.white;
+
+  /// Ana eylem düğmesinin gölgesi.
+  static List<BoxShadow> ctaShadow(bool isDark) => isDark
+      ? const []
+      : const [
+          BoxShadow(
+            color: Color(0x332E7D5B),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ];
+
   /// Altın düğmelerin üzerindeki metin rengi.
   static const Color onGold = Color(0xFF2A2010);
 
@@ -50,11 +99,11 @@ class AppTheme {
   static const Color teal = Color(0xFF3B8A68);
   static const Color tealDark = Color(0xFF256B4E);
 
-  // ── Açık yüzeyler ve metin (fildişi) ──────────────────────────────────
-  static const Color bgLight = Color(0xFFFAF7F1);
+  // ── Açık yüzeyler ve metin (krem) ─────────────────────────────────────
+  static const Color bgLight = Color(0xFFF7F4ED);
   static const Color bgCardLight = Color(0xFFFFFFFF);
-  static const Color bgSurfaceLight = Color(0xFFF4EFE5);
-  static const Color border = Color(0xFFEDE5D5);
+  static const Color bgSurfaceLight = Color(0xFFF1EDE4);
+  static const Color border = Color(0xFFE9E3D7);
   static const Color textPrimaryLight = Color(0xFF1E1A15);
   static const Color textSecondaryLight = Color(0xFF625B50);
   static const Color textMutedLight = Color(0xFF9A9183);
@@ -70,26 +119,25 @@ class AppTheme {
   static const Color levelC1 = Color(0xFFB8733A);
   static const Color levelC2 = Color(0xFFA54F45);
 
-  // ── Koyu yüzeyler ve metin (sıcak kömür, saf siyah değil) ─────────────
-  static const Color bgDark = Color(0xFF141310);
-  static const Color bgCard = Color(0xFF1D1B17);
-  static const Color bgSurface = Color(0xFF26231E);
-  static const Color borderDarkMode = Color(0xFF33302A);
+  // ── Koyu yüzeyler ve metin (siyaha yakın, sıcak) ──────────────────────
+  static const Color bgDark = Color(0xFF151310);
+  static const Color bgCard = Color(0xFF201D18);
+  static const Color bgSurface = Color(0xFF292520);
+  static const Color borderDarkMode = Color(0xFF332F28);
   static const Color primaryOnDark = Color(0xFFD8B872);
   static const Color textPrimary = Color(0xFFF5F1E8);
   static const Color textSecondary = Color(0xFFC2BCAF);
   static const Color textMuted = Color(0xFF8F897E);
 
   // ── Öne çıkan (hero) kartlar ──────────────────────────────────────────
-  /// Açık temada şampanya: siyah blok yerine sıcak fildişi + altın.
+  /// Açık temada sade beyaz kart, koyu temada sıcak kömür.
   static const List<Color> heroGradientLight = [
-    Color(0xFFFFFCF6),
-    Color(0xFFF8EEDA),
-    Color(0xFFF1E2C2),
+    Color(0xFFFFFFFF),
+    Color(0xFFFDFCF9),
   ];
   static const List<Color> heroGradientDark = [
-    Color(0xFF231F18),
-    Color(0xFF2C261B),
+    Color(0xFF221F19),
+    Color(0xFF1F1C17),
   ];
 
   /// Seri / ateş vurgusu.
@@ -98,11 +146,20 @@ class AppTheme {
     Color(0xFFB8893A),
   ];
 
-  /// Hero kartlarının üstündeki altın vurgu.
-  static const Color heroHighlight = Color(0xFFB8913F);
+  /// Hero kartlarındaki ikincil (diyalog) ilerleme rengi.
+  static const Color heroHighlight = navy;
 
-  /// Hero kartlarındaki ilerleme çubukları için altın.
-  static const Color heroSuccess = Color(0xFFC9A452);
+  /// Hero kartlarındaki ana ilerleme rengi.
+  static const Color heroSuccess = brandGreen;
+
+  /// Ana sayfadaki ilerleme rengi (açıkta yeşil, koyuda nane).
+  static Color progress(bool isDark) => isDark ? mint : brandGreen;
+
+  /// Ana sayfadaki yeşil vurgu (başlık, etiket, yüzde).
+  static Color brandAccent(bool isDark) => isDark ? mint : brandGreenDeep;
+
+  /// Temaya göre diyalog vurgusu (açıkta lacivert, koyuda gök mavisi).
+  static Color dialogue(bool isDark) => isDark ? sky : navy;
 
   static List<Color> heroGradient(bool isDark) =>
       isDark ? heroGradientDark : heroGradientLight;
@@ -113,10 +170,9 @@ class AppTheme {
         colors: heroGradient(isDark),
       );
 
-  /// Hero kartının altın kılcal çerçevesi.
+  /// Hero kartının ince çerçevesi.
   static Border heroBorder(bool isDark) => Border.all(
-        color: (isDark ? primaryOnDark : accent)
-            .withValues(alpha: isDark ? .28 : .42),
+        color: isDark ? borderDarkMode : border,
         width: 1,
       );
 
@@ -124,7 +180,7 @@ class AppTheme {
   static Color heroForegroundSoft(bool isDark) =>
       isDark ? textSecondary : const Color(0xFF5E5547);
   static Color heroTrack(bool isDark) =>
-      isDark ? Colors.white.withValues(alpha: .12) : const Color(0xFFE9DCBD);
+      isDark ? Colors.white.withValues(alpha: .10) : const Color(0xFFE8E4DA);
   static Color heroAccent(bool isDark) => isDark ? primaryOnDark : accentDark;
 
   // ── Gölgeler ve yarıçaplar ────────────────────────────────────────────
@@ -148,25 +204,25 @@ class AppTheme {
           ),
         ];
 
-  /// Hero kartları için altın tonlu, yayvan gölge.
+  /// Hero kartları için yumuşak, yayvan gölge.
   static List<BoxShadow> heroShadow(bool isDark) => isDark
       ? [
           BoxShadow(
-            color: Colors.black.withValues(alpha: .35),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
+            color: Colors.black.withValues(alpha: .30),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ]
       : const [
           BoxShadow(
-            color: Color(0x14A07A2E),
+            color: Color(0x0D2B2416),
             blurRadius: 4,
             offset: Offset(0, 1),
           ),
           BoxShadow(
-            color: Color(0x24A07A2E),
-            blurRadius: 34,
-            offset: Offset(0, 14),
+            color: Color(0x142B2416),
+            blurRadius: 28,
+            offset: Offset(0, 10),
           ),
         ];
 
@@ -281,6 +337,7 @@ class AppTheme {
     required Color outline,
     required Color inputFill,
     required Color navIndicator,
+    required Color navSelected,
     required Color snackBg,
     required Color ctaBackground,
     required Color ctaForeground,
@@ -458,12 +515,12 @@ class AppTheme {
                   ? FontWeight.w800
                   : FontWeight.w600,
               color: states.contains(WidgetState.selected)
-                  ? scheme.primary
+                  ? navSelected
                   : mutedText,
             )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
-                  ? scheme.primary
+                  ? navSelected
                   : mutedText,
               size: 24,
             )),
@@ -495,18 +552,18 @@ class AppTheme {
       onSecondary: onGold,
       secondaryContainer: accentLight,
       onSecondaryContainer: accentDark,
-      tertiary: teal,
+      tertiary: navy,
       onTertiary: Colors.white,
-      tertiaryContainer: tealLight,
-      onTertiaryContainer: tealDark,
+      tertiaryContainer: navyLight,
+      onTertiaryContainer: navy,
       surface: bgCardLight,
       surfaceContainerLowest: bgCardLight,
       surfaceContainerLow: bgSurfaceLight,
       surfaceContainer: bgSurfaceLight,
-      surfaceContainerHigh: const Color(0xFFEDE6D8),
+      surfaceContainerHigh: const Color(0xFFEAE5DA),
       onSurface: textPrimaryLight,
       onSurfaceVariant: textSecondaryLight,
-      outline: const Color(0xFFD9CFBC),
+      outline: const Color(0xFFD6CEBF),
       outlineVariant: border,
       surfaceTint: Colors.transparent,
       error: error,
@@ -522,7 +579,8 @@ class AppTheme {
       mutedText: textMutedLight,
       outline: border,
       inputFill: bgCardLight,
-      navIndicator: primaryLight,
+      navIndicator: brandGreenLight,
+      navSelected: brandGreen,
       snackBg: textPrimaryLight,
       ctaBackground: accent,
       ctaForeground: onGold,
@@ -542,16 +600,18 @@ class AppTheme {
       onSecondary: const Color(0xFF3A2600),
       secondaryContainer: const Color(0xFF3A3020),
       onSecondaryContainer: const Color(0xFFF0DFAE),
-      tertiary: const Color(0xFF7CC79E),
-      onTertiary: const Color(0xFF00382A),
+      tertiary: sky,
+      onTertiary: const Color(0xFF0E1E33),
+      tertiaryContainer: navySurface,
+      onTertiaryContainer: const Color(0xFFD3E2F3),
       surface: bgCard,
       surfaceContainerLowest: bgDark,
       surfaceContainerLow: bgSurface,
       surfaceContainer: bgSurface,
-      surfaceContainerHigh: const Color(0xFF2E2A24),
+      surfaceContainerHigh: const Color(0xFF302B25),
       onSurface: textPrimary,
       onSurfaceVariant: textSecondary,
-      outline: const Color(0xFF423D34),
+      outline: const Color(0xFF443F37),
       outlineVariant: borderDarkMode,
       surfaceTint: Colors.transparent,
       error: const Color(0xFFF08A80),
@@ -567,7 +627,8 @@ class AppTheme {
       mutedText: textMuted,
       outline: borderDarkMode,
       inputFill: bgSurface,
-      navIndicator: const Color(0xFF2E2716),
+      navIndicator: mintContainer,
+      navSelected: mint,
       snackBg: bgSurface,
       ctaBackground: primaryOnDark,
       ctaForeground: const Color(0xFF1A1405),
