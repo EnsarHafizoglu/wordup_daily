@@ -234,7 +234,6 @@ class LearningPathCurrentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = _stateOf(step);
-    final primary = Theme.of(context).colorScheme.primary;
     final wordsLeft = step.unlearnedWordIds.length;
     final known = step.wordIds.length - wordsLeft;
     final (String task, String button, IconData icon) = switch (state) {
@@ -328,7 +327,8 @@ class LearningPathCurrentCard extends StatelessWidget {
                     value: learned / total,
                     minHeight: 6,
                     backgroundColor: context.appOutline,
-                    valueColor: AlwaysStoppedAnimation<Color>(primary),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                        AppTheme.progress(context.isDarkMode)),
                   ),
                 ),
               ),
@@ -341,22 +341,12 @@ class LearningPathCurrentCard extends StatelessWidget {
             ]),
           ],
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
+          GoldButton(
+            brand: true,
             height: 52,
-            child: FilledButton.icon(
-              onPressed: () => _openStep(context, step),
-              icon: Icon(icon),
-              label: Text(button),
-              style: FilledButton.styleFrom(
-                textStyle: const TextStyle(
-                    fontFamily: AppTheme.fontFamily,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
-              ),
-            ),
+            label: button,
+            icon: icon,
+            onPressed: () => _openStep(context, step),
           ),
         ],
       ),
@@ -425,7 +415,7 @@ class _LearningPathTodayDoneCardState
         children: [
           Row(children: [
             Icon(Icons.check_circle_rounded,
-                color: context.heroAccent, size: 26),
+                color: AppTheme.brandAccent(context.isDarkMode), size: 26),
             SizedBox(width: 10),
             Expanded(
               child: Text('Bugünlük bitti!',
@@ -451,6 +441,7 @@ class _LearningPathTodayDoneCardState
                 icon: Icons.schedule_rounded,
                 value: countdown,
                 label: 'Yeni durağa kalan',
+                color: AppTheme.dialogue(context.isDarkMode),
               ),
             ),
             const SizedBox(width: 10),
@@ -459,6 +450,7 @@ class _LearningPathTodayDoneCardState
                 icon: Icons.local_fire_department_rounded,
                 value: '$streak gün',
                 label: 'Serin',
+                color: AppTheme.coralTone(context.isDarkMode),
               ),
             ),
           ]),
@@ -493,23 +485,26 @@ class _TodayDoneStat extends StatelessWidget {
     required this.icon,
     required this.value,
     required this.label,
+    required this.color,
   });
 
   final IconData icon;
   final String value;
   final String label;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: AppTheme.accent.withValues(alpha: .10),
+          color: AppTheme.toneTint(color, context.isDarkMode),
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: .22)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: context.heroAccent, size: 20),
+            Icon(icon, color: color, size: 20),
             const SizedBox(height: 6),
             Text(value,
                 style: TextStyle(

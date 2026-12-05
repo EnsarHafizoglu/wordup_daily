@@ -161,6 +161,18 @@ class AppTheme {
   /// Temaya göre diyalog vurgusu (açıkta lacivert, koyuda gök mavisi).
   static Color dialogue(bool isDark) => isDark ? sky : navy;
 
+  /// Temaya göre mercan vurgusu (tekrar, hatırlatma, seri).
+  static Color coralTone(bool isDark) =>
+      isDark ? const Color(0xFFE89A84) : coralDark;
+
+  /// Temaya göre erik vurgusu (arkadaşlar, sosyal).
+  static Color plumTone(bool isDark) =>
+      isDark ? const Color(0xFFCB93BC) : plum;
+
+  /// Renkli ikon kutucuklarının ve renkli kartların zemini.
+  static Color toneTint(Color tone, bool isDark) =>
+      tone.withValues(alpha: isDark ? .16 : .11);
+
   static List<Color> heroGradient(bool isDark) =>
       isDark ? heroGradientDark : heroGradientLight;
 
