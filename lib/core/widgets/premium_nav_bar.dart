@@ -41,13 +41,10 @@ class PremiumNavBar extends StatelessWidget {
     final navTheme = Theme.of(context).navigationBarTheme;
     final mutedColor =
         navTheme.iconTheme?.resolve({})?.color ?? context.appOnSurfaceMuted;
-    // Logodaki siyah-altın uyumu: açık temada kömür siyahı hap üstünde altın
-    // yazı, koyu temada altın hap üstünde koyu yazı.
-    final pillColors = dark
-        ? AppTheme.goldGradient
-        : const [Color(0xFF3A342A), Color(0xFF16130E)];
-    final pillGlow = dark ? AppTheme.accent : const Color(0xFF16130E);
-    final onPill = dark ? AppTheme.onGold : const Color(0xFFE2C47F);
+    // Seçili sekme her iki temada da altın hap, üstünde koyu yazı.
+    const pillColors = AppTheme.goldGradient;
+    const pillGlow = AppTheme.accent;
+    const onPill = AppTheme.onGold;
 
     return Container(
       height: height,
@@ -116,7 +113,7 @@ class PremiumNavBar extends StatelessWidget {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: pillGlow.withValues(alpha: dark ? .35 : .30),
+                              color: pillGlow.withValues(alpha: .35),
                               blurRadius: 14,
                               offset: const Offset(0, 5),
                             ),
