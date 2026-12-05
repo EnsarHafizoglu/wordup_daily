@@ -468,13 +468,6 @@ class _LobbyScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final meta = _cefrMeta[level];
     final scheme = Theme.of(context).colorScheme;
-    final planAsync = ref.watch(dailyVocabularySessionPlanProvider);
-    final plan = planAsync.valueOrNull;
-    final sessionSize = plan?.wordCount ?? 0;
-    // Once today's stop is done, no new words until tomorrow: only reviews.
-    final finishedForToday =
-        ref.watch(learningPathProvider(level)).valueOrNull?.finishedForToday ??
-            false;
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -523,42 +516,17 @@ class _LobbyScreen extends ConsumerWidget {
                     const SizedBox(height: 14),
                     _TodayPathSection(level: level),
                     const SizedBox(height: 12),
-                    // Review and free practice side by side, so the whole
-                    // Learn tab fits on one screen.
-                    Row(children: [
-                      Expanded(
-                        child: _StudyCategoryTile(
-                          width: double.infinity,
-                          height: 74,
-                          icon: Icons.replay_rounded,
-                          title: 'Tekrar',
-                          subtitle: 'Unutma',
-                          accent: AppTheme.coral,
-                          onTap: () => context.go('/learn?mode=review'),
-                        ),
-                      ),
-                      if (!finishedForToday) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _StudyCategoryTile(
-                            width: double.infinity,
-                            height: 74,
-                            icon: Icons.translate_rounded,
-                            title: 'Serbest çalış',
-                            subtitle: planAsync.isLoading
-                                ? 'Hazırlanıyor…'
-                                : sessionSize == 0
-                                    ? 'Yeni kelime yok'
-                                    : '$sessionSize kelime',
-                            accent: AppTheme.accent,
-                            onTap: planAsync.isLoading || sessionSize == 0
-                                ? null
-                                : () =>
-                                    onStart(LearningMode.newWords, plan: plan),
-                          ),
-                        ),
-                      ],
-                    ]),
+                    // "Serbest çalış" kaldırıldı: yeni kelimeler yalnızca
+                    // öğrenme yolundaki günlük duraktan gelir.
+                    _StudyCategoryTile(
+                      width: double.infinity,
+                      height: 74,
+                      icon: Icons.replay_rounded,
+                      title: 'Tekrar',
+                      subtitle: 'Unutma',
+                      accent: AppTheme.coral,
+                      onTap: () => context.go('/learn?mode=review'),
+                    ),
                   ],
                 ),
               ),
