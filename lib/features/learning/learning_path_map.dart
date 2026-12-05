@@ -2,10 +2,9 @@ part of 'learning_path_screen.dart';
 
 // ── Learning path map ───────────────────────────────────────────────────────
 //
-// The path is a mountain climb: a winding asphalt road runs from the
-// foothills (first stop, at the bottom) up to the snowy summit (the end, at
-// the top). Every level is a region with its own sign, stops sit on the road,
-// and the learner's car climbs up to the current stop.
+// The path is drawn as a winding asphalt road. Every level is a region with
+// its own tint and emblem, stops sit on the road, and the learner's car
+// drives up to the current stop.
 
 const double _kNodeExtent = 128;
 const double _kRegionExtent = 150;
@@ -34,6 +33,8 @@ Color get _mapTomorrowFill =>
     _mapDark ? const Color(0xFF1D1C24) : const Color(0xFFEDEBF7);
 Color get _mapTomorrowInk =>
     _mapDark ? const Color(0xFFC9C3F0) : const Color(0xFF6A62A6);
+Color get _mapEndTint =>
+    _mapDark ? const Color(0xFF1E1A12) : const Color(0xFFF2E6CB);
 
 const Map<String, (String, IconData)> _regionInfo = {
   'A1': ('Başlangıç vadisi', Icons.spa_rounded),
@@ -54,11 +55,11 @@ Color _regionColor(String level) => switch (level) {
       _ => AppTheme.accent,
     };
 
-/// Horizontal position of stop [index], as a fraction of the width. Near the
-/// summit ([fromTop] stops below it) the bends tighten so the road stays on
-/// the narrowing mountain.
-double _trailX(int index, int fromTop) =>
-    .5 + .26 * math.sin(index * .9) * math.min(1.0, (fromTop + 1) / 3);
+Color _regionTint(String level) =>
+    Color.lerp(_mapBase, _regionColor(level), _mapDark ? .16 : .07)!;
+
+/// Horizontal position of stop [index], as a fraction of the width.
+double _trailX(int index) => .5 + .26 * math.sin(index * .9);
 
 sealed class _MapEntry {
   const _MapEntry();
@@ -83,29 +84,18 @@ class _RegionEntry extends _MapEntry {
 }
 
 class _StopEntry extends _MapEntry {
-  const _StopEntry(this.step, this.index,
-      {required this.x,
-      required this.belowX,
-      required this.aboveX,
-      required this.alpine});
+  const _StopEntry(this.step, this.index, this.isFirst, this.isLast);
   final LearningUnitStep step;
   final int index;
-
-  /// Road position at this stop, and where the road meets the rows below
-  /// (towards the start) and above (towards the summit).
-  final double x;
-  final double belowX;
-  final double aboveX;
-
-  /// High up near the summit: rocks instead of trees.
-  final bool alpine;
+  final bool isFirst;
+  final bool isLast;
   @override
   double get extent => _kNodeExtent;
 }
 
 class _EndEntry extends _MapEntry {
   const _EndEntry({required this.roadX, required this.travelled});
-  final double roadX;
+  final double? roadX;
   final bool travelled;
   @override
   double get extent => _kEndExtent;
@@ -124,8 +114,6 @@ class _LearningPathMap extends StatefulWidget {
 class _LearningPathMapState extends State<_LearningPathMap> {
   final _controller = ScrollController();
   late List<_MapEntry> _entries;
-  late List<double> _offsets;
-  double _totalHeight = 0;
   double? _currentOffset;
 
   @override
@@ -151,49 +139,31 @@ class _LearningPathMapState extends State<_LearningPathMap> {
     final steps = widget.snapshot.visibleSteps;
     final current = widget.snapshot.currentStep;
     final entries = <_MapEntry>[];
-    final n = steps.length;
-    final xs = [for (var i = 0; i < n; i++) _trailX(i, n - 1 - i)];
     double offset = _kSummaryExtent;
     _currentOffset = null;
-    final offsets = <double>[];
-    void add(_MapEntry entry) {
-      entries.add(entry);
-      offsets.add(offset);
-      offset += entry.extent;
-    }
-
-    // The summit is at the top; the road climbs from the last row upwards.
-    add(_EndEntry(
-      roadX: n == 0 ? .5 : (xs[n - 1] + .5) / 2,
-      travelled: current == null && n > 0,
-    ));
-    for (var i = n - 1; i >= 0; i--) {
+    for (var i = 0; i < steps.length; i++) {
       final step = steps[i];
-      if (step.id == current?.id) _currentOffset = offset;
-      add(_StopEntry(
-        step,
-        i,
-        x: xs[i],
-        belowX: i == 0 ? xs[i] : xs[i - 1],
-        aboveX: i == n - 1 ? .5 : xs[i + 1],
-        alpine: n - 1 - i < 2,
-      ));
-      // A region's sign stands where the road enters it, below its first stop.
       final newRegion = i == 0 || steps[i - 1].levelCode != step.levelCode;
       if (newRegion) {
         final region = steps.where((s) => s.levelCode == step.levelCode);
-        add(_RegionEntry(
+        entries.add(_RegionEntry(
           step.levelCode,
           region.where((s) => s.dialogueCompleted).length,
           region.length,
-          roadX: i == 0 ? xs[0] : (xs[i - 1] + xs[i]) / 2,
+          roadX: i == 0 ? _trailX(0) : (_trailX(i - 1) + _trailX(i)) / 2,
           roadStarts: i == 0,
           travelled: _isTravelled(step, current),
         ));
+        offset += _kRegionExtent;
       }
+      if (step.id == current?.id) _currentOffset = offset;
+      entries.add(_StopEntry(step, i, i == 0, i == steps.length - 1));
+      offset += _kNodeExtent;
     }
-    _offsets = offsets;
-    _totalHeight = offset;
+    entries.add(_EndEntry(
+      roadX: steps.isEmpty ? null : (_trailX(steps.length - 1) + .5) / 2,
+      travelled: current == null && steps.isNotEmpty,
+    ));
     _entries = entries;
   }
 
@@ -221,7 +191,7 @@ class _LearningPathMapState extends State<_LearningPathMap> {
     final current = snapshot.currentStep;
     return Stack(
       children: [
-        Positioned.fill(child: ColoredBox(color: _mapSky)),
+        Positioned.fill(child: ColoredBox(color: _mapBase)),
         RefreshIndicator(
           onRefresh: widget.onRefresh,
           color: _mapGold,
@@ -232,14 +202,10 @@ class _LearningPathMapState extends State<_LearningPathMap> {
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: _kSummaryExtent,
-                  child: _MountainSlice(
-                    top: 0,
-                    total: _totalHeight,
-                    child: _MapSummary(
-                      completed: snapshot.completedCount,
-                      total: snapshot.visibleSteps.length,
-                      startLevel: snapshot.startLevel,
-                    ),
+                  child: _MapSummary(
+                    completed: snapshot.completedCount,
+                    total: snapshot.visibleSteps.length,
+                    startLevel: snapshot.startLevel,
                   ),
                 ),
               ),
@@ -249,33 +215,24 @@ class _LearningPathMapState extends State<_LearningPathMap> {
                   final entry = _entries[index];
                   return SizedBox(
                     height: entry.extent,
-                    child: _MountainSlice(
-                      top: _offsets[index],
-                      total: _totalHeight,
-                      child: switch (entry) {
-                        _RegionEntry() => _RegionBanner(entry: entry),
-                        _StopEntry() => _TrailStop(
-                            entry: entry,
-                            isCurrent: entry.step.id == current?.id,
-                          ),
-                        _EndEntry() => _TrailEnd(
-                            allDone: current == null,
-                            roadX: entry.roadX,
-                            travelled: entry.travelled,
-                          ),
-                      },
-                    ),
+                    child: switch (entry) {
+                      _RegionEntry() => _RegionBanner(entry: entry),
+                      _StopEntry() => _TrailStop(
+                          entry: entry,
+                          isCurrent: entry.step.id == current?.id,
+                        ),
+                      _EndEntry() => _TrailEnd(
+                          allDone: current == null,
+                          roadX: entry.roadX,
+                          travelled: entry.travelled,
+                        ),
+                    },
                   );
                 },
               ),
-              // Foothills fill the rest of the screen below a short road.
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: ColoredBox(
-                  color: _mapFoothill,
-                  child: SizedBox(
-                      height: MediaQuery.paddingOf(context).bottom + 24),
-                ),
+              SliverToBoxAdapter(
+                child:
+                    SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
               ),
             ],
           ),
@@ -375,7 +332,9 @@ class _MapSummary extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        color: _mapInk(.6), fontSize: 12, height: 1.3)),
+                        color: _mapInk(.6),
+                        fontSize: 12,
+                        height: 1.3)),
               ],
             ),
           ),
@@ -396,9 +355,21 @@ class _RegionBanner extends StatelessWidget {
     final color = _regionColor(entry.level);
     final (name, icon) =
         _regionInfo[entry.level] ?? ('${entry.level} bölgesi', Icons.flag);
-    return SizedBox.expand(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_mapBase, _regionTint(entry.level)],
+        ),
+      ),
       child: Stack(
         children: [
+          Positioned(
+            right: -18,
+            bottom: -24,
+            child: Icon(icon, size: 150, color: color.withValues(alpha: .13)),
+          ),
           Positioned.fill(
             child: CustomPaint(
               painter: _StraightRoadPainter(
@@ -475,11 +446,14 @@ class _TrailStop extends StatelessWidget {
   Widget build(BuildContext context) {
     final step = entry.step;
     final state = _stateOf(step);
-    final x = entry.x;
-    final prevX = entry.belowX;
-    final nextX = entry.aboveX;
+    final x = _trailX(entry.index);
+    // The first stop's road comes straight down from the region sign; the
+    // last stop's road heads on to the finish line.
+    final prevX = entry.isFirst ? x : _trailX(entry.index - 1);
+    final nextX = entry.isLast ? .5 : _trailX(entry.index + 1);
     final walked = state == _StopState.done;
-    return SizedBox.expand(
+    return ColoredBox(
+      color: _regionTint(step.levelCode),
       child: LayoutBuilder(builder: (context, constraints) {
         final width = constraints.maxWidth;
         final nodeSize = isCurrent ? 74.0 : 60.0;
@@ -500,7 +474,6 @@ class _TrailStop extends StatelessWidget {
                   nextX: nextX,
                   walkedIn: walked || isCurrent,
                   walkedOut: walked,
-                  alpine: entry.alpine,
                 ),
               ),
             ),
@@ -520,7 +493,7 @@ class _TrailStop extends StatelessWidget {
             if (isCurrent)
               _RoadCar(
                 road: _roadCurve(
-                  Offset(width * (prevX + x) / 2, _kNodeExtent),
+                  Offset(width * (prevX + x) / 2, 0),
                   Offset(cx, _kNodeExtent / 2),
                 ),
                 stopAt: nodeSize / 2 + 26,
@@ -562,7 +535,6 @@ class _TrailPainter extends CustomPainter {
     required this.nextX,
     required this.walkedIn,
     required this.walkedOut,
-    required this.alpine,
   });
 
   final int seed;
@@ -571,22 +543,23 @@ class _TrailPainter extends CustomPainter {
   final double? nextX;
   final bool walkedIn;
   final bool walkedOut;
-  final bool alpine;
 
   @override
   void paint(Canvas canvas, Size size) {
-    _paintScenery(canvas, size, seed, x, alpine: alpine);
+    _paintScenery(canvas, size, seed, x);
     final center = Offset(size.width * x, size.height / 2);
     final prev = prevX;
     if (prev != null) {
-      _paintRoad(canvas,
-          _roadCurve(Offset(size.width * (prev + x) / 2, size.height), center),
+      _paintRoad(
+          canvas, _roadCurve(Offset(size.width * (prev + x) / 2, 0), center),
           travelled: walkedIn);
     }
     final next = nextX;
     if (next != null) {
       _paintRoad(
-          canvas, _roadCurve(center, Offset(size.width * (x + next) / 2, 0)),
+          canvas,
+          _roadCurve(
+              center, Offset(size.width * (x + next) / 2, size.height)),
           travelled: walkedOut);
     }
   }
@@ -644,7 +617,8 @@ class _TrailNode extends StatelessWidget {
           null,
           _mapTomorrowFill,
           const Color(0xFF8C86B8),
-          Icon(Icons.nightlight_round, color: _mapTomorrowInk, size: 26),
+          Icon(Icons.nightlight_round,
+              color: _mapTomorrowInk, size: 26),
         ),
       _ => (
           null,
@@ -739,7 +713,7 @@ class _PulsingHaloState extends State<_PulsingHalo>
           ),
           widget.child,
           Positioned(
-            top: -30,
+            bottom: -30,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
@@ -801,10 +775,14 @@ class _TrailLabel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: isCurrent ? _mapCurrentFill : _mapShadow(dim ? .18 : .32),
+        color: isCurrent
+            ? _mapCurrentFill
+            : _mapShadow(dim ? .18 : .32),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isCurrent ? _mapGold.withValues(alpha: .8) : _mapInk(.06),
+          color: isCurrent
+              ? _mapGold.withValues(alpha: .8)
+              : _mapInk(.06),
         ),
       ),
       child: Column(
@@ -851,65 +829,66 @@ class _TrailEnd extends StatelessWidget {
   });
 
   final bool allDone;
-  final double roadX;
+  final double? roadX;
   final bool travelled;
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        Positioned.fill(
-          child: CustomPaint(
-            painter: _SummitRoadPainter(fromX: roadX, travelled: travelled),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [_mapEndTint, _mapBase],
           ),
         ),
-        // The sign sits beside the peak so the flag stays in view.
-        Positioned(
-          left: 16,
-          top: 8,
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 140),
-            padding: const EdgeInsets.fromLTRB(10, 8, 12, 9),
-            decoration: BoxDecoration(
-              color: _mapCard.withValues(alpha: .92),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _mapGold.withValues(alpha: .6)),
-              boxShadow: [
-                BoxShadow(
-                  color: _mapShadow(.35),
-                  blurRadius: 12,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(
-                  allDone
-                      ? Icons.emoji_events_rounded
-                      : Icons.landscape_rounded,
-                  color: _mapGoldLight,
-                  size: 22),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(allDone ? 'Zirvedesin!' : 'Zirve',
-                        style: TextStyle(
-                            color: _mapInk(),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800)),
-                    Text(
-                        allDone
-                            ? 'Tüm durakları tamamladın.'
-                            : 'Yolun sonunda seni bekliyor.',
-                        style: TextStyle(color: _mapInk(.6), fontSize: 11)),
-                  ],
-                ),
+        child: Stack(children: [
+          if (roadX != null)
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _FinishRoadPainter(
+                    fromX: roadX!, travelled: travelled),
               ),
-            ]),
-          ),
+            ),
+          Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 78,
+              height: 78,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: allDone
+                    ? LinearGradient(
+                        colors: [_mapGoldLight, AppTheme.accentDark])
+                    : null,
+                color: allDone ? null : _mapCard,
+                border: Border.all(color: _mapGold, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: _mapGold.withValues(alpha: .3),
+                    blurRadius: 24,
+                  ),
+                ],
+              ),
+              child: Icon(Icons.sports_score_rounded,
+                  size: 38, color: allDone ? AppTheme.primaryDark : _mapGold),
+            ),
+            const SizedBox(height: 10),
+            Text(allDone ? 'Varış noktasındasın!' : 'Varış noktası',
+                style: TextStyle(
+                    color: _mapInk(),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(
+                allDone
+                    ? 'Tüm durakları tamamladın.'
+                    : 'Yolun sonunda seni bitiş çizgisi bekliyor.',
+                style: TextStyle(
+                    color: _mapInk(.6), fontSize: 12)),
+          ]),
         ),
-      ]);
+        ]),
+      );
 }
 
 /// A straight stretch of road under a region sign.
@@ -930,8 +909,8 @@ class _StraightRoadPainter extends CustomPainter {
     _paintRoad(
       canvas,
       Path()
-        ..moveTo(dx, fromCenter ? size.height / 2 : size.height)
-        ..lineTo(dx, 0),
+        ..moveTo(dx, fromCenter ? size.height / 2 : 0)
+        ..lineTo(dx, size.height),
       travelled: travelled,
     );
   }
@@ -941,40 +920,37 @@ class _StraightRoadPainter extends CustomPainter {
       old.x != x || old.fromCenter != fromCenter || old.travelled != travelled;
 }
 
-/// The last switchback up to the peak, crowned with a flag.
-class _SummitRoadPainter extends CustomPainter {
-  const _SummitRoadPainter({required this.fromX, required this.travelled});
+/// The last stretch of road, ending in a chequered finish line.
+class _FinishRoadPainter extends CustomPainter {
+  const _FinishRoadPainter({required this.fromX, required this.travelled});
 
   final double fromX;
   final bool travelled;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final peak = Offset(size.width / 2, _kPeakInset);
-    final end = peak.translate(0, 26);
-    _paintRoad(canvas, _roadCurve(Offset(size.width * fromX, size.height), end),
+    final end = Offset(size.width / 2, size.height / 2 - 52);
+    _paintRoad(canvas, _roadCurve(Offset(size.width * fromX, 0), end),
         travelled: travelled);
-    // Flag on the peak.
-    final pole = Paint()
-      ..color = _mapDark ? const Color(0xFFE9E4DA) : const Color(0xFF4B4844)
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
-    final base = end.translate(0, -4);
-    final top = base.translate(0, -46);
-    canvas.drawLine(base, top, pole);
-    canvas.drawPath(
-      Path()
-        ..moveTo(top.dx, top.dy)
-        ..quadraticBezierTo(top.dx + 14, top.dy + 2, top.dx + 26, top.dy + 9)
-        ..quadraticBezierTo(top.dx + 14, top.dy + 14, top.dx, top.dy + 18)
-        ..close(),
-      Paint()..color = AppTheme.purple(_mapDark),
-    );
-    canvas.drawCircle(top, 3, Paint()..color = _roadGoldLine);
+    // Chequered finish line across the road.
+    const cells = 6;
+    const cell = _kRoadWidth / cells;
+    for (var row = 0; row < 2; row++) {
+      for (var i = 0; i < cells; i++) {
+        canvas.drawRect(
+          Rect.fromLTWH(end.dx - _kRoadWidth / 2 + i * cell,
+              end.dy - cell * 2 + row * cell, cell, cell),
+          Paint()
+            ..color = (i + row).isEven
+                ? Colors.white
+                : const Color(0xFF1E1C19),
+        );
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _SummitRoadPainter old) =>
+  bool shouldRepaint(covariant _FinishRoadPainter old) =>
       old.fromX != fromX || old.travelled != travelled;
 }
 
@@ -1035,8 +1011,8 @@ class LearningPathMapButton extends StatelessWidget {
             Positioned.fill(
               left: compact ? 100 : 132,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                    0, compact ? 8 : 14, 14, compact ? 8 : 14),
+                padding: EdgeInsets.fromLTRB(0, compact ? 8 : 14, 14,
+                    compact ? 8 : 14),
                 child: Row(children: [
                   Expanded(
                     child: Column(
@@ -1101,26 +1077,6 @@ class _MiniTrailPainter extends CustomPainter {
       path.cubicTo(
           a.dx, (a.dy + b.dy) / 2, b.dx, (a.dy + b.dy) / 2, b.dx, b.dy);
     }
-    // A little mountain the road climbs, summit at the flag.
-    final peak = points.last.translate(0, -2);
-    final hill = Path()
-      ..moveTo(peak.dx, peak.dy)
-      ..lineTo(size.width * 1.05, size.height)
-      ..lineTo(-size.width * .05, size.height)
-      ..close();
-    canvas.drawPath(
-        hill,
-        Paint()
-          ..color = _mapDark ? const Color(0xFF3A3530) : const Color(0xFFD6CCBA));
-    canvas.drawPath(
-      Path()
-        ..moveTo(peak.dx, peak.dy)
-        ..lineTo(peak.dx + size.height * .18, peak.dy + size.height * .3)
-        ..lineTo(peak.dx + 2, peak.dy + size.height * .22)
-        ..lineTo(peak.dx - size.height * .12, peak.dy + size.height * .3)
-        ..close(),
-      Paint()..color = _mapDark ? const Color(0xFFD9DEE6) : Colors.white,
-    );
     _paintRoad(canvas, path, travelled: false, width: 12);
     final reached = (progress * points.length).ceil().clamp(1, points.length);
     for (var i = 0; i < points.length - 1; i++) {
@@ -1185,8 +1141,8 @@ const Color _roadGoldLine = Color(0xFFE6C576);
 /// car so the car stays exactly on the asphalt.
 Path _roadCurve(Offset from, Offset to) => Path()
   ..moveTo(from.dx, from.dy)
-  ..cubicTo(from.dx, (from.dy + to.dy) / 2, to.dx, (from.dy + to.dy) / 2, to.dx,
-      to.dy);
+  ..cubicTo(from.dx, (from.dy + to.dy) / 2, to.dx, (from.dy + to.dy) / 2,
+      to.dx, to.dy);
 
 /// Paints a stretch of asphalt road with shoulders, edge lines and a dashed
 /// centre line. Travelled stretches get a golden centre line and glow.
@@ -1221,44 +1177,37 @@ void _paintRoad(Canvas canvas, Path path,
   }
 }
 
-/// Roadside scenery: pine trees on the slopes, rocks up high.
-void _paintScenery(Canvas canvas, Size size, int seed, double roadX,
-    {bool alpine = false}) {
+/// Roadside scenery: small trees (and stars at night) away from the road.
+void _paintScenery(Canvas canvas, Size size, int seed, double roadX) {
   final random = math.Random(seed * 7919 + 17);
-  final pine = Paint()
-    ..color = _mapDark ? const Color(0xFF25302A) : const Color(0xFF9AA28C);
-  final pineHi = Paint()
-    ..color = _mapDark ? const Color(0xFF2E3A31) : const Color(0xFFADB39E);
+  if (_mapDark) {
+    final star = Paint();
+    for (var i = 0; i < 6; i++) {
+      final sx = random.nextDouble() * size.width;
+      final sy = random.nextDouble() * size.height;
+      if ((sx / size.width - roadX).abs() < .14) continue;
+      star.color =
+          Colors.white.withValues(alpha: .05 + random.nextDouble() * .12);
+      canvas.drawCircle(Offset(sx, sy), .8 + random.nextDouble() * 1.4, star);
+    }
+  }
+  final canopy = Paint()
+    ..color = _mapDark ? const Color(0xFF2A3329) : const Color(0xFFC5C8B0);
+  final canopyHi = Paint()
+    ..color = _mapDark ? const Color(0xFF34402F) : const Color(0xFFD5D7C2);
   final trunk = Paint()
-    ..color = _mapDark ? const Color(0xFF3B3328) : const Color(0xFF9C8B70);
-  final rock = Paint()
-    ..color = _mapDark ? const Color(0xFF55504A) : const Color(0xFFA79D8E);
-  for (var i = 0; i < 4; i++) {
+    ..color = _mapDark ? const Color(0xFF3B3328) : const Color(0xFFB7A68A);
+  for (var i = 0; i < 3; i++) {
     final fx = random.nextDouble();
-    final sy = 18 + random.nextDouble() * (size.height - 36);
-    final r = 7 + random.nextDouble() * 6;
+    final sy = 14 + random.nextDouble() * (size.height - 28);
     if ((fx - roadX).abs() < .2) continue;
     final base = Offset(fx * size.width, sy);
-    // High up there is only rock and snow: no trees.
-    if (alpine) return;
+    final r = 7 + random.nextDouble() * 6;
     canvas.drawRect(
-        Rect.fromCenter(
-            center: base.translate(0, r * 1.1), width: 3, height: r * .8),
+        Rect.fromCenter(center: base.translate(0, r * .9), width: 3, height: r),
         trunk);
-    for (final (dy, scale, paint) in [
-      (0.0, 1.0, pine),
-      (-r * .7, .72, pineHi)
-    ]) {
-      final top = base.translate(0, dy - r * 1.2 * scale);
-      canvas.drawPath(
-        Path()
-          ..moveTo(top.dx, top.dy)
-          ..lineTo(base.dx + r * .8 * scale, base.dy + dy + r * .6)
-          ..lineTo(base.dx - r * .8 * scale, base.dy + dy + r * .6)
-          ..close(),
-        paint,
-      );
-    }
+    canvas.drawCircle(base, r, canopy);
+    canvas.drawCircle(base.translate(-r * .3, -r * .3), r * .55, canopyHi);
   }
 }
 
@@ -1274,7 +1223,8 @@ class _CarPainter extends CustomPainter {
     final h = size.height;
     // Soft shadow on the asphalt.
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * .06, h * .1, w * .94, h * .94),
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * .06, h * .1, w * .94, h * .94),
           Radius.circular(w * .4)),
       Paint()
         ..color = Colors.black.withValues(alpha: .35)
@@ -1321,8 +1271,7 @@ class _CarPainter extends CustomPainter {
       glass,
     );
     canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(w * .26, h * .46, w * .48, h * .26),
+        RRect.fromRectAndRadius(Rect.fromLTWH(w * .26, h * .46, w * .48, h * .26),
             Radius.circular(w * .12)),
         Paint()..color = Color.lerp(body, Colors.black, .12)!);
     canvas.drawPath(
@@ -1412,220 +1361,4 @@ class _RoadCarState extends State<_RoadCar> with TickerProviderStateMixin {
       },
     );
   }
-}
-
-// ── Mountain backdrop ───────────────────────────────────────────────────────
-
-/// Distance of the peak below the top of the summit row.
-const double _kPeakInset = 46;
-
-Color get _mapFoothill =>
-    _mapDark ? const Color(0xFF1C1A17) : const Color(0xFFE3DCCB);
-
-Color get _mapSky =>
-    _mapDark ? const Color(0xFF0D1220) : const Color(0xFFDCE6EE);
-
-/// Paints this row's slice of one tall mountain scene, so the scene scrolls
-/// with the road while rows are still built lazily.
-class _MountainSlice extends StatelessWidget {
-  const _MountainSlice({
-    required this.top,
-    required this.total,
-    required this.child,
-  });
-
-  final double top;
-  final double total;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-        painter: _MountainBackdropPainter(top: top, total: total),
-        child: child,
-      );
-}
-
-class _MountainBackdropPainter extends CustomPainter {
-  const _MountainBackdropPainter({required this.top, required this.total});
-
-  final double top;
-  final double total;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (total <= 0) return;
-    final w = size.width;
-    final peakY = _kSummaryExtent + _kPeakInset;
-    final full = Rect.fromLTWH(0, 0, w, total);
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    canvas.translate(0, -top);
-    double stop(double y) => (y / total).clamp(0.0, 1.0);
-
-    // Sky.
-    canvas.drawRect(
-      full,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: _mapDark
-              ? const [Color(0xFF0D1220), Color(0xFF151A26), Color(0xFF16140F)]
-              : const [Color(0xFFDCE6EE), Color(0xFFEDF1F1), Color(0xFFF5F1E8)],
-          stops: [0, stop(peakY + 120), stop(peakY + 520)],
-        ).createShader(full),
-    );
-    if (_mapDark) {
-      final random = math.Random(42);
-      final star = Paint();
-      for (var i = 0; i < 70; i++) {
-        final p = Offset(random.nextDouble() * w,
-            random.nextDouble() * math.min(total, peakY + 420));
-        star.color =
-            Colors.white.withValues(alpha: .15 + random.nextDouble() * .4);
-        canvas.drawCircle(p, .6 + random.nextDouble() * 1.1, star);
-      }
-    }
-
-    // Distant ridges for depth.
-    Path ridge(double peakX, double ridgeTop, double slope, int seed) {
-      final random = math.Random(seed);
-      final path = Path()..moveTo(-w * .4, total);
-      final reach = w * 1.5 / slope;
-      final pointsCount = 9;
-      for (var i = 0; i <= pointsCount; i++) {
-        final t = i / pointsCount;
-        final dy = reach * (1 - (2 * t - 1).abs());
-        path.lineTo(
-            peakX - w * .75 + t * w * 1.5,
-            ridgeTop +
-                reach -
-                dy +
-                (i % pointsCount == 0 ? 0 : random.nextDouble() * 16));
-      }
-      path
-        ..lineTo(w * 1.4, total)
-        ..close();
-      return path;
-    }
-
-    canvas.drawPath(
-      ridge(w * .12, peakY + 150, .9, 7),
-      Paint()
-        ..color = _mapDark ? const Color(0xFF1A2030) : const Color(0xFFC8D3DC),
-    );
-    canvas.drawPath(
-      ridge(w * .9, peakY + 100, .8, 11),
-      Paint()
-        ..color = _mapDark ? const Color(0xFF1F2433) : const Color(0xFFD3DBE0),
-    );
-
-    // The main mountain.
-    final random = math.Random(3);
-    const slope = .55;
-    final spread = w * .9 / slope;
-    final right = <Offset>[];
-    final left = <Offset>[];
-    for (double d = 0; d <= spread; d += 26) {
-      final jitter = d == 0 ? 0.0 : (random.nextDouble() - .5) * 14;
-      right.add(Offset(w / 2 + d * slope + jitter, peakY + d));
-      left.add(Offset(w / 2 - d * slope - jitter * .8, peakY + d));
-    }
-    final mountain = Path()..moveTo(w / 2, peakY);
-    for (final p in right) {
-      mountain.lineTo(p.dx, p.dy);
-    }
-    // Keep the flanks sloping past the screen edges: no flat shoulders.
-    final edgeDrop = w / slope;
-    mountain
-      ..lineTo(w * 1.5, peakY + edgeDrop)
-      ..lineTo(w * 1.5, total + 10)
-      ..lineTo(-w * .5, total + 10)
-      ..lineTo(-w * .5, peakY + edgeDrop);
-    for (final p in left.reversed) {
-      mountain.lineTo(p.dx, p.dy);
-    }
-    mountain.close();
-    canvas.drawPath(
-      mountain,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: _mapDark
-              ? const [Color(0xFF4A453E), Color(0xFF2E2B26), Color(0xFF1C1A17)]
-              : const [Color(0xFFB4AA9B), Color(0xFFD0C7B6), Color(0xFFE3DCCB)],
-          stops: [stop(peakY), stop(peakY + 700), 1],
-        ).createShader(full),
-    );
-    // Shaded east face.
-    final face = Path()..moveTo(w / 2, peakY);
-    for (final p in right) {
-      face.lineTo(p.dx, p.dy);
-    }
-    face
-      ..lineTo(w * .62, peakY + spread)
-      ..close();
-    canvas.drawPath(face,
-        Paint()..color = Colors.black.withValues(alpha: _mapDark ? .14 : .06));
-
-    // Rock strata.
-    final strata = Paint()
-      ..color = (_mapDark ? Colors.black : const Color(0xFF6E6352))
-          .withValues(alpha: _mapDark ? .22 : .08)
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    final rocks = math.Random(19);
-    canvas.save();
-    canvas.clipPath(mountain);
-    for (double y = peakY + 160; y < total; y += 46) {
-      final x = rocks.nextDouble() * w;
-      final len = 18 + rocks.nextDouble() * 30;
-      canvas.drawLine(Offset(x, y), Offset(x + len, y + len * .35), strata);
-    }
-    canvas.restore();
-
-    // Snow cap.
-    const snowDepth = 150.0;
-    final snowRight = right.where((p) => p.dy <= peakY + snowDepth).toList();
-    final snowLeft = left.where((p) => p.dy <= peakY + snowDepth).toList();
-    final snow = Path()..moveTo(w / 2, peakY);
-    for (final p in snowRight) {
-      snow.lineTo(p.dx, p.dy);
-    }
-    final a = snowRight.last;
-    final b = snowLeft.last;
-    const teeth = 7;
-    for (var i = 1; i <= teeth; i++) {
-      final t = i / (teeth + 1);
-      final x = a.dx + (b.dx - a.dx) * t;
-      final y = peakY + snowDepth - (i.isEven ? 34 : 6) - (t - .5).abs() * 30;
-      snow.lineTo(x, y);
-    }
-    for (final p in snowLeft.reversed) {
-      snow.lineTo(p.dx, p.dy);
-    }
-    snow.close();
-    canvas.drawPath(
-        snow,
-        Paint()
-          ..color =
-              _mapDark ? const Color(0xFFD9DEE6) : const Color(0xFFFFFFFF));
-    canvas.drawPath(
-        snow,
-        Paint()
-          ..shader = LinearGradient(
-            colors: [
-              Colors.transparent,
-              const Color(0xFF8FA3B8).withValues(alpha: .25)
-            ],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ).createShader(Rect.fromLTWH(w / 2, peakY, w / 2, snowDepth)));
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _MountainBackdropPainter old) =>
-      old.top != top || old.total != total;
 }
