@@ -6,6 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import '../../app/providers.dart';
+import '../../app/router.dart';
+import '../../core/services/social_sign_in.dart';
+import '../auth/protect_account.dart';
+import '../../data/repositories/dialogue_repository.dart';
 import '../../data/repositories/social_repository.dart';
 import '../../core/services/stop_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
@@ -95,7 +99,7 @@ class ProfileScreen extends ConsumerWidget {
                           _SettingsCard(children: [
                             _SettingsTile(
                               icon: Icons.people_alt_rounded,
-                              color: Theme.of(context).colorScheme.primary,
+                              color: AppTheme.plumTone(context.isDarkMode),
                               title: 'Arkadaşlar ve davetler',
                               subtitle: _inviteSubtitle(
                                   ref.watch(socialProvider).valueOrNull),
@@ -105,16 +109,26 @@ class ProfileScreen extends ConsumerWidget {
                           const SizedBox(height: 14),
                           const _ProfileSectionLabel('HESAP'),
                           const SizedBox(height: 8),
+                          const AccountProtectionCard(),
+                          const SizedBox(height: 10),
                           _SettingsCard(children: [
                             _SettingsTile(
                               icon: Icons.alternate_email_rounded,
-                              color: Theme.of(context).colorScheme.primary,
+                              color: AppTheme.brandAccent(context.isDarkMode),
                               title: 'Kullanıcı adı',
                               subtitle: profile.username == null
                                   ? 'Henüz seçmedin, dokun ve seç'
                                   : '@${profile.username}',
                               onTap: () => _editUsername(
                                   context, ref, profile.username ?? ''),
+                            ),
+                            const _TileDivider(),
+                            _SettingsTile(
+                              icon: Icons.privacy_tip_outlined,
+                              color: AppTheme.dialogue(context.isDarkMode),
+                              title: 'Gizlilik politikası',
+                              subtitle: 'Hangi veriler, neden tutuluyor',
+                              onTap: () => context.push('/gizlilik'),
                             ),
                           ]),
                           const SizedBox(height: 14),
@@ -193,7 +207,7 @@ class ProfileScreen extends ConsumerWidget {
                             const _TileDivider(),
                             _SettingsTile(
                               icon: Icons.phone_android_rounded,
-                              color: Theme.of(context).colorScheme.primary,
+                              color: AppTheme.heroAccent(context.isDarkMode),
                               title: 'Kurulum rehberi',
                               subtitle: 'Widget’ı ana ekrana ekle',
                               onTap: () => context
@@ -218,7 +232,16 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 4),
+                          Center(
+                            child: TextButton(
+                              onPressed: () => _deleteAccount(context, ref),
+                              style: TextButton.styleFrom(
+                                  foregroundColor: context.appOnSurfaceMuted),
+                              child: const Text('Hesabımı sil'),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
                           Center(
                             child: Text(
                               'Wordrive · $_appVersionLabel',
@@ -335,15 +358,21 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(authRepositoryProvider);
+    final linked = repo.linkedProviders;
+    final protectedAccount = !repo.isAnonymous && linked.isNotEmpty;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: context.appSurface,
         title: const Text('Çıkış yapmak istiyor musun?'),
-        content: const Text(
-            'Giriş sadece kullanıcı adıyla yapıldığı için çıkış yaparsan bu '
-            'hesaba ve ilerlemene bir daha ulaşamazsın. Yeni bir kullanıcı '
-            'adıyla sıfırdan başlarsın.'),
+        content: Text(protectedAccount
+            ? 'İlerlemen hesabında güvende. Tekrar '
+                '${linked.map((p) => p.label).join(' ya da ')} ile girdiğinde '
+                'kaldığın yerden devam edersin.'
+            : 'Hesabın henüz Google ya da Apple ile korunmuyor. Çıkış '
+                'yaparsan bu hesaba ve ilerlemene bir daha ulaşamazsın. '
+                'Önce yukarıdan hesabını korumanı öneririz.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -357,6 +386,97 @@ class ProfileScreen extends ConsumerWidget {
     if (confirmed != true) return;
     await ref.read(authRepositoryProvider).signOut();
     if (context.mounted) context.go('/start');
+  }
+
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: context.appSurface,
+        title: const Text('Hesabın silinsin mi?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.error.withValues(alpha: .10),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      color: AppTheme.error, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        'Bu hesaba bir daha erişemezsin. Silinen hesap geri '
+                        'getirilemez.',
+                        style: TextStyle(
+                            color: context.appOnSurface,
+                            fontWeight: FontWeight.w800,
+                            height: 1.35)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+                'Kullanıcı adın, serin, öğrendiğin kelimeler, diyalog '
+                'ilerlemen ve arkadaş bağlantıların kalıcı olarak silinir. '
+                'Aynı Google ya da Apple hesabıyla tekrar girersen sıfırdan '
+                'yeni, boş bir hesap açılır.',
+                style: TextStyle(height: 1.4)),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Kalıcı olarak sil')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final repo = ref.read(authRepositoryProvider);
+    final userId = repo.currentUser?.id;
+    try {
+      await repo.deleteAccount();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Hesap silinemedi. İnternet bağlantını kontrol '
+                'edip tekrar dene.')));
+      }
+      return;
+    }
+    if (userId != null) {
+      try {
+        await DatabaseHelper().deleteAccountData(userId);
+      } catch (_) {}
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('active_data_account_id');
+    await DialogueRepository.clearDeviceProgress(prefs);
+    await prefs.setBool('learning_plan_done', false);
+    await prefs.setBool('onboarding_done', false);
+    await prefs.setBool('widget_setup_done', false);
+    ref.read(learningPlanCompletedProvider.notifier).state = false;
+    ref.read(onboardingCompletedProvider.notifier).state = false;
+    ref.read(widgetSetupCompletedProvider.notifier).state = false;
+    try {
+      await StopWidgetService.clear();
+    } catch (_) {}
+    if (context.mounted) {
+      context.go('/start');
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Hesabın ve verilerin silindi.')));
+    }
   }
 }
 
@@ -518,6 +638,7 @@ class _ProfileHeader extends StatelessWidget {
                 child: _ProfileStat(
                     label: 'SEVİYE',
                     value: level,
+                    color: context.heroAccent,
                     onDark: false,
                     onTap: onEditLevel),
               ),
@@ -527,13 +648,17 @@ class _ProfileHeader extends StatelessWidget {
                   label: 'SERİ',
                   value: '$streak gün',
                   icon: Icons.local_fire_department_rounded,
+                  color: AppTheme.coralTone(context.isDarkMode),
                   onDark: false,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _ProfileStat(
-                    label: 'BUGÜN', value: '$todayCount kelime', onDark: false),
+                    label: 'BUGÜN',
+                    value: '$todayCount kelime',
+                    color: AppTheme.brandAccent(context.isDarkMode),
+                    onDark: false),
               ),
             ],
           ),
@@ -569,12 +694,14 @@ class _ProfileStat extends StatelessWidget {
     required this.value,
     this.icon,
     this.onTap,
+    this.color,
     this.onDark = false,
   });
 
   final String label;
   final String value;
   final IconData? icon;
+  final Color? color;
   final VoidCallback? onTap;
   final bool onDark;
 
@@ -582,7 +709,9 @@ class _ProfileStat extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: onDark
             ? Colors.white.withValues(alpha: .12)
-            : context.appSurfaceVariant,
+            : color != null
+                ? AppTheme.toneTint(color!, context.isDarkMode)
+                : context.appSurfaceVariant,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: onTap,
@@ -596,7 +725,7 @@ class _ProfileStat extends StatelessWidget {
                     style: TextStyle(
                         color: onDark
                             ? Colors.white.withValues(alpha: .72)
-                            : context.appOnSurfaceVariant,
+                            : color ?? context.appOnSurfaceVariant,
                         fontSize: 9,
                         fontWeight: FontWeight.w800,
                         letterSpacing: .6)),
@@ -607,7 +736,9 @@ class _ProfileStat extends StatelessWidget {
                       Icon(
                         icon,
                         size: 14,
-                        color: onDark ? Colors.white : context.appOnSurface,
+                        color: onDark
+                            ? Colors.white
+                            : color ?? context.appOnSurface,
                       ),
                       const SizedBox(width: 2),
                     ],
@@ -619,7 +750,8 @@ class _ProfileStat extends StatelessWidget {
                               color: onDark
                                   ? Colors.white
                                   : label == 'SEVİYE'
-                                      ? Theme.of(context).colorScheme.primary
+                                      ? color ??
+                                          Theme.of(context).colorScheme.primary
                                       : context.appOnSurface,
                               fontSize: 17,
                               fontWeight: FontWeight.w900)),
@@ -642,7 +774,8 @@ class _ThemeSetting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = themeMode == ThemeMode.dark;
-    final scheme = Theme.of(context).colorScheme;
+    final tone = AppTheme.purple(context.isDarkMode);
+    final onTone = AppTheme.onPurple(context.isDarkMode);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
       child: Row(
@@ -651,12 +784,12 @@ class _ThemeSetting extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: .14),
+              color: AppTheme.toneTint(tone, context.isDarkMode),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
               selected ? Icons.dark_mode_rounded : Icons.wb_sunny_rounded,
-              color: scheme.primary,
+              color: tone,
               size: 20,
             ),
           ),
@@ -679,16 +812,16 @@ class _ThemeSetting extends StatelessWidget {
                   icon: Icons.wb_sunny_outlined,
                   selected: !selected,
                   onTap: () => onChanged(ThemeMode.light),
-                  activeColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
+                  activeColor: tone,
+                  foregroundColor: onTone,
                 ),
                 _ThemeChoice(
                   label: 'Koyu',
                   icon: Icons.nightlight_round,
                   selected: selected,
                   onTap: () => onChanged(ThemeMode.dark),
-                  activeColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
+                  activeColor: tone,
+                  foregroundColor: onTone,
                 ),
               ],
             ),
@@ -827,12 +960,12 @@ class _MemoryGameReminderSettingState
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color:
-                  Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+              color: AppTheme.toneTint(
+                  AppTheme.coralTone(context.isDarkMode), context.isDarkMode),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(Icons.schedule_rounded,
-                color: Theme.of(context).colorScheme.primary, size: 20),
+                color: AppTheme.coralTone(context.isDarkMode), size: 20),
           ),
           title: Text('Hafıza oyunu hatırlatması',
               style: TextStyle(
@@ -896,7 +1029,7 @@ class _SettingsTile extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-                color: color.withValues(alpha: .13),
+                color: AppTheme.toneTint(color, context.isDarkMode),
                 borderRadius: BorderRadius.circular(13)),
             child: Icon(icon, color: color, size: 22),
           ),

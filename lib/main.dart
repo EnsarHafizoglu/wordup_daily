@@ -9,7 +9,11 @@ import 'app/router.dart';
 import 'app/providers.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/social_auth.dart';
+import 'features/splash/intro_splash.dart';
 import 'database/database_helper.dart';
+import 'data/repositories/auth_repository.dart';
+import 'data/repositories/dialogue_repository.dart';
 import 'data/repositories/vocabulary_repository.dart';
 import 'data/repositories/word_repository.dart';
 import 'data/repositories/daily_review_repository.dart';
@@ -109,11 +113,18 @@ Future<void> _initializeCatalogAndWidgets({
     var activeDailyGoal = dailyGoal;
     var activeLevel = selectedLevel;
     final user = client.auth.currentUser;
+    // Eski sürümler diyalog ilerlemesini hesaptan bağımsız tutuyordu; bir
+    // kez temizlenir, ilerleme hesaptan yeniden okunur.
+    if (prefs.getBool('device_progress_scoped_v1') != true) {
+      await DialogueRepository.clearDeviceProgress(prefs);
+      await prefs.setBool('device_progress_scoped_v1', true);
+    }
     if (user != null) {
       if (prefs.getString('active_data_account_id') != user.id) {
         try {
           await StopWidgetService.clear();
         } catch (_) {}
+        await DialogueRepository.clearDeviceProgress(prefs);
         await prefs.setString('active_data_account_id', user.id);
       }
       try {
@@ -154,6 +165,35 @@ class WordUpApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Ana ekran widget'larını günün durağıyla güncel tutar.
     ref.listen(stopWidgetSyncProvider, (_, __) {});
+    // Tarayıcıda Google/Apple bağlandıktan sonra uygulamaya dönüldüğünde.
+    ref.listen(authStateProvider, (_, next) {
+      // Tarayıcıda bağlanmak istenen hesap başka bir Wordrive hesabına ait.
+      final error = next.error;
+      if (awaitingBrowserLink &&
+          error is AuthException &&
+          AuthRepository.isIdentityInUse(error)) {
+        awaitingBrowserLink = false;
+        rootMessengerKey.currentState?.showSnackBar(const SnackBar(
+          content: Text('Bu hesap başka bir Wordrive hesabına bağlı. Önce o '
+              'hesaba girip "Hesabımı sil" ile kapatman gerekir.'),
+        ));
+        return;
+      }
+      final state = next.valueOrNull;
+      if (state?.event != AuthChangeEvent.userUpdated) return;
+      final user = state?.session?.user;
+      if (user == null || user.isAnonymous) return;
+      if (!awaitingBrowserLink) return;
+      awaitingBrowserLink = false;
+      ref.invalidate(userProfileProvider);
+      ref.invalidate(currentUserProvider);
+      final both = (user.identities ?? const []).length > 1;
+      rootMessengerKey.currentState?.showSnackBar(SnackBar(
+        content: Text(both
+            ? 'Bağlandı. Artık iki yolla da aynı hesaba girersin.'
+            : 'Hesabın korunuyor. Telefon değişse de ilerlemen seninle.'),
+      ));
+    });
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(appThemeModeProvider);
 
@@ -164,6 +204,10 @@ class WordUpApp extends ConsumerWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
       routerConfig: router,
+      scaffoldMessengerKey: rootMessengerKey,
+      // Açılışta siyah-altın tanıtım, ardından uygulamaya yavaş geçiş.
+      builder: (context, child) =>
+          IntroSplash(child: child ?? const SizedBox.shrink()),
     );
   }
 }

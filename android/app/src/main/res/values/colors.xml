@@ -3,4 +3,5 @@
     <!-- Uygulamanın fildişi zemini: açılışta Flutter ilk kareyi çizene kadar
          görünen pencere rengi. Telefon koyu moddayken siyah flaş olmasın. -->
     <color name="wordup_background">#F7F4ED</color>
+	<color name="ic_launcher_background">#000000</color>
 </resources>

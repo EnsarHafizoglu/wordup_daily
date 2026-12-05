@@ -7,6 +7,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
+import '../auth/protect_account.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/dialogue_word_lookup.dart';
 import '../../core/utils/english_speech.dart';
@@ -190,6 +191,20 @@ class _DialogueDetailScreenState extends ConsumerState<DialogueDetailScreen> {
       _nextAfterCompletion = next;
       _phase = _Phase.result;
     });
+    // Hesabı Google/Apple'a bağlı olmayan kullanıcıya her yeni durakta
+    // "İlerlemeni koru" kartı: önce sonuç ekranı görünsün.
+    if (!wasCompleted && _isAnonymousAccount()) {
+      await Future<void>.delayed(const Duration(milliseconds: 1400));
+      if (mounted) await maybeShowProtectAccountSheet(context, ref);
+    }
+  }
+
+  bool _isAnonymousAccount() {
+    try {
+      return ref.read(authRepositoryProvider).isAnonymous;
+    } catch (_) {
+      return false; // Oturum servisi yoksa (ör. testler) kart gösterilmez.
+    }
   }
 
   void _restart() {

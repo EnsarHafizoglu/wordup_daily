@@ -416,11 +416,11 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
+                  GoldButton(
                     height: 50,
-                    child: FilledButton(
-                      onPressed: itemCount == 0 || data == null
+                    label: 'Bu listeyi çalış',
+                    icon: Icons.arrow_forward_rounded,
+                    onPressed: itemCount == 0 || data == null
                           ? null
                           : () {
                               if (data.words.isNotEmpty) {
@@ -431,8 +431,6 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                                     '/dialogues/${Uri.encodeComponent(data.dialogues.first.id)}');
                               }
                             },
-                      child: const Text('Bu listeyi çalış'),
-                    ),
                   ),
                 ],
               ),
@@ -453,6 +451,13 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Learning group filter
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Her listenin kendi rengi: bugün yeşil, tekrar mercan, öğrendiklerin lacivert.
+Color _groupTone(BuildContext context, String group) => switch (group) {
+      'daily' => AppTheme.brandAccent(context.isDarkMode),
+      'review' => AppTheme.coralTone(context.isDarkMode),
+      _ => AppTheme.dialogue(context.isDarkMode),
+    };
 
 class _GroupTabs extends StatelessWidget {
   final String group;
@@ -518,7 +523,8 @@ class _GroupTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final tone = _groupTone(context, value);
+    final onTone = context.isDarkMode ? AppTheme.bgDark : Colors.white;
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -527,14 +533,24 @@ class _GroupTab extends StatelessWidget {
           duration: const Duration(milliseconds: 160),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? scheme.primary : Colors.transparent,
+            color: selected ? tone : AppTheme.toneTint(tone, context.isDarkMode),
             borderRadius: BorderRadius.circular(12),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: tone.withValues(alpha: .28),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
           ),
+          margin: const EdgeInsets.symmetric(horizontal: 2),
           child: Text(
             label,
             maxLines: 1,
             style: TextStyle(
-              color: selected ? scheme.onPrimary : context.appOnSurfaceVariant,
+              color: selected ? onTone : tone,
               fontSize: 11,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
             ),
@@ -1271,8 +1287,21 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(emoji, style: TextStyle(fontSize: 48)),
-          const SizedBox(height: 12),
+          Container(
+            width: 92,
+            height: 92,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppTheme.toneTint(
+                  _groupTone(context, filter.group), context.isDarkMode),
+              border: Border.all(
+                  color: _groupTone(context, filter.group)
+                      .withValues(alpha: .25)),
+            ),
+            child: Text(emoji, style: const TextStyle(fontSize: 42)),
+          ),
+          const SizedBox(height: 14),
           Text(
             message,
             textAlign: TextAlign.center,

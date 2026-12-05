@@ -5,19 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthState, AuthChangeEvent;
 import '../../app/providers.dart';
-import '../../app/router.dart';
-import '../../core/services/stop_widget_service.dart';
+import '../../core/services/social_sign_in.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/wordrive_logo.dart';
 import '../../core/utils/username.dart';
 import '../../data/repositories/auth_repository.dart';
-import '../../data/models/user_profile.dart';
+import 'account_setup.dart';
+import 'social_auth.dart';
 
 /// Giriş ekranı.
 ///
-/// Kayıt yoktur: kullanıcı yalnızca bir kullanıcı adı seçer, arka planda
-/// Supabase anonim oturumu açılır. Tüm ilerleme Supabase'de bu hesapta tutulur.
+/// Önce Google/Apple ile devam etme ya da hesapsız (anonim) başlama seçilir;
+/// ardından kullanıcı adı alınır. Google/Apple ile daha önce kayıtlı olan
+/// kullanıcı doğrudan ana sayfaya geçer ve ilerlemesi geri yüklenir.
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
 
@@ -27,27 +29,94 @@ class AuthScreen extends ConsumerStatefulWidget {
 
 enum _UsernameStatus { idle, checking, available, taken, unknown }
 
+enum _AuthStep { choice, username }
+
 class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
 
+  _AuthStep _step = _AuthStep.choice;
+  SocialProvider? _socialBusy;
   bool _isLoading = false;
   String? _errorMessage;
   _UsernameStatus _usernameStatus = _UsernameStatus.idle;
   Timer? _availabilityDebounce;
   int _availabilityRequest = 0;
+  StreamSubscription<AuthState>? _authSub;
+  bool _handlingSignIn = false;
+
+  /// Google/Apple ile oturum açık ama kullanıcı adı henüz seçilmedi.
+  bool get _socialAccount {
+    final repo = ref.read(authRepositoryProvider);
+    return repo.currentUser != null && !repo.isAnonymous;
+  }
 
   @override
   void initState() {
     super.initState();
     _usernameController.addListener(_onUsernameChanged);
+    // Tarayıcıyla girişten dönüş veya yarım kalmış Google/Apple kaydı.
+    _authSub = ref
+        .read(authRepositoryProvider)
+        .authStateChanges
+        .listen((state) {
+      if (state.event == AuthChangeEvent.signedIn &&
+          _socialBusy == null &&
+          _socialAccount) {
+        _handleSocialSignIn();
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _socialAccount) _handleSocialSignIn();
+    });
   }
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _availabilityDebounce?.cancel();
     _usernameController.dispose();
     super.dispose();
+  }
+
+  // ── Google / Apple ─────────────────────────────────────────────────────────
+
+  Future<void> _continueWith(SocialProvider provider) async {
+    setState(() {
+      _socialBusy = provider;
+      _errorMessage = null;
+    });
+    final flow = SocialAuthFlow(context, ref);
+    final result = await flow.run(provider);
+    if (!mounted) return;
+    setState(() => _socialBusy = null);
+    if (result == SocialFlowResult.needsUsername) {
+      _showUsernameStep(flow.suggestedName);
+    }
+  }
+
+  Future<void> _handleSocialSignIn() async {
+    if (_handlingSignIn) return;
+    _handlingSignIn = true;
+    try {
+      final flow = SocialAuthFlow(context, ref);
+      final result = await flow.afterSignIn();
+      if (mounted && result == SocialFlowResult.needsUsername) {
+        _showUsernameStep(flow.suggestedName);
+      }
+    } finally {
+      _handlingSignIn = false;
+    }
+  }
+
+  void _showUsernameStep(String? suggestedName) {
+    setState(() => _step = _AuthStep.username);
+    if (_usernameController.text.isEmpty && suggestedName != null) {
+      final suggestion = Username.normalize(suggestedName.split(' ').first);
+      if (Username.isValid(suggestion)) {
+        _usernameController.text = suggestion;
+      }
+    }
   }
 
   // ── Kullanıcı adı ──────────────────────────────────────────────────────────
@@ -96,13 +165,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     try {
       final authRepo = ref.read(authRepositoryProvider);
       final typed = _usernameController.text.trim();
+      // Google/Apple'dan gelen ad görünen ad olarak korunur.
+      final metaName = authRepo.isAnonymous
+          ? null
+          : (authRepo.currentUser?.userMetadata?['full_name'] ??
+              authRepo.currentUser?.userMetadata?['name']) as String?;
       final profile = await authRepo.startWithUsername(
         typed,
         // Kullanıcı "Ensar" yazdıysa kullanıcı adı "ensar", görünen ad
         // "Ensar" olur.
-        displayName: typed,
+        displayName: metaName ?? typed,
       );
-      await _prepareNewAccount(profile);
+      await prepareNewAccount(ref, profile);
       if (mounted) context.go('/learning-plan');
     } on UsernameException catch (e) {
       setState(() {
@@ -114,30 +188,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  /// Yeni (anonim) hesap için yerel durumu sıfırlar ve kurulum akışını açar.
-  Future<void> _prepareNewAccount(UserProfile profile) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getString('active_data_account_id') != profile.id) {
-      try {
-        await StopWidgetService.clear();
-      } catch (_) {
-        // Widget depolaması isteğe bağlı; başlangıcı engellememeli.
-      }
-      await prefs.setString('active_data_account_id', profile.id);
-    }
-    await prefs.setInt('daily_goal', profile.dailyGoal);
-    await prefs.setString('user_level', profile.level);
-    await prefs.setBool('welcome_completed', true);
-    await prefs.setBool('learning_plan_done', false);
-    await prefs.setBool('onboarding_done', false);
-    await prefs.setBool('widget_setup_done', false);
-    ref.read(welcomeCompletedProvider.notifier).state = true;
-    ref.read(learningPlanCompletedProvider.notifier).state = false;
-    ref.read(onboardingCompletedProvider.notifier).state = false;
-    ref.read(widgetSetupCompletedProvider.notifier).state = false;
-    ref.invalidate(userProfileProvider);
   }
 
   String _parseError(String error) {
@@ -181,16 +231,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(Icons.auto_stories_rounded,
-                                color: scheme.onPrimary, size: 23),
-                          ),
+                          const WordriveLogo(size: 46),
                           const SizedBox(width: 11),
                           Text(
                             'Wordrive',
@@ -244,85 +285,198 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ],
       ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Sana nasıl seslenelim? ✨',
-              style: Theme.of(context).textTheme.headlineLarge,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Kayıt yok, e-posta yok. Bir kullanıcı adı seç ve hemen başla.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 24),
-            ..._buildUsernameField(),
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 16),
-              _MessageBanner(
-                message: _errorMessage!,
-                color: AppTheme.error,
-                icon: Icons.error_outline_rounded,
-              ),
-            ],
-            const SizedBox(height: 24),
-            SizedBox(
-              height: 54,
-              child: ElevatedButton(
-                onPressed: _isLoading ? null : _startWithUsername,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: _isLoading
-                    ? SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: context.appSurface,
-                        ),
-                      )
-                    : Text(
-                        'Başla',
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.shield_outlined,
-                    size: 16, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'İlerlemen bu kullanıcı adıyla hesabına kaydedilir. '
-                    'Uygulamayı silmediğin ve çıkış yapmadığın sürece '
-                    'kaldığın yerden devam edersin.',
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          child: _step == _AuthStep.choice
+              ? KeyedSubtree(
+                  key: const ValueKey('choice'), child: _buildChoice())
+              : KeyedSubtree(
+                  key: const ValueKey('username'),
+                  child: _buildUsernameForm()),
         ),
       ),
     )
         .animate()
         .fadeIn(delay: 150.ms, duration: 500.ms)
         .slideY(begin: 0.12, end: 0);
+  }
+
+  /// İlk adım: Google/Apple ile kaydol ya da hesapsız devam et.
+  Widget _buildChoice() {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Hadi başlayalım 🚗',
+          style: Theme.of(context).textTheme.headlineLarge,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Hesabınla devam et; serin ve kelimelerin telefon değişse de '
+          'seninle kalsın. Daha önce kullandıysan kaldığın yerden devam edersin.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 22),
+        SocialAuthButtons(onPressed: _continueWith, busy: _socialBusy),
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(child: Divider(color: scheme.outlineVariant)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text('veya',
+                style: TextStyle(
+                    color: scheme.onSurfaceVariant, fontSize: 12.5)),
+          ),
+          Expanded(child: Divider(color: scheme.outlineVariant)),
+        ]),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _socialBusy == null
+              ? () => setState(() => _step = _AuthStep.username)
+              : null,
+          style: TextButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            foregroundColor: scheme.onSurface,
+          ),
+          child: const Text(
+            'Hesapsız devam et',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Hesapsız da her şeyi kullanabilirsin; istediğin zaman profilden '
+          'hesabını bağlarsın.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12,
+            height: 1.4,
+          ),
+        ),
+        TextButton(
+          onPressed: () => context.push('/gizlilik'),
+          style: TextButton.styleFrom(
+            foregroundColor: scheme.onSurfaceVariant,
+            textStyle: const TextStyle(
+                fontSize: 12, decoration: TextDecoration.underline),
+          ),
+          child: const Text('Gizlilik politikası'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildUsernameForm() {
+    final scheme = Theme.of(context).colorScheme;
+    final social = _socialAccount;
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!social)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _isLoading
+                    ? null
+                    : () => setState(() {
+                          _step = _AuthStep.choice;
+                          _errorMessage = null;
+                        }),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  foregroundColor: scheme.onSurfaceVariant,
+                ),
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: const Text('Geri'),
+              ),
+            ),
+          Text(
+            social ? 'Son bir adım ✨' : 'Sana nasıl seslenelim? ✨',
+            style: Theme.of(context).textTheme.headlineLarge,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            social
+                ? 'Bir kullanıcı adı seç; arkadaşların seni bu adla bulacak.'
+                : 'Bir kullanıcı adı seç ve hemen başla.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 24),
+          ..._buildUsernameField(),
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 16),
+            _MessageBanner(
+              message: _errorMessage!,
+              color: AppTheme.error,
+              icon: Icons.error_outline_rounded,
+            ),
+          ],
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 54,
+            child: ElevatedButton(
+              onPressed: _isLoading ? null : _startWithUsername,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: scheme.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: _isLoading
+                  ? SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: context.appSurface,
+                      ),
+                    )
+                  : const Text(
+                      'Başla',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                  social
+                      ? Icons.verified_user_rounded
+                      : Icons.shield_outlined,
+                  size: 16,
+                  color: scheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  social
+                      ? 'Hesabın ${ref.read(authRepositoryProvider).linkedProviders.map((p) => p.label).join(' ve ')} '
+                          'ile korunuyor. Telefon değişse de ilerlemen seninle.'
+                      : 'İlerlemen bu telefonda saklanır. Bir durağı '
+                          'bitirdiğinde hesabını Google ya da Apple ile '
+                          'bağlayıp koruyabilirsin.',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   List<Widget> _buildUsernameField() {

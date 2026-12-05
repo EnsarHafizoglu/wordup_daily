@@ -2,6 +2,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/utils/display_name.dart';
 import '../../core/utils/username.dart';
+import '../../core/services/social_sign_in.dart';
 import '../models/user_profile.dart';
 
 class AuthRepository {
@@ -84,9 +85,129 @@ class AuthRepository {
     }
   }
 
+  /// Hesabı ve sunucudaki tüm verisini kalıcı olarak siler, ardından oturumu
+  /// kapatır.
+  Future<void> deleteAccount() async {
+    await _client.rpc<void>('delete_my_account');
+    await SocialSignIn.signOut();
+    try {
+      await _client.auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      // Kullanıcı silindiği için sunucu oturumu zaten geçersiz.
+    }
+  }
+
   // Çıkış Yap
   Future<void> signOut() async {
+    await SocialSignIn.signOut();
     await _client.auth.signOut();
+  }
+
+  // ── Google / Apple ile hesap koruma ──────────────────────────────────────
+
+  /// Tarayıcı ile giriş/bağlama sonrası uygulamaya dönüş adresi.
+  static const oauthRedirect = 'wordupdaily:///login-callback';
+
+  /// Hesaba bağlı Google/Apple kimlikleri.
+  List<SocialProvider> get linkedProviders => [
+        for (final identity
+            in currentUser?.identities ?? const <UserIdentity>[])
+          if (SocialProviderX.fromName(identity.provider) case final p?) p,
+      ];
+
+  /// Bağlı hesabın e-posta adresi (gösterim için).
+  String? get linkedEmail {
+    final email = currentUser?.email;
+    return email == null || email.isEmpty ? null : email;
+  }
+
+  /// Google/Apple ile devam eder.
+  ///
+  /// Oturumdaki kullanıcı anonimse kimlik bu hesaba **bağlanır**: kullanıcı
+  /// adı, seri ve ilerleme aynen kalır. Oturum yoksa giriş yapılır; hesap
+  /// yoksa yeni hesap açılır.
+  Future<SocialAuthResult> continueWith(SocialProvider provider) async {
+    if (isAnonymous) return linkProvider(provider);
+    if (!SocialSignIn.supportsNative(provider)) {
+      // Yerel pencere yoksa tarayıcıda devam edilir; sonuç uygulamaya
+      // dönüşte oturum olayıyla gelir.
+      await _client.auth
+          .signInWithOAuth(provider.oauth, redirectTo: oauthRedirect);
+      return const SocialAuthResult(SocialAuthOutcome.browserOpened);
+    }
+
+    final credential = await SocialSignIn.obtain(provider);
+    if (credential == null) {
+      return const SocialAuthResult(SocialAuthOutcome.cancelled);
+    }
+    await signInWithCredential(credential);
+    return SocialAuthResult(SocialAuthOutcome.signedIn, credential: credential);
+  }
+
+  /// Google/Apple kimliğini oturumdaki hesaba bağlar (anonim ya da kayıtlı).
+  /// Böylece aynı kişi iki yolla da aynı hesaba girer, ikinci bir boş hesap
+  /// açılmaz.
+  Future<SocialAuthResult> linkProvider(SocialProvider provider) async {
+    if (!SocialSignIn.supportsNative(provider)) {
+      await _client.auth
+          .linkIdentity(provider.oauth, redirectTo: oauthRedirect);
+      return const SocialAuthResult(SocialAuthOutcome.browserOpened);
+    }
+    final credential = await SocialSignIn.obtain(provider);
+    if (credential == null) {
+      return const SocialAuthResult(SocialAuthOutcome.cancelled);
+    }
+    try {
+      await _client.auth.linkIdentityWithIdToken(
+        provider: provider.oauth,
+        idToken: credential.idToken,
+        accessToken: credential.accessToken,
+        nonce: credential.nonce,
+      );
+      return SocialAuthResult(SocialAuthOutcome.linked, credential: credential);
+    } on AuthException catch (e) {
+      if (isIdentityInUse(e)) {
+        return SocialAuthResult(SocialAuthOutcome.identityInUse,
+            credential: credential);
+      }
+      rethrow;
+    }
+  }
+
+  /// Hesap az önce (bu girişle) mi açıldı? Yanlışlıkla açılan boş hesabı
+  /// ayırt etmek için.
+  bool get isFreshAccount {
+    final created = DateTime.tryParse(currentUser?.createdAt ?? '');
+    if (created == null) return false;
+    return DateTime.now().toUtc().difference(created.toUtc()) <
+        const Duration(minutes: 15);
+  }
+
+  /// Yanlışlıkla açılan, henüz kullanıcı adı bile seçilmemiş boş hesabı
+  /// siler ve oturumu kapatır.
+  Future<void> discardFreshAccount() async {
+    if (!isFreshAccount) {
+      throw StateError('Yalnızca yeni açılmış boş hesap silinebilir.');
+    }
+    await deleteAccount();
+  }
+
+  /// Kimlik başka bir hesaba bağlıysa o hesaba geçer. Bu cihazdaki anonim
+  /// hesabın ilerlemesi geride kalır.
+  Future<void> signInWithCredential(SocialCredential credential) =>
+      _client.auth.signInWithIdToken(
+        provider: credential.provider.oauth,
+        idToken: credential.idToken,
+        accessToken: credential.accessToken,
+        nonce: credential.nonce,
+      );
+
+  static bool isIdentityInUse(AuthException e) {
+    final code = e.code ?? '';
+    final message = e.message.toLowerCase();
+    return code == 'identity_already_exists' ||
+        message.contains('identity is already linked') ||
+        message.contains('already linked to another user');
   }
 
   // Kullanıcı profilini getir
@@ -170,6 +291,30 @@ class AuthRepository {
     }
     return profile;
   }
+}
+
+enum SocialAuthOutcome {
+  /// Anonim hesap Google/Apple'a bağlandı; her şey aynı hesapta.
+  linked,
+
+  /// Google/Apple ile giriş yapıldı (mevcut veya yeni hesap).
+  signedIn,
+
+  /// Kullanıcı pencereyi kapattı.
+  cancelled,
+
+  /// Tarayıcı açıldı; sonuç uygulamaya dönüşte gelecek.
+  browserOpened,
+
+  /// Bu Google/Apple hesabı zaten başka bir Wordrive hesabına bağlı.
+  identityInUse,
+}
+
+class SocialAuthResult {
+  const SocialAuthResult(this.outcome, {this.credential});
+
+  final SocialAuthOutcome outcome;
+  final SocialCredential? credential;
 }
 
 class UsernameException implements Exception {

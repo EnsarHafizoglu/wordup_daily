@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/premium.dart';
+import '../../core/widgets/wordrive_logo.dart';
 import '../../data/repositories/daily_review_repository.dart';
 import '../learning/unit_word_chips.dart';
 import '../social/home_buddy_card.dart';
@@ -111,26 +112,7 @@ class HomeScreen extends ConsumerWidget {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: AppTheme.goldGradient,
-                                  ),
-                                  borderRadius: BorderRadius.circular(11),
-                                  boxShadow: AppTheme.goldShadow,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text('W',
-                                    style: AppTheme.display(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1,
-                                        color: AppTheme.onGold)),
-                              ),
+                              const WordriveLogo(size: 40),
                               const SizedBox(width: 11),
                               Expanded(
                                 child: Text.rich(
