@@ -1,4 +1,4 @@
-# WordUp Daily
+# Wordrive
 
 Kişiselleştirilmiş, günlük İngilizce kelime öğrenme uygulaması (Flutter + Supabase).
 

@@ -102,7 +102,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        'WordUp Daily',
+                        'Wordrive',
                         style: TextStyle(
                           color: scheme.onSurface,
                           fontSize: 16,
@@ -562,7 +562,7 @@ class _DailyWordWidgetPreviewState extends State<_DailyWordWidgetPreview> {
                     Icon(Icons.auto_stories_rounded,
                         color: scheme.primary, size: 19),
                     const SizedBox(width: 7),
-                    Text('WORDUP · BUGÜN',
+                    Text('WORDRIVE · BUGÜN',
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
                           fontSize: 11,

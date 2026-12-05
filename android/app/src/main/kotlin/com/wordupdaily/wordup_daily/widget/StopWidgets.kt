@@ -315,7 +315,7 @@ object StopWidgets {
             applyTheme(views, palette, size)
 
             val label = when {
-                stop == null -> "WORDUP DAILY"
+                stop == null -> "WORDRIVE"
                 size == StopWidgetSize.SMALL -> "GÜNÜN DURAĞI"
                 size == StopWidgetSize.MEDIUM && stop.level.isNotEmpty() ->
                     "GÜNÜN DURAĞI · ${stop.level}"
@@ -359,7 +359,7 @@ object StopWidgets {
                 setOptionalText(views, R.id.stop_example, item?.exampleEn)
             }
             if (size == StopWidgetSize.LARGE) {
-                val title = stop?.title?.ifBlank { null } ?: "WordUp Daily"
+                val title = stop?.title?.ifBlank { null } ?: "Wordrive"
                 views.setImageViewBitmap(
                     R.id.stop_title,
                     serifBitmap(

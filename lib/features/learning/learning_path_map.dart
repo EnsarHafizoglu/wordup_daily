@@ -15,26 +15,27 @@ const double _kEndExtent = 170;
 // in dark mode. Set by LearningPathScreen before the map builds.
 bool _mapDark = false;
 Color get _mapBase =>
-    _mapDark ? const Color(0xFF100F0D) : const Color(0xFFF8F2E6);
-const Color _mapGold = AppTheme.accent;
+    _mapDark ? const Color(0xFF12110E) : const Color(0xFFF5F2EA);
+// Rota rengi marka yeşilidir (açıkta koyu yeşil, koyuda nane).
+Color get _mapGold => AppTheme.progress(_mapDark);
 Color get _mapGoldLight =>
-    _mapDark ? const Color(0xFFE8C77A) : AppTheme.accentDark;
+    _mapDark ? const Color(0xFF9AD6B9) : AppTheme.primaryDeep;
 Color _mapInk([double alpha = 1]) =>
     (_mapDark ? Colors.white : AppTheme.ink).withValues(alpha: alpha);
 Color _mapShadow(double alpha) => _mapDark
     ? Colors.black.withValues(alpha: alpha)
-    : const Color(0xFF6B5320).withValues(alpha: alpha * .28);
+    : const Color(0xFF2B2416).withValues(alpha: alpha * .28);
 Color get _mapCard => _mapDark ? const Color(0xFF1C1A16) : Colors.white;
 Color get _mapCurrentFill =>
-    _mapDark ? const Color(0xFF2A251B) : const Color(0xFFFFF6E2);
+    _mapDark ? AppTheme.mintContainer : AppTheme.primaryLight;
 Color get _mapLockedFill =>
-    _mapDark ? const Color(0xFF1A1916) : const Color(0xFFF1EBDF);
+    _mapDark ? const Color(0xFF1A1916) : const Color(0xFFEEEAE1);
 Color get _mapTomorrowFill =>
     _mapDark ? const Color(0xFF1D1C24) : const Color(0xFFEDEBF7);
 Color get _mapTomorrowInk =>
     _mapDark ? const Color(0xFFC9C3F0) : const Color(0xFF6A62A6);
 Color get _mapEndTint =>
-    _mapDark ? const Color(0xFF1E1A12) : const Color(0xFFF2E6CB);
+    _mapDark ? const Color(0xFF15201A) : const Color(0xFFE6EFE8);
 
 const Map<String, (String, IconData)> _regionInfo = {
   'A1': ('Başlangıç vadisi', Icons.spa_rounded),
@@ -221,7 +222,7 @@ class _LearningPathMapState extends State<_LearningPathMap> {
             child: FloatingActionButton.extended(
               heroTag: 'path-locate',
               backgroundColor: _mapGold,
-              foregroundColor: AppTheme.primaryDark,
+              foregroundColor: AppTheme.onCta(_mapDark),
               onPressed: () => _jumpToCurrent(animate: true),
               icon: const Icon(Icons.my_location_rounded),
               label: const Text('Durağıma git',
@@ -255,8 +256,8 @@ class _MapSummary extends StatelessWidget {
           borderRadius: BorderRadius.circular(22),
           gradient: LinearGradient(
             colors: _mapDark
-                ? const [Color(0xFF26221B), Color(0xFF16140F)]
-                : const [Color(0xFFFFFDF8), Color(0xFFF6EBD3)],
+                ? const [Color(0xFF221F19), Color(0xFF161411)]
+                : const [Color(0xFFFFFFFF), Color(0xFFF1EDE4)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -272,7 +273,7 @@ class _MapSummary extends StatelessWidget {
                   value: progress,
                   strokeWidth: 6,
                   backgroundColor: _mapInk(.08),
-                  valueColor: const AlwaysStoppedAnimation(_mapGold),
+                  valueColor: AlwaysStoppedAnimation(_mapGold),
                 ),
               ),
               Text('${(progress * 100).round()}%',
@@ -590,15 +591,15 @@ class _TrailNode extends StatelessWidget {
     final (Gradient? gradient, Color fill, Color border, Widget child) =
         switch (state) {
       _StopState.done => (
-          const LinearGradient(
-            colors: [Color(0xFFE8C77A), AppTheme.accentDark],
+          LinearGradient(
+            colors: [_mapGoldLight, _mapGold],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           _mapGold,
-          const Color(0xFFE8C77A),
-          const Icon(Icons.check_rounded,
-              color: AppTheme.primaryDark, size: 30),
+          _mapGoldLight,
+          Icon(Icons.check_rounded,
+              color: AppTheme.onCta(_mapDark), size: 30),
         ),
       _StopState.dialogueReady => (
           null,
@@ -855,7 +856,7 @@ class _TrailEnd extends StatelessWidget {
                 ],
               ),
               child: Icon(Icons.emoji_events_rounded,
-                  size: 38, color: allDone ? AppTheme.primaryDark : _mapGold),
+                  size: 38, color: allDone ? AppTheme.onCta(_mapDark) : _mapGold),
             ),
             const SizedBox(height: 10),
             Text(allDone ? 'Zirvedesin!' : 'Zirve',
@@ -956,12 +957,12 @@ class LearningPathMapButton extends StatelessWidget {
                   Container(
                     width: 40,
                     height: 40,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: _mapGold,
                     ),
-                    child: const Icon(Icons.arrow_forward_rounded,
-                        color: AppTheme.primaryDark),
+                    child: Icon(Icons.arrow_forward_rounded,
+                        color: AppTheme.onCta(_mapDark)),
                   ).animate(onPlay: (c) => c.repeat(reverse: true)).moveX(
                       begin: 0,
                       end: 4,
@@ -1009,7 +1010,7 @@ class _MiniTrailPainter extends CustomPainter {
     for (var i = 0; i < points.length; i++) {
       final done = i < reached;
       canvas.drawCircle(points[i], i == points.length - 1 ? 8 : 6,
-          Paint()..color = done ? _mapGold : (_mapDark ? const Color(0xFF3A352B) : const Color(0xFFDCD2BE)));
+          Paint()..color = done ? _mapGold : (_mapDark ? const Color(0xFF3A352B) : const Color(0xFFD9D3C6)));
       canvas.drawCircle(
           points[i],
           i == points.length - 1 ? 8 : 6,

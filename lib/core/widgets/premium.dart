@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Altın degradeli ana eylem düğmesi.
+/// Ana eylem düğmesi (açık temada koyu yeşil, koyu temada nane).
 ///
 /// Uygulamanın en önemli eylemleri (planı başlat, diyaloğu oyna, kaydet)
-/// bu düğmeyi kullanır; parlak altın üstünde koyu mürekkep metin hem okunur
-/// hem de "ücretli uygulama" hissini verir.
+/// bu düğmeyi kullanır. Adı tarihsel; renkler [AppTheme.ctaGradient]'ten gelir.
 class GoldButton extends StatelessWidget {
   const GoldButton({
     super.key,
@@ -30,7 +29,7 @@ class GoldButton extends StatelessWidget {
     final enabled = onPressed != null && !loading;
     final radius = BorderRadius.circular(AppTheme.radiusMd);
     final isDark = context.isDarkMode;
-    final fg = isDark ? const Color(0xFF1A1405) : AppTheme.onGold;
+    final fg = AppTheme.onCta(isDark);
     final content = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -68,12 +67,12 @@ class GoldButton extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
-          gradient: const LinearGradient(
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: AppTheme.goldGradient,
+            colors: AppTheme.ctaGradient(isDark),
           ),
-          boxShadow: enabled ? AppTheme.goldShadow : const [],
+          boxShadow: enabled ? AppTheme.ctaShadow(isDark) : const [],
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -87,10 +86,10 @@ class GoldButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 22),
               decoration: BoxDecoration(
                 borderRadius: radius,
-                // Üst kenarda ince bir parıltı: metalik altın hissi.
+                // Üst kenarda ince bir parıltı.
                 border: Border(
                   top: BorderSide(
-                    color: Colors.white.withValues(alpha: .45),
+                    color: Colors.white.withValues(alpha: .18),
                     width: .8,
                   ),
                 ),
@@ -105,7 +104,7 @@ class GoldButton extends StatelessWidget {
   }
 }
 
-/// Küçük, büyük harfli altın etiket ("BUGÜNÜN DURAĞI" gibi).
+/// Küçük, büyük harfli vurgu etiketi ("BUGÜNÜN DURAĞI" gibi).
 class GoldEyebrow extends StatelessWidget {
   const GoldEyebrow(this.text, {super.key, this.icon, this.color});
 
@@ -208,8 +207,8 @@ class SkeletonBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
-    final base = isDark ? const Color(0xFF2A2721) : const Color(0xFFF0E9DB);
-    final shine = isDark ? const Color(0xFF3A352C) : const Color(0xFFFBF7EF);
+    final base = isDark ? const Color(0xFF2A2621) : const Color(0xFFEEEAE1);
+    final shine = isDark ? const Color(0xFF39342D) : const Color(0xFFFAF8F3);
     final t = _ShimmerScope.valueOf(context);
     return Container(
       width: width,

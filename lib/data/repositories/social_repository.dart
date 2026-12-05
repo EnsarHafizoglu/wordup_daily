@@ -106,7 +106,7 @@ class SocialRepository {
 
   /// Sade, paylaşılabilir davet metni: kod, indirme linki ve tek adım.
   static String inviteMessage(String code) =>
-      'WordUp Daily\'de her gün kısa bir durakla İngilizce öğreniyorum. '
+      'Wordrive\'da her gün kısa bir durakla İngilizce öğreniyorum. '
       'Birlikte seri tutalım mı?\n'
       '\n'
       'Davet kodum: $code\n'

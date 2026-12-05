@@ -187,8 +187,8 @@ class _ActiveSessionScreenState extends ConsumerState<_ActiveSessionScreen>
                               child: LinearProgressIndicator(
                                 value: progress,
                                 backgroundColor: context.appOutline,
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  AppTheme.accent,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  AppTheme.progress(context.isDarkMode),
                                 ),
                                 minHeight: 7,
                               ),

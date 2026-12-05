@@ -193,7 +193,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           ),
                           const SizedBox(width: 11),
                           Text(
-                            'WordUp Daily',
+                            'Wordrive',
                             style: TextStyle(
                               color: scheme.onSurface,
                               fontSize: 17,
@@ -537,7 +537,7 @@ class _SignupEyebrow extends StatelessWidget {
           const SizedBox(width: 7),
           Flexible(
             child: Text(
-              'WORDUP DAILY · SANA ÖZEL',
+              'WORDRIVE · SANA ÖZEL',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -583,13 +583,18 @@ class _SignupWordCard extends StatelessWidget {
               Icon(Icons.auto_stories_rounded,
                   color: scheme.primary, size: compact ? 14 : 17),
               const SizedBox(width: 5),
-              Text(
-                'WORDUP · BUGÜN',
-                style: TextStyle(
-                  color: scheme.onSurfaceVariant,
-                  fontSize: compact ? 7 : 9,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: .5,
+              Flexible(
+                child: Text(
+                  'BUGÜN',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: compact ? 7 : 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: .3,
+                  ),
                 ),
               ),
             ],

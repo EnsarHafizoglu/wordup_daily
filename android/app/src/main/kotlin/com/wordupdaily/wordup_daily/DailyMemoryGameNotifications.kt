@@ -107,7 +107,7 @@ internal object DailyMemoryGameAlarm {
                 if (hasWords) {
                     "Bugün öğrendiğin kelimeleri eşleştirme oyunuyla pekiştir."
                 } else {
-                    "WordUp'ta kısa bir İngilizce çalışması için hazır mısın?"
+                    "Wordrive'da kısa bir İngilizce çalışması için hazır mısın?"
                 }
             )
             .setContentIntent(contentIntent)
