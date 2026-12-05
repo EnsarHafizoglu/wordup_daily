@@ -255,9 +255,8 @@ class _CategoryLearningLobby extends ConsumerWidget {
                                   ? null
                                   : () => onStart(plan),
                       style: FilledButton.styleFrom(
-                        backgroundColor:
-                            AppTheme.progress(context.isDarkMode),
-                        foregroundColor: AppTheme.onCta(context.isDarkMode),
+                        backgroundColor: AppTheme.accent,
+                        foregroundColor: AppTheme.textPrimaryLight,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(17),
                         ),
@@ -266,7 +265,7 @@ class _CategoryLearningLobby extends ConsumerWidget {
                           fontSize: 14,
                         ),
                         elevation: 3,
-                        shadowColor: AppTheme.primary.withValues(alpha: .32),
+                        shadowColor: AppTheme.accent.withValues(alpha: .32),
                       ),
                       icon: Icon(planAsync.hasError
                           ? Icons.refresh_rounded

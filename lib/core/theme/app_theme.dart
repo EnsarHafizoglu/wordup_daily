@@ -15,11 +15,17 @@ class AppTheme {
   /// Başlıklar için zarif serif yazı tipi (Playfair Display).
   static const displayFontFamily = 'PlayfairDisplay';
 
-  // ── Marka yeşili (ana eylemler, ilerleme, seçili durumlar) ────────────
-  static const Color primaryLight = Color(0xFFE3F0E8);
-  static const Color primary = Color(0xFF2E7D5B);
-  static const Color primaryDeep = Color(0xFF22654A);
+  // ── Altın birincil (ana sayfa dışındaki ekranların vurgu rengi) ───────
+  static const Color primaryLight = Color(0xFFF6EEDC);
+  static const Color primary = Color(0xFF9C7A36);
   static const Color primaryDark = Color(0xFF1E1A15);
+
+  // ── Marka yeşili (ana sayfa ve alt menü) ──────────────────────────────
+  // Yeşil bilinçli olarak az kullanılır: ana sayfadaki ana eylem, ilerleme
+  // ve alt menüdeki seçili sekme. Diğer ekranlar altın ve nötr tonlarda.
+  static const Color brandGreen = Color(0xFF2E7D5B);
+  static const Color brandGreenLight = Color(0xFFE3F0E8);
+  static const Color brandGreenDeep = Color(0xFF22654A);
   static const Color ink = Color(0xFF1E1A15);
 
   /// Koyu temadaki nane yeşili ve üzerindeki metin.
@@ -32,6 +38,14 @@ class AppTheme {
   static const Color navyLight = Color(0xFFE2ECF6);
   static const Color sky = Color(0xFF93B4DA);
   static const Color navySurface = Color(0xFF23314A);
+
+  // ── Mor (yol haritası) ────────────────────────────────────────────────
+  static Color purple(bool isDark) =>
+      isDark ? const Color(0xFFA996DE) : const Color(0xFF6A4FA3);
+  static Color onPurple(bool isDark) =>
+      isDark ? const Color(0xFF1C1530) : Colors.white;
+  static Color purpleTint(bool isDark) =>
+      isDark ? const Color(0xFF231E33) : const Color(0xFFEFEAF8);
 
   // ── Erik (sosyal / arkadaş vurgusu) ───────────────────────────────────
   static const Color plum = Color(0xFF7A4A6C);
@@ -52,7 +66,8 @@ class AppTheme {
     Color(0xFFB08A3E),
   ];
 
-  /// Ana eylem düğmesinin degradesi: açıkta koyu yeşil, koyuda nane.
+  /// Ana sayfadaki yeşil eylem düğmesinin degradesi: açıkta koyu yeşil,
+  /// koyuda nane.
   static List<Color> ctaGradient(bool isDark) => isDark
       ? const [Color(0xFF6EC29C), Color(0xFF5DB08C)]
       : const [Color(0xFF358A64), Color(0xFF2E7D5B), Color(0xFF286F51)];
@@ -109,7 +124,7 @@ class AppTheme {
   static const Color bgCard = Color(0xFF201D18);
   static const Color bgSurface = Color(0xFF292520);
   static const Color borderDarkMode = Color(0xFF332F28);
-  static const Color primaryOnDark = mint;
+  static const Color primaryOnDark = Color(0xFFD8B872);
   static const Color textPrimary = Color(0xFFF5F1E8);
   static const Color textSecondary = Color(0xFFC2BCAF);
   static const Color textMuted = Color(0xFF8F897E);
@@ -135,10 +150,13 @@ class AppTheme {
   static const Color heroHighlight = navy;
 
   /// Hero kartlarındaki ana ilerleme rengi.
-  static const Color heroSuccess = primary;
+  static const Color heroSuccess = brandGreen;
 
-  /// Temaya göre ana ilerleme rengi (açıkta yeşil, koyuda nane).
-  static Color progress(bool isDark) => isDark ? mint : primary;
+  /// Ana sayfadaki ilerleme rengi (açıkta yeşil, koyuda nane).
+  static Color progress(bool isDark) => isDark ? mint : brandGreen;
+
+  /// Ana sayfadaki yeşil vurgu (başlık, etiket, yüzde).
+  static Color brandAccent(bool isDark) => isDark ? mint : brandGreenDeep;
 
   /// Temaya göre diyalog vurgusu (açıkta lacivert, koyuda gök mavisi).
   static Color dialogue(bool isDark) => isDark ? sky : navy;
@@ -163,7 +181,7 @@ class AppTheme {
       isDark ? textSecondary : const Color(0xFF5E5547);
   static Color heroTrack(bool isDark) =>
       isDark ? Colors.white.withValues(alpha: .10) : const Color(0xFFE8E4DA);
-  static Color heroAccent(bool isDark) => isDark ? mint : primaryDeep;
+  static Color heroAccent(bool isDark) => isDark ? primaryOnDark : accentDark;
 
   // ── Gölgeler ve yarıçaplar ────────────────────────────────────────────
   static const double radiusSm = 12;
@@ -319,6 +337,7 @@ class AppTheme {
     required Color outline,
     required Color inputFill,
     required Color navIndicator,
+    required Color navSelected,
     required Color snackBg,
     required Color ctaBackground,
     required Color ctaForeground,
@@ -496,12 +515,12 @@ class AppTheme {
                   ? FontWeight.w800
                   : FontWeight.w600,
               color: states.contains(WidgetState.selected)
-                  ? scheme.primary
+                  ? navSelected
                   : mutedText,
             )),
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
-                  ? scheme.primary
+                  ? navSelected
                   : mutedText,
               size: 24,
             )),
@@ -528,7 +547,7 @@ class AppTheme {
       primary: primary,
       onPrimary: Colors.white,
       primaryContainer: primaryLight,
-      onPrimaryContainer: primaryDeep,
+      onPrimaryContainer: const Color(0xFF6B511C),
       secondary: accent,
       onSecondary: onGold,
       secondaryContainer: accentLight,
@@ -560,22 +579,23 @@ class AppTheme {
       mutedText: textMutedLight,
       outline: border,
       inputFill: bgCardLight,
-      navIndicator: primaryLight,
+      navIndicator: brandGreenLight,
+      navSelected: brandGreen,
       snackBg: textPrimaryLight,
-      ctaBackground: primary,
-      ctaForeground: Colors.white,
+      ctaBackground: accent,
+      ctaForeground: onGold,
     );
   }
 
   static ThemeData get darkTheme {
     final scheme = ColorScheme.fromSeed(
-      seedColor: mint,
+      seedColor: primary,
       brightness: Brightness.dark,
     ).copyWith(
-      primary: mint,
-      onPrimary: onMint,
-      primaryContainer: mintContainer,
-      onPrimaryContainer: const Color(0xFFBFE6D2),
+      primary: primaryOnDark,
+      onPrimary: const Color(0xFF1A1405),
+      primaryContainer: const Color(0xFF2E2716),
+      onPrimaryContainer: const Color(0xFFF0DFAE),
       secondary: const Color(0xFFD6B46A),
       onSecondary: const Color(0xFF3A2600),
       secondaryContainer: const Color(0xFF3A3020),
@@ -608,9 +628,10 @@ class AppTheme {
       outline: borderDarkMode,
       inputFill: bgSurface,
       navIndicator: mintContainer,
+      navSelected: mint,
       snackBg: bgSurface,
-      ctaBackground: mint,
-      ctaForeground: onMint,
+      ctaBackground: primaryOnDark,
+      ctaForeground: const Color(0xFF1A1405),
     );
   }
 }

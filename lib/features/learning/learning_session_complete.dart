@@ -288,9 +288,8 @@ class _SessionCompleteScreen extends StatelessWidget {
                                     minHeight: 3,
                                     backgroundColor: context.heroTrack,
                                     valueColor:
-                                        AlwaysStoppedAnimation<Color>(
-                                            AppTheme.progress(
-                                                context.isDarkMode)),
+                                        const AlwaysStoppedAnimation<Color>(
+                                            AppTheme.accent),
                                   ),
                                 ),
                               ),

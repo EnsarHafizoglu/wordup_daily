@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Ana eylem düğmesi (açık temada koyu yeşil, koyu temada nane).
+/// Ana eylem düğmesi.
 ///
-/// Uygulamanın en önemli eylemleri (planı başlat, diyaloğu oyna, kaydet)
-/// bu düğmeyi kullanır. Adı tarihsel; renkler [AppTheme.ctaGradient]'ten gelir.
+/// Varsayılan altın degradedir. [brand] açıkken ana sayfadaki yeşil
+/// (koyu temada nane) degrade kullanılır.
 class GoldButton extends StatelessWidget {
   const GoldButton({
     super.key,
@@ -15,6 +15,7 @@ class GoldButton extends StatelessWidget {
     this.height = 54,
     this.expand = true,
     this.loading = false,
+    this.brand = false,
   });
 
   final String label;
@@ -24,12 +25,19 @@ class GoldButton extends StatelessWidget {
   final bool expand;
   final bool loading;
 
+  /// Ana sayfanın yeşil eylem rengi.
+  final bool brand;
+
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !loading;
     final radius = BorderRadius.circular(AppTheme.radiusMd);
     final isDark = context.isDarkMode;
-    final fg = AppTheme.onCta(isDark);
+    final fg = brand
+        ? AppTheme.onCta(isDark)
+        : isDark
+            ? const Color(0xFF1A1405)
+            : AppTheme.onGold;
     final content = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -70,9 +78,14 @@ class GoldButton extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: AppTheme.ctaGradient(isDark),
+            colors:
+                brand ? AppTheme.ctaGradient(isDark) : AppTheme.goldGradient,
           ),
-          boxShadow: enabled ? AppTheme.ctaShadow(isDark) : const [],
+          boxShadow: !enabled
+              ? const []
+              : brand
+                  ? AppTheme.ctaShadow(isDark)
+                  : AppTheme.goldShadow,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -89,7 +102,7 @@ class GoldButton extends StatelessWidget {
                 // Üst kenarda ince bir parıltı.
                 border: Border(
                   top: BorderSide(
-                    color: Colors.white.withValues(alpha: .18),
+                    color: Colors.white.withValues(alpha: brand ? .18 : .45),
                     width: .8,
                   ),
                 ),

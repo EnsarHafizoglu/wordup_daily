@@ -146,7 +146,7 @@ class HomeScreen extends ConsumerWidget {
                                         style: AppTheme.display(
                                             fontSize: 19,
                                             fontWeight: FontWeight.w700,
-                                            color: context.heroAccent)),
+                                            color: AppTheme.brandAccent(context.isDarkMode))),
                                   ]),
                                 ),
                               ),
@@ -545,7 +545,7 @@ class _GoalHero extends StatelessWidget {
     final dialogueReady = !todayDone && wordProgress >= 1;
     final progress = todayDone ? 1.0 : wordProgress * .5;
     final soft = context.heroFgSoft;
-    final accent = context.heroAccent;
+    final accent = AppTheme.brandAccent(context.isDarkMode);
     return Container(
       decoration: context.heroDecoration(),
       clipBehavior: Clip.antiAlias,
@@ -590,7 +590,8 @@ class _GoalHero extends StatelessWidget {
                 Row(
                   children: [
                     GoldEyebrow(
-                        todayDone ? 'BUGÜNLÜK BİTTİ' : 'BUGÜNÜN DURAĞI'),
+                        todayDone ? 'BUGÜNLÜK BİTTİ' : 'BUGÜNÜN DURAĞI',
+                        color: accent),
                     const Spacer(),
                     Text('${(progress * 100).round()}%',
                         style: AppTheme.display(
@@ -646,6 +647,7 @@ class _GoalHero extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 GoldButton(
+                  brand: true,
                   height: 50,
                   label: actionLabel,
                   onPressed: onStart,
@@ -679,7 +681,7 @@ class _GoalMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: context.heroAccent, size: 16),
+        Icon(icon, color: AppTheme.brandAccent(context.isDarkMode), size: 16),
         const SizedBox(width: 7),
         SizedBox(
           width: 62,
@@ -748,9 +750,9 @@ class _HomeTile extends StatelessWidget {
         switch (tone) {
       _TileTone.words => (
           null,
-          scheme.primaryContainer,
-          context.heroAccent,
-          context.heroAccent,
+          isDark ? AppTheme.mintContainer : AppTheme.brandGreenLight,
+          AppTheme.brandAccent(context.isDarkMode),
+          AppTheme.brandAccent(context.isDarkMode),
         ),
       _TileTone.dialogue => (
           isDark ? AppTheme.navySurface : AppTheme.navyLight,

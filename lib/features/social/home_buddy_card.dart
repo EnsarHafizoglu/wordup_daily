@@ -61,7 +61,7 @@ class _HomeBuddyCardState extends ConsumerState<HomeBuddyCard> {
   @override
   Widget build(BuildContext context) {
     final social = ref.watch(socialProvider).valueOrNull;
-    final accent = context.heroAccent;
+    final accent = AppTheme.brandAccent(context.isDarkMode);
 
     // 1) Gelen dürtme en önemlisi.
     if (social != null && social.nudges.isNotEmpty) {
@@ -185,7 +185,7 @@ class _Shell extends StatelessWidget {
           BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg));
       return Material(
         color: highlighted
-            ? context.heroAccent.withValues(alpha: .10)
+            ? AppTheme.brandAccent(context.isDarkMode).withValues(alpha: .10)
             : Colors.transparent,
         borderRadius: bottom,
         child: InkWell(
@@ -235,7 +235,7 @@ class _Shell extends StatelessWidget {
                 Text(eyebrow,
                     maxLines: 1,
                     style: TextStyle(
-                        color: context.heroAccent,
+                        color: AppTheme.brandAccent(context.isDarkMode),
                         fontSize: 8.5,
                         letterSpacing: 1.2,
                         fontWeight: FontWeight.w900)),

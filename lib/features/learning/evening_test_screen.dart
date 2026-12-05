@@ -806,9 +806,8 @@ class _EveningTestScreenState extends ConsumerState<EveningTestScreen> {
                                   minHeight: 3,
                                   backgroundColor: context.heroTrack,
                                   valueColor:
-                                      AlwaysStoppedAnimation<Color>(
-                                          AppTheme.progress(
-                                              context.isDarkMode)),
+                                      const AlwaysStoppedAnimation<Color>(
+                                          AppTheme.accent),
                                 ),
                               ),
                             ),
@@ -1142,8 +1141,8 @@ class _GameHeroHeader extends StatelessWidget {
                     value: progress,
                     minHeight: 5,
                     backgroundColor: context.heroTrack,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                        AppTheme.progress(context.isDarkMode)),
+                    valueColor:
+                        const AlwaysStoppedAnimation<Color>(AppTheme.accent),
                   ),
                 ),
                 const SizedBox(height: 10),
