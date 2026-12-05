@@ -38,13 +38,28 @@ APIs & Services → Credentials → Create credentials → OAuth client ID:
 
 ## 3. Apple Developer
 
-- App ID (`com.wordupdaily.wordupDaily`) için **Sign in with Apple**
-  yeteneğini aç (Runner.entitlements bu izni içeriyor).
-- Android'de Apple girişi tarayıcıyla yapılır; bunun için bir **Services ID**
-  oluştur, Return URL olarak
-  `https://twsqvmffurcxqxmivdmj.supabase.co/auth/v1/callback` gir ve bir
-  Sign in with Apple anahtarı (.p8) üret. Bu değerler Supabase Apple
-  sağlayıcısına girilir.
+1. **Team ID**: developer.apple.com/account → Membership details.
+2. **App ID** `com.wordupdaily.wordupDaily`, *Sign in with Apple* yeteneği açık.
+3. **Services ID** `com.wordupdaily.wordupDaily.web`, *Sign in with Apple* →
+   Configure: Primary App ID yukarıdaki, domain
+   `twsqvmffurcxqxmivdmj.supabase.co`, Return URL
+   `https://twsqvmffurcxqxmivdmj.supabase.co/auth/v1/callback`.
+4. **Key** (*Sign in with Apple*): `.p8` dosyasını indir (bir kez
+   indirilebilir), Key ID'yi not al.
+5. Supabase dokümanındaki *Apple secret generator* ile Team ID, Key ID,
+   Services ID ve `.p8` kullanarak gizli anahtarı üret.
+6. Supabase → Providers → Apple: Client IDs
+   `com.wordupdaily.wordupDaily.web,com.wordupdaily.wordupDaily`
+   (Services ID başta), Secret Key alanına üretilen metin.
+
+**6 ayda bir** gizli anahtarı aynı `.p8` ile yeniden üretip Supabase'e gir;
+yoksa Android/tarayıcı Apple girişi durur.
+
+## Not: Google Web istemci kimliği
+
+`.env` içindeki `GOOGLE_WEB_CLIENT_ID` mutlaka **Web application** türündeki
+istemcinin kimliği olmalı. Android istemcisinin kimliği yazılırsa telefonda
+"[28444] Developer console is not set up correctly" hatası alınır.
 
 ## Akış özeti
 
