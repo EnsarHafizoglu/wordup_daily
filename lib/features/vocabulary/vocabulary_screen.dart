@@ -417,7 +417,6 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                   ),
                   const SizedBox(height: 8),
                   GoldButton(
-                    brand: true,
                     height: 50,
                     label: 'Bu listeyi çalış',
                     icon: Icons.arrow_forward_rounded,
