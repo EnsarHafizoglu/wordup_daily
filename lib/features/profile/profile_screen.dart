@@ -9,6 +9,7 @@ import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../core/services/social_sign_in.dart';
 import '../auth/protect_account.dart';
+import '../../data/repositories/dialogue_repository.dart';
 import '../../data/repositories/social_repository.dart';
 import '../../core/services/stop_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
@@ -393,9 +394,43 @@ class ProfileScreen extends ConsumerWidget {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: context.appSurface,
         title: const Text('Hesabın silinsin mi?'),
-        content: const Text(
-            'Hesabın, kullanıcı adın, serin, kelime ilerlemen ve arkadaş '
-            'bağlantıların kalıcı olarak silinir. Bu işlem geri alınamaz.'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.error.withValues(alpha: .10),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      color: AppTheme.error, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        'Bu hesaba bir daha erişemezsin. Silinen hesap geri '
+                        'getirilemez.',
+                        style: TextStyle(
+                            color: context.appOnSurface,
+                            fontWeight: FontWeight.w800,
+                            height: 1.35)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+                'Kullanıcı adın, serin, öğrendiğin kelimeler, diyalog '
+                'ilerlemen ve arkadaş bağlantıların kalıcı olarak silinir. '
+                'Aynı Google ya da Apple hesabıyla tekrar girersen sıfırdan '
+                'yeni, boş bir hesap açılır.',
+                style: TextStyle(height: 1.4)),
+          ],
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -427,6 +462,7 @@ class ProfileScreen extends ConsumerWidget {
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('active_data_account_id');
+    await DialogueRepository.clearDeviceProgress(prefs);
     await prefs.setBool('learning_plan_done', false);
     await prefs.setBool('onboarding_done', false);
     await prefs.setBool('widget_setup_done', false);
