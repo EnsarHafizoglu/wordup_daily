@@ -38,7 +38,8 @@ class _IntroSplashState extends State<IntroSplash>
     super.dispose();
   }
 
-  double _seg(double t, double a, double b, [Curve curve = Curves.easeOutCubic]) =>
+  double _seg(double t, double a, double b,
+          [Curve curve = Curves.easeOutCubic]) =>
       curve.transform(((t - a) / (b - a)).clamp(0.0, 1.0));
 
   @override
@@ -103,7 +104,11 @@ class _IntroFrame extends StatelessWidget {
                   const Color(0xFFC9A452).withValues(alpha: .28 * glow),
                   const Color(0xFF8E6C2B).withValues(alpha: .10 * glow),
                   Colors.transparent,
-                ], stops: const [0, .45, 1]),
+                ], stops: const [
+                  0,
+                  .45,
+                  1
+                ]),
               ),
             ),
           ),
@@ -113,21 +118,24 @@ class _IntroFrame extends StatelessWidget {
             child: Column(
               children: [
                 const Spacer(flex: 5),
-                Transform.scale(
-                  scale: .86 + .14 * logoIn,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(logoSize * .22),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFE2C47F)
-                              .withValues(alpha: .35 * glow),
-                          blurRadius: 60 * glow,
-                          spreadRadius: 4,
-                        ),
-                      ],
+                Opacity(
+                  opacity: seg(t, 0, .14, Curves.easeOut),
+                  child: Transform.scale(
+                    scale: .86 + .14 * logoIn,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(logoSize * .22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFFE2C47F)
+                                .withValues(alpha: .35 * glow),
+                            blurRadius: 60 * glow,
+                            spreadRadius: 4,
+                          ),
+                        ],
+                      ),
+                      child: WordriveLogo(size: logoSize),
                     ),
-                    child: WordriveLogo(size: logoSize),
                   ),
                 ),
                 SizedBox(height: 30 + 8 * (1 - title)),
@@ -202,8 +210,8 @@ class _IntroFrame extends StatelessWidget {
                               colors: AppTheme.goldGradient),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFFE2C47F)
-                                  .withValues(alpha: .6),
+                              color:
+                                  const Color(0xFFE2C47F).withValues(alpha: .6),
                               blurRadius: 8,
                             ),
                           ],

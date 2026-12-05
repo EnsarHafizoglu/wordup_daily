@@ -61,12 +61,12 @@ flutter_launcher_icons:
   min_sdk_android: 21
 
 # Açılış ekranı: dart run flutter_native_splash:create
+# Sistem açılışı düz siyah; logo ve animasyon Flutter'daki IntroSplash'te.
 flutter_native_splash:
   color: "#000000"
-  image: "assets/branding/wordrive_logo.png"
   android_12:
     color: "#000000"
-    image: "assets/branding/wordrive_foreground.png"
+    image: "assets/branding/splash_blank.png"
     icon_background_color: "#000000"
 
 flutter:
