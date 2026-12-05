@@ -13,6 +13,7 @@ import 'features/auth/social_auth.dart';
 import 'features/splash/intro_splash.dart';
 import 'database/database_helper.dart';
 import 'data/repositories/auth_repository.dart';
+import 'data/repositories/dialogue_repository.dart';
 import 'data/repositories/vocabulary_repository.dart';
 import 'data/repositories/word_repository.dart';
 import 'data/repositories/daily_review_repository.dart';
@@ -112,11 +113,18 @@ Future<void> _initializeCatalogAndWidgets({
     var activeDailyGoal = dailyGoal;
     var activeLevel = selectedLevel;
     final user = client.auth.currentUser;
+    // Eski sürümler diyalog ilerlemesini hesaptan bağımsız tutuyordu; bir
+    // kez temizlenir, ilerleme hesaptan yeniden okunur.
+    if (prefs.getBool('device_progress_scoped_v1') != true) {
+      await DialogueRepository.clearDeviceProgress(prefs);
+      await prefs.setBool('device_progress_scoped_v1', true);
+    }
     if (user != null) {
       if (prefs.getString('active_data_account_id') != user.id) {
         try {
           await StopWidgetService.clear();
         } catch (_) {}
+        await DialogueRepository.clearDeviceProgress(prefs);
         await prefs.setString('active_data_account_id', user.id);
       }
       try {

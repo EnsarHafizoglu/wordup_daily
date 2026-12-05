@@ -21,6 +21,14 @@ class DialogueRepository {
 
   DialogueRepository([this._client, this._learningPathRepository]);
 
+  /// Cihazda tutulan diyalog ilerlemesi hesaba bağlı değildir. Hesap
+  /// değiştiğinde silinir ki bir hesabın ilerlemesi diğerine taşınmasın.
+  static Future<void> clearDeviceProgress(SharedPreferences prefs) async {
+    await prefs.remove(_favoritesKey);
+    await prefs.remove(_completedKey);
+    await prefs.remove(_completionHistoryKey);
+  }
+
   final SupabaseClient? _client;
   final LearningPathRepository? _learningPathRepository;
 

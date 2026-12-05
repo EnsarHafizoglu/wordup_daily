@@ -8,6 +8,7 @@ import '../../core/services/stop_widget_service.dart';
 import '../../data/models/user_profile.dart';
 import '../../database/database_helper.dart';
 import '../../data/repositories/daily_review_repository.dart';
+import '../../data/repositories/dialogue_repository.dart';
 
 /// Bu cihazda başka bir hesabın verisi varsa widget verisini temizler ve
 /// etkin hesabı kaydeder.
@@ -18,6 +19,7 @@ Future<void> _switchActiveAccount(SharedPreferences prefs, String id) async {
   } catch (_) {
     // Widget depolaması isteğe bağlı; girişi engellememeli.
   }
+  await DialogueRepository.clearDeviceProgress(prefs);
   await prefs.setString('active_data_account_id', id);
 }
 
