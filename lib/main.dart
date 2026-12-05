@@ -9,6 +9,7 @@ import 'app/router.dart';
 import 'app/providers.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/social_auth.dart';
 import 'database/database_helper.dart';
 import 'data/repositories/vocabulary_repository.dart';
 import 'data/repositories/word_repository.dart';
@@ -154,6 +155,19 @@ class WordUpApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Ana ekran widget'larını günün durağıyla güncel tutar.
     ref.listen(stopWidgetSyncProvider, (_, __) {});
+    // Tarayıcıda Google/Apple bağlandıktan sonra uygulamaya dönüldüğünde.
+    ref.listen(authStateProvider, (_, next) {
+      final state = next.valueOrNull;
+      if (state?.event != AuthChangeEvent.userUpdated) return;
+      final user = state?.session?.user;
+      if (user == null || user.isAnonymous) return;
+      if (!awaitingBrowserLink) return;
+      awaitingBrowserLink = false;
+      ref.invalidate(userProfileProvider);
+      rootMessengerKey.currentState?.showSnackBar(const SnackBar(
+        content: Text('Hesabın korunuyor. Telefon değişse de ilerlemen seninle.'),
+      ));
+    });
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(appThemeModeProvider);
 
@@ -164,6 +178,7 @@ class WordUpApp extends ConsumerWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
       routerConfig: router,
+      scaffoldMessengerKey: rootMessengerKey,
     );
   }
 }

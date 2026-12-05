@@ -170,6 +170,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (!isAuthenticated) return welcomeCompleted ? '/start' : '/welcome';
         return '/friends';
       }
+      // Google/Apple tarayıcı girişinden dönüş (wordupdaily:///login-callback).
+      // Oturumu supabase_flutter kurar; burada yalnızca uygun ekrana dönülür.
+      if (path == '/login-callback') {
+        final setupDone = learningPlanCompleted &&
+            onboardingCompleted &&
+            widgetSetupCompleted;
+        return isAuthenticated && setupDone ? '/home' : '/start';
+      }
       final isAuthRoute = path == '/start';
       final isWelcomeRoute = path == '/welcome';
       final isLevelRoute = path.startsWith('/level-selection');
@@ -239,6 +247,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Yalnızca yönlendirme için: üstteki redirect kodu saklayıp yönlendirir.
       GoRoute(
         path: '/davet',
+        builder: (context, state) => const SizedBox.shrink(),
+      ),
+      GoRoute(
+        path: '/login-callback',
         builder: (context, state) => const SizedBox.shrink(),
       ),
       GoRoute(

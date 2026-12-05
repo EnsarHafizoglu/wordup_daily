@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import '../../app/providers.dart';
+import '../../core/services/social_sign_in.dart';
+import '../auth/protect_account.dart';
 import '../../data/repositories/social_repository.dart';
 import '../../core/services/stop_widget_service.dart';
 import '../../core/services/memory_game_reminder_service.dart';
@@ -105,6 +107,8 @@ class ProfileScreen extends ConsumerWidget {
                           const SizedBox(height: 14),
                           const _ProfileSectionLabel('HESAP'),
                           const SizedBox(height: 8),
+                          const AccountProtectionCard(),
+                          const SizedBox(height: 10),
                           _SettingsCard(children: [
                             _SettingsTile(
                               icon: Icons.alternate_email_rounded,
@@ -335,15 +339,21 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(authRepositoryProvider);
+    final linked = repo.linkedProviders;
+    final protectedAccount = !repo.isAnonymous && linked.isNotEmpty;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: context.appSurface,
         title: const Text('Çıkış yapmak istiyor musun?'),
-        content: const Text(
-            'Giriş sadece kullanıcı adıyla yapıldığı için çıkış yaparsan bu '
-            'hesaba ve ilerlemene bir daha ulaşamazsın. Yeni bir kullanıcı '
-            'adıyla sıfırdan başlarsın.'),
+        content: Text(protectedAccount
+            ? 'İlerlemen hesabında güvende. Tekrar '
+                '${linked.map((p) => p.label).join(' ya da ')} ile girdiğinde '
+                'kaldığın yerden devam edersin.'
+            : 'Hesabın henüz Google ya da Apple ile korunmuyor. Çıkış '
+                'yaparsan bu hesaba ve ilerlemene bir daha ulaşamazsın. '
+                'Önce yukarıdan hesabını korumanı öneririz.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),

@@ -38,6 +38,9 @@ dependencies:
   # Text to Speech
   flutter_tts: ^4.2.3
   speech_to_text: ^7.5.0
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^7.0.1
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:

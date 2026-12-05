@@ -2,6 +2,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/utils/display_name.dart';
 import '../../core/utils/username.dart';
+import '../../core/services/social_sign_in.dart';
 import '../models/user_profile.dart';
 
 class AuthRepository {
@@ -86,7 +87,91 @@ class AuthRepository {
 
   // Çıkış Yap
   Future<void> signOut() async {
+    await SocialSignIn.signOut();
     await _client.auth.signOut();
+  }
+
+  // ── Google / Apple ile hesap koruma ──────────────────────────────────────
+
+  /// Tarayıcı ile giriş/bağlama sonrası uygulamaya dönüş adresi.
+  static const oauthRedirect = 'wordupdaily:///login-callback';
+
+  /// Hesaba bağlı Google/Apple kimlikleri.
+  List<SocialProvider> get linkedProviders => [
+        for (final identity
+            in currentUser?.identities ?? const <UserIdentity>[])
+          if (SocialProviderX.fromName(identity.provider) case final p?) p,
+      ];
+
+  /// Bağlı hesabın e-posta adresi (gösterim için).
+  String? get linkedEmail {
+    final email = currentUser?.email;
+    return email == null || email.isEmpty ? null : email;
+  }
+
+  /// Google/Apple ile devam eder.
+  ///
+  /// Oturumdaki kullanıcı anonimse kimlik bu hesaba **bağlanır**: kullanıcı
+  /// adı, seri ve ilerleme aynen kalır. Oturum yoksa giriş yapılır; hesap
+  /// yoksa yeni hesap açılır.
+  Future<SocialAuthResult> continueWith(SocialProvider provider) async {
+    final linking = isAnonymous;
+    if (!SocialSignIn.supportsNative(provider)) {
+      // Yerel pencere yoksa tarayıcıda devam edilir; sonuç uygulamaya
+      // dönüşte oturum olayıyla gelir.
+      if (linking) {
+        await _client.auth
+            .linkIdentity(provider.oauth, redirectTo: oauthRedirect);
+      } else {
+        await _client.auth
+            .signInWithOAuth(provider.oauth, redirectTo: oauthRedirect);
+      }
+      return const SocialAuthResult(SocialAuthOutcome.browserOpened);
+    }
+
+    final credential = await SocialSignIn.obtain(provider);
+    if (credential == null) {
+      return const SocialAuthResult(SocialAuthOutcome.cancelled);
+    }
+    if (linking) {
+      try {
+        await _client.auth.linkIdentityWithIdToken(
+          provider: provider.oauth,
+          idToken: credential.idToken,
+          accessToken: credential.accessToken,
+          nonce: credential.nonce,
+        );
+        return SocialAuthResult(SocialAuthOutcome.linked,
+            credential: credential);
+      } on AuthException catch (e) {
+        if (isIdentityInUse(e)) {
+          return SocialAuthResult(SocialAuthOutcome.identityInUse,
+              credential: credential);
+        }
+        rethrow;
+      }
+    }
+    await signInWithCredential(credential);
+    return SocialAuthResult(SocialAuthOutcome.signedIn,
+        credential: credential);
+  }
+
+  /// Kimlik başka bir hesaba bağlıysa o hesaba geçer. Bu cihazdaki anonim
+  /// hesabın ilerlemesi geride kalır.
+  Future<void> signInWithCredential(SocialCredential credential) =>
+      _client.auth.signInWithIdToken(
+        provider: credential.provider.oauth,
+        idToken: credential.idToken,
+        accessToken: credential.accessToken,
+        nonce: credential.nonce,
+      );
+
+  static bool isIdentityInUse(AuthException e) {
+    final code = e.code ?? '';
+    final message = e.message.toLowerCase();
+    return code == 'identity_already_exists' ||
+        message.contains('identity is already linked') ||
+        message.contains('already linked to another user');
   }
 
   // Kullanıcı profilini getir
@@ -170,6 +255,30 @@ class AuthRepository {
     }
     return profile;
   }
+}
+
+enum SocialAuthOutcome {
+  /// Anonim hesap Google/Apple'a bağlandı; her şey aynı hesapta.
+  linked,
+
+  /// Google/Apple ile giriş yapıldı (mevcut veya yeni hesap).
+  signedIn,
+
+  /// Kullanıcı pencereyi kapattı.
+  cancelled,
+
+  /// Tarayıcı açıldı; sonuç uygulamaya dönüşte gelecek.
+  browserOpened,
+
+  /// Bu Google/Apple hesabı zaten başka bir Wordrive hesabına bağlı.
+  identityInUse,
+}
+
+class SocialAuthResult {
+  const SocialAuthResult(this.outcome, {this.credential});
+
+  final SocialAuthOutcome outcome;
+  final SocialCredential? credential;
 }
 
 class UsernameException implements Exception {
