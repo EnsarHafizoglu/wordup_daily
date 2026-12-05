@@ -92,8 +92,42 @@ class SocialAuthFlow {
     return SocialFlowResult.none;
   }
 
+  /// Kayıtlı hesaba ikinci bir giriş yolu (Google ya da Apple) bağlar.
+  Future<SocialFlowResult> link(SocialProvider provider) async {
+    try {
+      final result = await _repo.linkProvider(provider);
+      switch (result.outcome) {
+        case SocialAuthOutcome.cancelled:
+          return SocialFlowResult.none;
+        case SocialAuthOutcome.browserOpened:
+          awaitingBrowserLink = true;
+          return SocialFlowResult.pending;
+        case SocialAuthOutcome.linked:
+          ref.invalidate(userProfileProvider);
+          ref.invalidate(currentUserProvider);
+          _toast('${provider.label} bağlandı. Artık iki yolla da aynı '
+              'hesaba girersin.');
+          return SocialFlowResult.linked;
+        case SocialAuthOutcome.identityInUse:
+          await showIdentityInUseInfo(context, provider);
+          return SocialFlowResult.none;
+        case SocialAuthOutcome.signedIn:
+          return SocialFlowResult.none;
+      }
+    } on AuthException catch (e) {
+      _toast(_authMessage(e, provider));
+    } catch (e) {
+      _toast(_genericMessage(e, provider));
+    }
+    return SocialFlowResult.none;
+  }
+
   /// Google/Apple ile oturum açıldıktan sonra: kayıtlı hesapsa kurulum
   /// atlanır ve ilerleme indirilir, değilse kullanıcı adı istenir.
+  ///
+  /// Giriş yeni, boş bir hesap açtıysa önce sorulur: kişi daha önce diğer
+  /// yolla (Google ↔ Apple) girmiş olabilir. Öyleyse boş hesap silinir ve
+  /// eski hesaba geçilir; böylece ilerleme iki hesaba bölünmez.
   Future<SocialFlowResult> afterSignIn() async {
     final user = _repo.currentUser;
     if (user == null) return SocialFlowResult.none;
@@ -102,6 +136,29 @@ class SocialAuthFlow {
       profile = await _repo.fetchProfile(user.id);
     } catch (_) {}
     if (profile?.username == null) {
+      final used = _repo.linkedProviders;
+      final other = used.length == 1
+          ? availableSocialProviders.where((p) => p != used.first).firstOrNull
+          : null;
+      if (other != null && !user.isAnonymous && _repo.isFreshAccount) {
+        final useOther = await _askFirstTime(used.first, other);
+        if (useOther == true) {
+          await _repo.discardFreshAccount();
+          ref.invalidate(userProfileProvider);
+          final result = await run(other);
+          if (result == SocialFlowResult.returning) {
+            _toast('Tekrar hoş geldin! ${used.first.label} ile de girmek '
+                'için Profilim > Hesap bölümünden bağlayabilirsin.');
+          }
+          return result;
+        }
+        if (useOther == null) {
+          // Vazgeçti: boş hesap açık kalmasın.
+          await _repo.discardFreshAccount();
+          ref.invalidate(userProfileProvider);
+          return SocialFlowResult.none;
+        }
+      }
       suggestedName ??= _metadataName(user);
       return SocialFlowResult.needsUsername;
     }
@@ -115,6 +172,38 @@ class SocialAuthFlow {
     final meta = user.userMetadata ?? const {};
     final name = (meta['full_name'] ?? meta['name']) as String?;
     return name == null || name.trim().isEmpty ? null : name.trim();
+  }
+
+  /// true: daha önce [other] ile girmiştim; false: yeni hesap aç;
+  /// null: vazgeç.
+  Future<bool?> _askFirstTime(SocialProvider used, SocialProvider other) {
+    if (!context.mounted) return Future.value(false);
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Wordrive\'da ilk kez mi giriş yapıyorsun?'),
+        content:
+            Text('Bu ${used.label} hesabıyla açılmış bir Wordrive hesabı yok. '
+                'Daha önce ${other.label} ile giriş yaptıysan o hesaba geç: '
+                'serin ve kelimelerin orada. Yeni hesap açarsan ilerlemen '
+                'iki ayrı hesaba bölünür.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Yeni hesap aç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('${other.label} ile gir'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<bool?> _confirmSwitch(SocialProvider provider) => showDialog<bool>(
@@ -170,6 +259,30 @@ class SocialAuthFlow {
   }
 }
 
+/// Bağlanmak istenen Google/Apple hesabı başka bir Wordrive hesabına ait.
+Future<void> showIdentityInUseInfo(
+    BuildContext context, SocialProvider provider) async {
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text('Bu ${provider.label} hesabı başka bir hesapta'),
+      content: Text(
+          'Bu ${provider.label} hesabıyla daha önce ayrı bir Wordrive hesabı '
+          'açılmış, ilerlemeler iki hesapta ayrı duruyor. Birini '
+          'kullanmayacaksan: o hesaba ${provider.label} ile gir, Profilim > '
+          '"Hesabımı sil" ile kapat, sonra buraya dönüp ${provider.label}\'ı '
+          'bu hesaba bağla.'),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Anladım'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Google / Apple düğmeleri.
 class SocialAuthButtons extends StatelessWidget {
   const SocialAuthButtons({
@@ -221,9 +334,8 @@ class _SocialButton extends StatelessWidget {
     final background = apple
         ? (isDark ? Colors.white : Colors.black)
         : (isDark ? const Color(0xFF2A2621) : Colors.white);
-    final foreground = apple
-        ? (isDark ? Colors.black : Colors.white)
-        : context.appOnSurface;
+    final foreground =
+        apple ? (isDark ? Colors.black : Colors.white) : context.appOnSurface;
     return SizedBox(
       height: 52,
       child: OutlinedButton(
@@ -285,9 +397,12 @@ class _GoogleMarkPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
     const deg = 3.1415926535 / 180;
-    canvas.drawArc(arc, -40 * deg, -100 * deg, false, p(const Color(0xFFEA4335)));
-    canvas.drawArc(arc, -140 * deg, -90 * deg, false, p(const Color(0xFFFBBC05)));
-    canvas.drawArc(arc, 130 * deg, -90 * deg, false, p(const Color(0xFF34A853)));
+    canvas.drawArc(
+        arc, -40 * deg, -100 * deg, false, p(const Color(0xFFEA4335)));
+    canvas.drawArc(
+        arc, -140 * deg, -90 * deg, false, p(const Color(0xFFFBBC05)));
+    canvas.drawArc(
+        arc, 130 * deg, -90 * deg, false, p(const Color(0xFF34A853)));
     canvas.drawArc(arc, 40 * deg, -80 * deg, false, p(const Color(0xFF4285F4)));
     canvas.drawRect(
       Rect.fromLTWH(size.width / 2, size.height / 2 - stroke / 2,

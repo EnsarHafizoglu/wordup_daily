@@ -144,8 +144,7 @@ class AccountProtectionCard extends ConsumerStatefulWidget {
       _AccountProtectionCardState();
 }
 
-class _AccountProtectionCardState
-    extends ConsumerState<AccountProtectionCard> {
+class _AccountProtectionCardState extends ConsumerState<AccountProtectionCard> {
   SocialProvider? _busy;
 
   Future<void> _continue(SocialProvider provider) async {
@@ -156,6 +155,13 @@ class _AccountProtectionCardState
     if (result == SocialFlowResult.needsUsername) context.go('/start');
   }
 
+  Future<void> _link(SocialProvider provider) async {
+    setState(() => _busy = provider);
+    await SocialAuthFlow(context, ref).link(provider);
+    if (!mounted) return;
+    setState(() => _busy = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     // Oturum değişince (bağlama sonrası) kart yenilensin.
@@ -164,42 +170,75 @@ class _AccountProtectionCardState
     final linked = repo.linkedProviders;
     if (!repo.isAnonymous && linked.isNotEmpty) {
       final email = repo.linkedEmail;
+      final missing =
+          availableSocialProviders.where((p) => !linked.contains(p)).toList();
       return AppSurfaceCard(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppTheme.accent.withValues(alpha: .16),
-                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-              ),
-              child: const Icon(Icons.verified_user_rounded,
-                  color: AppTheme.accentDark),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                      'Hesabın ${linked.map((p) => p.label).join(' ve ')} '
-                      'ile korunuyor',
-                      style: TextStyle(
-                          color: context.appOnSurface,
-                          fontWeight: FontWeight.w800)),
-                  if (email != null)
-                    Text(email,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: context.appOnSurfaceVariant,
-                            fontSize: 12.5)),
-                ],
-              ),
-            ),
-          ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppTheme.accent.withValues(alpha: .16),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                  ),
+                  child: const Icon(Icons.verified_user_rounded,
+                      color: AppTheme.accentDark),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          'Hesabın ${linked.map((p) => p.label).join(' ve ')} '
+                          'ile korunuyor',
+                          style: TextStyle(
+                              color: context.appOnSurface,
+                              fontWeight: FontWeight.w800)),
+                      if (email != null)
+                        Text(email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: context.appOnSurfaceVariant,
+                                fontSize: 12.5)),
+                    ],
+                  ),
+                ),
+              ]),
+              if (missing.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Bazen ${missing.map((p) => p.label).join(' ya da ')} ile mi '
+                  'giriyorsun? Onu da bağla; hangi yolla girersen gir aynı '
+                  'hesaba, aynı kelimelere ulaşırsın.',
+                  style: TextStyle(
+                      color: context.appOnSurfaceVariant,
+                      fontSize: 12.5,
+                      height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                for (final provider in missing)
+                  OutlinedButton.icon(
+                    onPressed: _busy == null ? () => _link(provider) : null,
+                    icon: _busy == provider
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : Icon(provider == SocialProvider.apple
+                            ? Icons.apple
+                            : Icons.link_rounded),
+                    label: Text('${provider.label} hesabını da bağla'),
+                  ),
+              ],
+            ],
+          ),
         ),
       );
     }

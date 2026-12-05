@@ -127,17 +127,12 @@ class AuthRepository {
   /// adı, seri ve ilerleme aynen kalır. Oturum yoksa giriş yapılır; hesap
   /// yoksa yeni hesap açılır.
   Future<SocialAuthResult> continueWith(SocialProvider provider) async {
-    final linking = isAnonymous;
+    if (isAnonymous) return linkProvider(provider);
     if (!SocialSignIn.supportsNative(provider)) {
       // Yerel pencere yoksa tarayıcıda devam edilir; sonuç uygulamaya
       // dönüşte oturum olayıyla gelir.
-      if (linking) {
-        await _client.auth
-            .linkIdentity(provider.oauth, redirectTo: oauthRedirect);
-      } else {
-        await _client.auth
-            .signInWithOAuth(provider.oauth, redirectTo: oauthRedirect);
-      }
+      await _client.auth
+          .signInWithOAuth(provider.oauth, redirectTo: oauthRedirect);
       return const SocialAuthResult(SocialAuthOutcome.browserOpened);
     }
 
@@ -145,27 +140,56 @@ class AuthRepository {
     if (credential == null) {
       return const SocialAuthResult(SocialAuthOutcome.cancelled);
     }
-    if (linking) {
-      try {
-        await _client.auth.linkIdentityWithIdToken(
-          provider: provider.oauth,
-          idToken: credential.idToken,
-          accessToken: credential.accessToken,
-          nonce: credential.nonce,
-        );
-        return SocialAuthResult(SocialAuthOutcome.linked,
-            credential: credential);
-      } on AuthException catch (e) {
-        if (isIdentityInUse(e)) {
-          return SocialAuthResult(SocialAuthOutcome.identityInUse,
-              credential: credential);
-        }
-        rethrow;
-      }
-    }
     await signInWithCredential(credential);
-    return SocialAuthResult(SocialAuthOutcome.signedIn,
-        credential: credential);
+    return SocialAuthResult(SocialAuthOutcome.signedIn, credential: credential);
+  }
+
+  /// Google/Apple kimliğini oturumdaki hesaba bağlar (anonim ya da kayıtlı).
+  /// Böylece aynı kişi iki yolla da aynı hesaba girer, ikinci bir boş hesap
+  /// açılmaz.
+  Future<SocialAuthResult> linkProvider(SocialProvider provider) async {
+    if (!SocialSignIn.supportsNative(provider)) {
+      await _client.auth
+          .linkIdentity(provider.oauth, redirectTo: oauthRedirect);
+      return const SocialAuthResult(SocialAuthOutcome.browserOpened);
+    }
+    final credential = await SocialSignIn.obtain(provider);
+    if (credential == null) {
+      return const SocialAuthResult(SocialAuthOutcome.cancelled);
+    }
+    try {
+      await _client.auth.linkIdentityWithIdToken(
+        provider: provider.oauth,
+        idToken: credential.idToken,
+        accessToken: credential.accessToken,
+        nonce: credential.nonce,
+      );
+      return SocialAuthResult(SocialAuthOutcome.linked, credential: credential);
+    } on AuthException catch (e) {
+      if (isIdentityInUse(e)) {
+        return SocialAuthResult(SocialAuthOutcome.identityInUse,
+            credential: credential);
+      }
+      rethrow;
+    }
+  }
+
+  /// Hesap az önce (bu girişle) mi açıldı? Yanlışlıkla açılan boş hesabı
+  /// ayırt etmek için.
+  bool get isFreshAccount {
+    final created = DateTime.tryParse(currentUser?.createdAt ?? '');
+    if (created == null) return false;
+    return DateTime.now().toUtc().difference(created.toUtc()) <
+        const Duration(minutes: 15);
+  }
+
+  /// Yanlışlıkla açılan, henüz kullanıcı adı bile seçilmemiş boş hesabı
+  /// siler ve oturumu kapatır.
+  Future<void> discardFreshAccount() async {
+    if (!isFreshAccount) {
+      throw StateError('Yalnızca yeni açılmış boş hesap silinebilir.');
+    }
+    await deleteAccount();
   }
 
   /// Kimlik başka bir hesaba bağlıysa o hesaba geçer. Bu cihazdaki anonim

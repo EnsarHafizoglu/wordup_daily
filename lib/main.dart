@@ -12,6 +12,7 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/social_auth.dart';
 import 'features/splash/intro_splash.dart';
 import 'database/database_helper.dart';
+import 'data/repositories/auth_repository.dart';
 import 'data/repositories/vocabulary_repository.dart';
 import 'data/repositories/word_repository.dart';
 import 'data/repositories/daily_review_repository.dart';
@@ -158,6 +159,18 @@ class WordUpApp extends ConsumerWidget {
     ref.listen(stopWidgetSyncProvider, (_, __) {});
     // Tarayıcıda Google/Apple bağlandıktan sonra uygulamaya dönüldüğünde.
     ref.listen(authStateProvider, (_, next) {
+      // Tarayıcıda bağlanmak istenen hesap başka bir Wordrive hesabına ait.
+      final error = next.error;
+      if (awaitingBrowserLink &&
+          error is AuthException &&
+          AuthRepository.isIdentityInUse(error)) {
+        awaitingBrowserLink = false;
+        rootMessengerKey.currentState?.showSnackBar(const SnackBar(
+          content: Text('Bu hesap başka bir Wordrive hesabına bağlı. Önce o '
+              'hesaba girip "Hesabımı sil" ile kapatman gerekir.'),
+        ));
+        return;
+      }
       final state = next.valueOrNull;
       if (state?.event != AuthChangeEvent.userUpdated) return;
       final user = state?.session?.user;
@@ -165,8 +178,12 @@ class WordUpApp extends ConsumerWidget {
       if (!awaitingBrowserLink) return;
       awaitingBrowserLink = false;
       ref.invalidate(userProfileProvider);
-      rootMessengerKey.currentState?.showSnackBar(const SnackBar(
-        content: Text('Hesabın korunuyor. Telefon değişse de ilerlemen seninle.'),
+      ref.invalidate(currentUserProvider);
+      final both = (user.identities ?? const []).length > 1;
+      rootMessengerKey.currentState?.showSnackBar(SnackBar(
+        content: Text(both
+            ? 'Bağlandı. Artık iki yolla da aynı hesaba girersin.'
+            : 'Hesabın korunuyor. Telefon değişse de ilerlemen seninle.'),
       ));
     });
     final router = ref.watch(routerProvider);
