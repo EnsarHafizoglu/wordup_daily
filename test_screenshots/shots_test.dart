@@ -195,6 +195,20 @@ void main() {
         const MainShell(location: '/dialogues', child: LearningPathScreen()),
         dark: true);
   });
+  // Whole mountain at once: summit, road, car and the foothills.
+  testWidgets('path tall light', (tester) async {
+    await shot(tester, 'path_tall_light',
+        const MainShell(location: '/dialogues', child: LearningPathScreen()),
+        size: const Size(1170, 5200),
+        settle: const Duration(milliseconds: 900));
+  });
+  testWidgets('path tall dark', (tester) async {
+    await shot(tester, 'path_tall_dark',
+        const MainShell(location: '/dialogues', child: LearningPathScreen()),
+        dark: true,
+        size: const Size(1170, 5200),
+        settle: const Duration(milliseconds: 900));
+  });
   testWidgets('welcome', (tester) async {
     await shot(tester, 'welcome_light', const WelcomeScreen());
   });

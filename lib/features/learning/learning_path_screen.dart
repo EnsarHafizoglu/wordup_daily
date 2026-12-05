@@ -65,10 +65,10 @@ class LearningPathScreen extends ConsumerWidget {
     _mapDark = context.isDarkMode;
 
     return Scaffold(
-      backgroundColor: _mapBase,
+      backgroundColor: _mapSky,
       appBar: AppBar(
         title: const Text('Yol haritası'),
-        backgroundColor: _mapBase,
+        backgroundColor: _mapSky,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
       ),
