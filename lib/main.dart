@@ -10,6 +10,7 @@ import 'app/providers.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/social_auth.dart';
+import 'features/splash/intro_splash.dart';
 import 'database/database_helper.dart';
 import 'data/repositories/vocabulary_repository.dart';
 import 'data/repositories/word_repository.dart';
@@ -179,6 +180,9 @@ class WordUpApp extends ConsumerWidget {
       themeMode: themeMode,
       routerConfig: router,
       scaffoldMessengerKey: rootMessengerKey,
+      // Açılışta siyah-altın tanıtım, ardından uygulamaya yavaş geçiş.
+      builder: (context, child) =>
+          IntroSplash(child: child ?? const SizedBox.shrink()),
     );
   }
 }
