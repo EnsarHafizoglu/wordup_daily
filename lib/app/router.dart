@@ -22,7 +22,7 @@ import '../features/widgets/widget_audio_screen.dart';
 import '../features/social/friends_screen.dart';
 import '../features/social/nudge_listener.dart';
 import '../data/repositories/social_repository.dart';
-import '../core/theme/app_theme.dart';
+import '../core/widgets/premium_nav_bar.dart';
 
 // Onboarding tamamlanma durumları main.dart'ta SharedPreferences'tan yüklenir.
 // Değer değişince sabit router yeniden yönlendirme yapar; başa sarılmaz.
@@ -482,24 +482,24 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 
   static const _destinations = [
-    NavigationDestination(
-      icon: Icon(Icons.home_outlined),
-      selectedIcon: Icon(Icons.home_rounded),
+    PremiumNavItem(
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home_rounded,
       label: 'Ana Sayfa',
     ),
-    NavigationDestination(
-      icon: Icon(Icons.menu_book_outlined),
-      selectedIcon: Icon(Icons.menu_book_rounded),
+    PremiumNavItem(
+      icon: Icons.menu_book_outlined,
+      selectedIcon: Icons.menu_book_rounded,
       label: 'Kelimeler',
     ),
-    NavigationDestination(
-      icon: Icon(Icons.school_outlined),
-      selectedIcon: Icon(Icons.school_rounded),
+    PremiumNavItem(
+      icon: Icons.school_outlined,
+      selectedIcon: Icons.school_rounded,
       label: 'Öğren',
     ),
-    NavigationDestination(
-      icon: Icon(Icons.person_outline_rounded),
-      selectedIcon: Icon(Icons.person_rounded),
+    PremiumNavItem(
+      icon: Icons.person_outline_rounded,
+      selectedIcon: Icons.person_rounded,
       label: 'Profilim',
     ),
   ];
@@ -516,30 +516,11 @@ class _MainShellState extends ConsumerState<MainShell> {
       body: NudgeListener(child: widget.child),
       bottomNavigationBar: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: context.appOutline.withValues(alpha: .7)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                    alpha: Theme.of(context).brightness == Brightness.dark
-                        ? .22
-                        : .07),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: NavigationBar(
-            height: 68,
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: _onDestinationSelected,
-            destinations: _destinations,
-          ),
+        minimum: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+        child: PremiumNavBar(
+          items: _destinations,
+          selectedIndex: _selectedIndex,
+          onSelected: _onDestinationSelected,
         ),
       ),
     );
