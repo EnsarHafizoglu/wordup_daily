@@ -155,13 +155,6 @@ class _AccountProtectionCardState extends ConsumerState<AccountProtectionCard> {
     if (result == SocialFlowResult.needsUsername) context.go('/start');
   }
 
-  Future<void> _link(SocialProvider provider) async {
-    setState(() => _busy = provider);
-    await SocialAuthFlow(context, ref).link(provider);
-    if (!mounted) return;
-    setState(() => _busy = null);
-  }
-
   @override
   Widget build(BuildContext context) {
     // Oturum değişince (bağlama sonrası) kart yenilensin.
@@ -170,8 +163,6 @@ class _AccountProtectionCardState extends ConsumerState<AccountProtectionCard> {
     final linked = repo.linkedProviders;
     if (!repo.isAnonymous && linked.isNotEmpty) {
       final email = repo.linkedEmail;
-      final missing =
-          availableSocialProviders.where((p) => !linked.contains(p)).toList();
       return AppSurfaceCard(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -211,32 +202,6 @@ class _AccountProtectionCardState extends ConsumerState<AccountProtectionCard> {
                   ),
                 ),
               ]),
-              if (missing.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Bazen ${missing.map((p) => p.label).join(' ya da ')} ile mi '
-                  'giriyorsun? Onu da bağla; hangi yolla girersen gir aynı '
-                  'hesaba, aynı kelimelere ulaşırsın.',
-                  style: TextStyle(
-                      color: context.appOnSurfaceVariant,
-                      fontSize: 12.5,
-                      height: 1.4),
-                ),
-                const SizedBox(height: 10),
-                for (final provider in missing)
-                  OutlinedButton.icon(
-                    onPressed: _busy == null ? () => _link(provider) : null,
-                    icon: _busy == provider
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : Icon(provider == SocialProvider.apple
-                            ? Icons.apple
-                            : Icons.link_rounded),
-                    label: Text('${provider.label} hesabını da bağla'),
-                  ),
-              ],
             ],
           ),
         ),
