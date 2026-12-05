@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthState, AuthChan
 import '../../app/providers.dart';
 import '../../core/services/social_sign_in.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/wordrive_logo.dart';
 import '../../core/utils/username.dart';
 import '../../data/repositories/auth_repository.dart';
 import 'account_setup.dart';
@@ -230,16 +231,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(Icons.auto_stories_rounded,
-                                color: scheme.onPrimary, size: 23),
-                          ),
+                          const WordriveLogo(size: 46),
                           const SizedBox(width: 11),
                           Text(
                             'Wordrive',

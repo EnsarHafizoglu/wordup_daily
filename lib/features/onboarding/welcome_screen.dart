@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/router.dart';
+import '../../core/widgets/wordrive_logo.dart';
 
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
@@ -90,16 +91,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(Icons.auto_stories_rounded,
-                            color: scheme.onPrimary, size: 21),
-                      ),
+                      const WordriveLogo(size: 42),
                       const SizedBox(width: 10),
                       Text(
                         'Wordrive',
@@ -559,8 +551,7 @@ class _DailyWordWidgetPreviewState extends State<_DailyWordWidgetPreview> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.auto_stories_rounded,
-                        color: scheme.primary, size: 19),
+                    const WordriveLogo(size: 20),
                     const SizedBox(width: 7),
                     Text('WORDRIVE · BUGÜN',
                         style: TextStyle(
