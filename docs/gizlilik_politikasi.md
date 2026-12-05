@@ -1,45 +1,60 @@
 # Wordrive Gizlilik Politikası ve KVKK Aydınlatma Metni
 
-> Bu metin uygulamadaki Profil → Gizlilik politikası ekranıyla aynıdır. Mağaza kayıtları için herkese açık bir adreste yayınlayın ve iletişim e-postasını ekleyin.
-
 ## Kısaca
 
-Wordrive, İngilizce kelime öğrenmeni takip etmek için gereken en az veriyi toplar. Reklam göstermez, verini satmaz ve seni başka uygulamalarda izlemez.
+Wordrive, İngilizce kelime öğrenmeni takip etmek için gereken en az veriyi toplar. Reklam göstermez, verini satmaz ve seni başka uygulamalarda izlemez. Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) m.10 kapsamındaki aydınlatma metnidir.
+
+## Veri sorumlusu
+
+Wordrive'ın geliştiricisi Ensar Hafızoğlu, KVKK kapsamında veri sorumlusudur. İletişim: ensarhfzogl25@gmail.com
 
 ## Topladığımız veriler
 
-- Kullanıcı adın ve görünen adın.
-- Google ya da Apple ile bağlarsan, bu sağlayıcının verdiği e-posta adresi ve ad (Apple "e-postamı gizle" seçeneğinde gizli adres).
-- Öğrenme verilerin: seviyen, günlük hedefin, çalıştığın kelimeler, tamamladığın duraklar, serin ve saat dilimin.
-- Arkadaş özelliği: davet kodun, eşleştiğin arkadaşların ve gönderilen hatırlatmalar.
+• Kimlik ve hesap: kullanıcı adın ve görünen adın.
+• İletişim: Google ya da Apple ile girersen bu sağlayıcının verdiği e-posta adresi ve ad (Apple "e-postamı gizle" seçeneğinde gizli adres).
+• Öğrenme verileri: seviyen, günlük hedefin, çalıştığın kelimeler ve cevapların, tamamladığın duraklar ve diyaloglar, serin ve saat dilimin.
+• Arkadaş özelliği: davet kodun, eşleştiğin arkadaşların ve gönderilen hatırlatmalar.
+• Teknik: oturum açık kalsın diye giriş belirteçleri telefonunda tutulur.
+Konum, rehber, fotoğraf, reklam kimliği ya da ödeme bilgisi toplanmaz.
+
+## Nasıl topluyoruz
+
+Veriler uygulamayı kullanırken senin girdiğin bilgilerden ve öğrenme hareketlerinden otomatik yollarla, Google ya da Apple ile girişte bu sağlayıcılardan elektronik ortamda toplanır.
 
 ## Mikrofon ve ses
 
-Sesli tekrarda söylediğin cümle, telefonunun konuşma tanıma hizmetiyle metne çevrilir ve yalnızca telaffuzunu puanlamak için kullanılır. Ses kayıtları Wordrive sunucularına gönderilmez ve saklanmaz. Telefonun konuşma tanıma hizmeti (Google ya da Apple) kendi gizlilik kurallarına göre çalışır.
+Sesli tekrarda söylediğin cümle, telefonunun konuşma tanıma hizmetiyle metne çevrilir ve yalnızca telaffuzunu puanlamak için kullanılır. Ses kayıtları Wordrive sunucularına gönderilmez ve saklanmaz. Telefonun konuşma tanıma hizmeti (Google ya da Apple) kendi gizlilik kurallarına göre çalışır. Mikrofon izni isteğe bağlıdır; vermezsen diğer özellikler çalışmaya devam eder.
 
-## Verileri neden kullanıyoruz
+## Amaçlar ve hukuki sebepler
 
-İlerlemeni kaydetmek, cihazlar arasında eşitlemek, öğrenme yolunu ve tekrarlarını sana göre ayarlamak, seri ve arkadaş özelliklerini çalıştırmak için. Hukuki dayanak: üyelik sözleşmesinin kurulması ve ifası (KVKK m.5/2-c).
+• Hesabını açmak, ilerlemeni kaydetmek ve cihazlar arasında eşitlemek, öğrenme yolunu ve tekrarlarını sana göre ayarlamak, seri ve arkadaş özelliklerini çalıştırmak: sözleşmenin kurulması ve ifası (KVKK m.5/2-c).
+• Hizmetin güvenliğini sağlamak ve kötüye kullanımı önlemek: meşru menfaat (KVKK m.5/2-f).
+• Yasal yükümlülükleri yerine getirmek ve resmi taleplere cevap vermek: kanuni yükümlülük (KVKK m.5/2-ç).
+Verilerin pazarlama, reklam ya da profil çıkararak sana yönelik karar verme amacıyla kullanılmaz.
 
-## Nerede saklanıyor
+## Nerede saklanıyor ve yurt dışına aktarım
 
-Veriler, barındırma hizmeti sağlayıcımız Supabase üzerinde şifreli bağlantıyla saklanır; bu nedenle yurt dışına aktarılabilir. Bazı veriler çevrimdışı çalışmak için telefonunda da tutulur.
+Sunucu tarafındaki veriler, barındırma hizmeti sağlayıcımız Supabase'in Almanya'daki (Frankfurt) veri merkezinde, şifreli bağlantıyla saklanır. Google ya da Apple ile girişte kimlik doğrulaması bu şirketlerin sunucularında (ABD dahil) yapılır. Bu aktarımlar KVKK m.9 kapsamında, Kurul'un ilan ettiği standart sözleşmeler ve gerekli güvenceler sağlanarak yapılır. Bazı veriler çevrimdışı çalışmak için telefonunda da tutulur.
 
 ## Paylaşım
 
-Verilerin üçüncü kişilere satılmaz ve reklam amacıyla paylaşılmaz. Yalnızca hizmeti çalıştırmak için kullandığımız sağlayıcılar (Supabase, giriş için Google ve Apple) işledikleri ölçüde erişir. Arkadaşların yalnızca kullanıcı adını, görünen adını ve ortak serinizi görür.
+Verilerin üçüncü kişilere satılmaz ve reklam amacıyla paylaşılmaz. Yalnızca hizmeti çalıştırmak için kullandığımız sağlayıcılar (barındırma için Supabase, giriş için Google ve Apple) işledikleri ölçüde erişir. Kanunen yetkili kurumlar talep ederse, yasal zorunluluk ölçüsünde paylaşılabilir. Arkadaşların yalnızca kullanıcı adını, görünen adını ve ortak serinizi görür.
 
 ## Saklama süresi ve silme
 
-Verilerin hesabın açık olduğu sürece saklanır. Profil → "Hesabımı sil" ile hesabını ve sunucudaki tüm verini istediğin an kalıcı olarak silebilirsin; telefondaki kayıtlar da temizlenir.
+Verilerin hesabın açık olduğu sürece saklanır. Profil → "Hesabımı sil" ile hesabını ve sunucudaki tüm verini istediğin an kalıcı olarak silebilirsin; telefondaki kayıtlar da temizlenir. Uygulamaya erişemiyorsan ensarhfzogl25@gmail.com adresine kullanıcı adını yazarak silme talebi gönderebilirsin; talebin en geç 30 gün içinde yerine getirilir. Hesap silindikten sonra geri getirilemez.
 
-## Hakların
+## Hakların (KVKK m.11)
 
-KVKK m.11 kapsamında verilerinin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini isteme ve itiraz etme hakların vardır. Taleplerin için uygulama mağazasındaki geliştirici iletişim adresine yazabilirsin.
+Kişisel verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, işlenme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme, yurt içinde ya da yurt dışında aktarıldığı üçüncü kişileri bilme, eksik ya da yanlış işlenmişse düzeltilmesini isteme, KVKK m.7 kapsamında silinmesini ya da yok edilmesini isteme, bu işlemlerin aktarıldığı üçüncü kişilere bildirilmesini isteme, münhasıran otomatik sistemlerle analiz sonucu aleyhine bir sonuç çıkmasına itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğrarsan zararın giderilmesini talep etme hakların vardır.
+
+## Başvuru
+
+Taleplerini ensarhfzogl25@gmail.com adresine, kullandığın hesabın kullanıcı adını belirterek yazabilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. Cevabı yeterli bulmazsan Kişisel Verileri Koruma Kurulu'na şikâyette bulunabilirsin.
 
 ## Çocuklar
 
-Wordrive 13 yaşından küçük çocuklara yönelik değildir ve bilerek onlardan veri toplamaz.
+Wordrive 13 yaşından küçük çocuklara yönelik değildir ve bilerek onlardan veri toplamaz. Böyle bir hesap fark edilirse silinir.
 
 ## Değişiklikler
 
