@@ -39,13 +39,15 @@ class PremiumNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final navTheme = Theme.of(context).navigationBarTheme;
-    final selectedColor = navTheme.iconTheme
-            ?.resolve({WidgetState.selected})?.color ??
-        Theme.of(context).colorScheme.primary;
     final mutedColor =
         navTheme.iconTheme?.resolve({})?.color ?? context.appOnSurfaceMuted;
-    final pillTop = Color.lerp(selectedColor, Colors.white, dark ? .12 : .18)!;
-    final onPill = dark ? const Color(0xFF0E1A14) : Colors.white;
+    // Logodaki siyah-altın uyumu: açık temada kömür siyahı hap üstünde altın
+    // yazı, koyu temada altın hap üstünde koyu yazı.
+    final pillColors = dark
+        ? AppTheme.goldGradient
+        : const [Color(0xFF3A342A), Color(0xFF16130E)];
+    final pillGlow = dark ? AppTheme.accent : const Color(0xFF16130E);
+    final onPill = dark ? AppTheme.onGold : const Color(0xFFE2C47F);
 
     return Container(
       height: height,
@@ -110,11 +112,11 @@ class PremiumNavBar extends StatelessWidget {
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: [pillTop, selectedColor],
+                            colors: pillColors,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: selectedColor.withValues(alpha: .35),
+                              color: pillGlow.withValues(alpha: dark ? .35 : .30),
                               blurRadius: 14,
                               offset: const Offset(0, 5),
                             ),
