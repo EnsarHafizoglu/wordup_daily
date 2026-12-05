@@ -359,6 +359,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             height: 1.4,
           ),
         ),
+        TextButton(
+          onPressed: () => context.push('/gizlilik'),
+          style: TextButton.styleFrom(
+            foregroundColor: scheme.onSurfaceVariant,
+            textStyle: const TextStyle(
+                fontSize: 12, decoration: TextDecoration.underline),
+          ),
+          child: const Text('Gizlilik politikası'),
+        ),
       ],
     );
   }

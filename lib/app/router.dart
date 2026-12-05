@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'providers.dart';
 import '../features/auth/auth_screen.dart';
+import '../features/legal/privacy_policy.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/learning/learning_screen.dart';
@@ -178,6 +179,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             widgetSetupCompleted;
         return isAuthenticated && setupDone ? '/home' : '/start';
       }
+      if (path == '/gizlilik') return null;
       final isAuthRoute = path == '/start';
       final isWelcomeRoute = path == '/welcome';
       final isLevelRoute = path.startsWith('/level-selection');
@@ -248,6 +250,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/davet',
         builder: (context, state) => const SizedBox.shrink(),
+      ),
+      GoRoute(
+        path: '/gizlilik',
+        pageBuilder: (context, state) => _pushPage(
+            state: state, child: const PrivacyPolicyScreen()),
       ),
       GoRoute(
         path: '/login-callback',

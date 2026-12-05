@@ -15,7 +15,8 @@ Kişiselleştirilmiş, günlük İngilizce kelime öğrenme uygulaması (Flutter
   kart yüzleri ve oturum sonu ekranı aynı klasörde ayrı `part` dosyalarındadır.
 - `lib/data/` modeller ve depolar (yerel SQLite + Supabase eşitlemesi)
 - `assets/fonts/` gömülü Plus Jakarta Sans yazı tipi (OFL lisansı)
-- `supabase/` veritabanı şeması ve göçler
+- `supabase/migrations/` veritabanı şeması (göçler), `supabase/seed.sql` temel kelime kataloğu
+- `docs/` giriş kurulumu, gizlilik politikası ve yayına çıkış listesi
 
 ## Test
 

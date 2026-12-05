@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import '../../app/providers.dart';
+import '../../app/router.dart';
 import '../../core/services/social_sign_in.dart';
 import '../auth/protect_account.dart';
 import '../../data/repositories/social_repository.dart';
@@ -120,6 +121,14 @@ class ProfileScreen extends ConsumerWidget {
                               onTap: () => _editUsername(
                                   context, ref, profile.username ?? ''),
                             ),
+                            const _TileDivider(),
+                            _SettingsTile(
+                              icon: Icons.privacy_tip_outlined,
+                              color: Theme.of(context).colorScheme.primary,
+                              title: 'Gizlilik politikası',
+                              subtitle: 'Hangi veriler, neden tutuluyor',
+                              onTap: () => context.push('/gizlilik'),
+                            ),
                           ]),
                           const SizedBox(height: 14),
                           const _ProfileSectionLabel('TERCİHLER'),
@@ -222,7 +231,16 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 4),
+                          Center(
+                            child: TextButton(
+                              onPressed: () => _deleteAccount(context, ref),
+                              style: TextButton.styleFrom(
+                                  foregroundColor: context.appOnSurfaceMuted),
+                              child: const Text('Hesabımı sil'),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
                           Center(
                             child: Text(
                               'Wordrive · $_appVersionLabel',
@@ -367,6 +385,62 @@ class ProfileScreen extends ConsumerWidget {
     if (confirmed != true) return;
     await ref.read(authRepositoryProvider).signOut();
     if (context.mounted) context.go('/start');
+  }
+
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: context.appSurface,
+        title: const Text('Hesabın silinsin mi?'),
+        content: const Text(
+            'Hesabın, kullanıcı adın, serin, kelime ilerlemen ve arkadaş '
+            'bağlantıların kalıcı olarak silinir. Bu işlem geri alınamaz.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Kalıcı olarak sil')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final repo = ref.read(authRepositoryProvider);
+    final userId = repo.currentUser?.id;
+    try {
+      await repo.deleteAccount();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Hesap silinemedi. İnternet bağlantını kontrol '
+                'edip tekrar dene.')));
+      }
+      return;
+    }
+    if (userId != null) {
+      try {
+        await DatabaseHelper().deleteAccountData(userId);
+      } catch (_) {}
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('active_data_account_id');
+    await prefs.setBool('learning_plan_done', false);
+    await prefs.setBool('onboarding_done', false);
+    await prefs.setBool('widget_setup_done', false);
+    ref.read(learningPlanCompletedProvider.notifier).state = false;
+    ref.read(onboardingCompletedProvider.notifier).state = false;
+    ref.read(widgetSetupCompletedProvider.notifier).state = false;
+    try {
+      await StopWidgetService.clear();
+    } catch (_) {}
+    if (context.mounted) {
+      context.go('/start');
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Hesabın ve verilerin silindi.')));
+    }
   }
 }
 

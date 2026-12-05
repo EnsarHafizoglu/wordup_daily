@@ -285,4 +285,17 @@ class DatabaseHelper {
       )
     ''');
   }
+
+  /// Silinen hesabın bu cihazdaki tüm kayıtlarını temizler.
+  Future<void> deleteAccountData(String userId) async {
+    final database = await db;
+    final tables = await database.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'account_%'");
+    await database.transaction((txn) async {
+      for (final row in tables) {
+        await txn.delete(row['name'] as String,
+            where: 'user_id = ?', whereArgs: [userId]);
+      }
+    });
+  }
 }

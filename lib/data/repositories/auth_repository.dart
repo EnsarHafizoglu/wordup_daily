@@ -85,6 +85,18 @@ class AuthRepository {
     }
   }
 
+  /// Hesabı ve sunucudaki tüm verisini kalıcı olarak siler, ardından oturumu
+  /// kapatır.
+  Future<void> deleteAccount() async {
+    await _client.rpc<void>('delete_my_account');
+    await SocialSignIn.signOut();
+    try {
+      await _client.auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      // Kullanıcı silindiği için sunucu oturumu zaten geçersiz.
+    }
+  }
+
   // Çıkış Yap
   Future<void> signOut() async {
     await SocialSignIn.signOut();
